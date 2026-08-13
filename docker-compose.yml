@@ -5,10 +5,13 @@
 #   open http://localhost:5029
 #
 # Only `web` publishes a host port. The browser reaches the FastAPI service
-# through the web origin at /ai/* (see web/next.config.js rewrites), which
+# through the web origin at /backend/* (see web/next.config.js rewrites), which
 # keeps this to one port per the Project Dashboard's contract and sidesteps the
 # CORS config in api/app/main.py.
 
+# Overridden by the Project Dashboard, which runs compose with
+# -p sidetool-howlx. Service containers are therefore left unnamed so both
+# invocations can coexist.
 name: howlx
 
 services:
@@ -16,7 +19,6 @@ services:
     # pgvector image is a drop-in superset of postgres:16 — having the
     # extension available now means the RAG refactor won't need a new image.
     image: pgvector/pgvector:pg16
-    container_name: howlx-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-howlx}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-howlx_local_dev}
@@ -36,7 +38,6 @@ services:
     build:
       context: ./api
     image: howlx-api:local
-    container_name: howlx-api
     depends_on:
       db:
         condition: service_healthy
@@ -71,10 +72,9 @@ services:
     build:
       context: ./web
       args:
-        # Baked into the /ai/* rewrite at build time — see web/Dockerfile.
+        # Baked into the /backend/* rewrite at build time — see web/Dockerfile.
         HOWLX_API_URL: http://api:8000
     image: howlx-web:local
-    container_name: howlx-web
     depends_on:
       db:
         condition: service_healthy
