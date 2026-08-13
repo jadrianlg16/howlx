@@ -90,7 +90,9 @@ export async function PUT(request: Request) {
         
         // 4. Eliminar roles anteriores para este consultor
         if (consultantId !== undefined) {
-          await query('DELETE FROM administration WHERE administrator_id = $1 AND administrated_id = 22', [consultantId]);
+          // Was `AND administrated_id = 22` — a row id from the retired
+          // production database — so demotion silently revoked nothing.
+          await query('DELETE FROM administration WHERE administrator_id = $1', [consultantId]);
         }
         if (consultantId !== undefined) {
           await query('DELETE FROM supervision WHERE supervisor_id = $1', [consultantId]);
@@ -98,9 +100,12 @@ export async function PUT(request: Request) {
         
         // 5. Asignar nuevo rol
         if (updateData.accessLevel === 'administrator') {
+          // Self-referential, mirroring how the supervisor branch below writes
+          // VALUES ($1, $1). The literal 22 pointed at a consultant that does
+          // not exist here, so promotion failed the foreign key and 500'd.
           await query(
-            'INSERT INTO administration (administrator_id, administrated_id) VALUES ($1, $2)',
-            [consultantId!, 22] // Asignamos el administrated_id por defecto como 22
+            'INSERT INTO administration (administrator_id, administrated_id) VALUES ($1, $1)',
+            [consultantId!]
           );
         } else if (updateData.accessLevel === 'supervisor') {
           await query(

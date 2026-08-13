@@ -39,6 +39,10 @@ class ProviderSpec:
     description: str
     #: Sensible starting point when the user switches provider.
     default_model: str
+    #: Selectable models, offered by the admin UI. The page used to hardcode
+    #: its own list, which went stale — it still offered gemini-1.5-flash long
+    #: after Google retired it. Served from here so there is one source.
+    models: tuple[str, ...]
     #: Whether the UI should demand an API key before saving.
     requires_api_key: bool
     #: Whether the UI should offer a base-URL field.
@@ -58,13 +62,26 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
             "Default. Transcribes audio and generates the analysis, so the whole "
             "pipeline runs on one free key from Google AI Studio."
         ),
-        # A moving alias, on purpose. Pinned Gemini versions get retired: this
-        # project shipped on gemini-1.5-flash and by the time it was revisited
-        # both that and gemini-2.0-flash returned 404 "no longer available".
-        # The alias always resolves to the current Flash model, which is the
-        # right trade for structured extraction that is schema-validated
-        # anyway. Pin a dated model here if you ever need reproducibility.
-        default_model="gemini-flash-latest",
+        # Pinned deliberately, and NOT to gemini-flash-latest.
+        #
+        # Pinned versions do rot — this project shipped on gemini-1.5-flash and
+        # both that and gemini-2.0-flash now return 404 "no longer available" —
+        # so the moving alias looks like the safer default. It is not, on a free
+        # key: the alias currently resolves to gemini-3.6-flash, whose free tier
+        # allows 20 requests. One upload costs three calls (transcribe, relabel
+        # speakers, report), so a free key is exhausted after ~6 uploads.
+        #
+        # gemini-2.5-flash has a workable free quota and handled a real 11.6MB
+        # two-minute call end to end. Switch to an alias once you are on a paid
+        # key, where the quota stops mattering.
+        default_model="gemini-2.5-flash",
+        models=(
+            "gemini-flash-latest",
+            "gemini-flash-lite-latest",
+            "gemini-pro-latest",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+        ),
         requires_api_key=True,
         accepts_base_url=False,
     ),
@@ -74,6 +91,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         label="OpenAI",
         description="GPT models for analysis, Whisper for transcription. Paid.",
         default_model="gpt-4o-mini",
+        models=("gpt-4o-mini", "gpt-4o", "gpt-4.1", "gpt-4.1-mini"),
         requires_api_key=True,
         accepts_base_url=True,
     ),
@@ -83,6 +101,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         label="Anthropic Claude",
         description="Strong at analysis. Cannot transcribe — pair it with another provider.",
         default_model="claude-sonnet-4-5",
+        models=("claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5"),
         requires_api_key=True,
         accepts_base_url=True,
     ),
@@ -92,6 +111,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         label="Ollama (local)",
         description="Runs entirely on your machine. No key, no data leaves the host.",
         default_model="llama3.1",
+        models=("llama3.1", "llama3.2", "mistral", "qwen2.5"),
         requires_api_key=False,
         accepts_base_url=True,
     ),
@@ -101,6 +121,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         label="LM Studio (local)",
         description="Local server with an OpenAI-compatible endpoint. No key needed.",
         default_model="local-model",
+        models=(),
         requires_api_key=False,
         accepts_base_url=True,
     ),
@@ -110,6 +131,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         label="Custom endpoint",
         description="Any OpenAI-compatible API. Requires a base URL.",
         default_model="",
+        models=(),
         requires_api_key=False,
         accepts_base_url=True,
     ),
@@ -149,6 +171,10 @@ def describe_providers() -> list[dict[str, object]]:
             "label": spec.label,
             "description": spec.description,
             "default_model": spec.default_model,
+            # Empty means "the backend cannot enumerate them" — LM Studio and
+            # custom endpoints serve whatever the operator has loaded, so the
+            # UI should offer a free-text field rather than a picker.
+            "models": list(spec.models),
             "requires_api_key": spec.requires_api_key,
             "accepts_base_url": spec.accepts_base_url,
             "supports_audio": spec.capabilities.audio_transcription,

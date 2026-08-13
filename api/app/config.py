@@ -64,7 +64,7 @@ class RuntimeSettings(BaseModel):
     #: Model id. Meaningful only alongside `ai_provider` — a Gemini model name
     #: sent to OpenAI is a 404, which is why switching provider in the UI should
     #: also reset this to the new provider's default.
-    llm_model: str = "gemini-flash-latest"
+    llm_model: str = "gemini-2.5-flash"
 
     ai_provider: str = ProviderKind.GOOGLE.value
     api_key: str = ""

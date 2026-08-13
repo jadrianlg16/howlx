@@ -1,7 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
 import { ChevronUp, User } from "lucide-react";
-import { askDeepseek } from "@/app/utils/deepseek";
-import { generateContext } from "@/app/utils/generateContext";
 import { ChatMessage } from "../chatMessage";
 import type { FileData } from "@/app/utils/types/main";
 
@@ -11,7 +9,7 @@ interface Message {
 }
 
 interface Props {
-  selectedFileId: number | null;
+  selectedFileId: string | null;
   files: FileData[];
   initialMessages: Message[];
   onUpdateMessages: (messages: Message[]) => void;
@@ -25,8 +23,6 @@ export const AiAssistant: React.FC<Props> = ({ selectedFileId, files, initialMes
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const selectedFile = files.find((f) => f.id === selectedFileId);
-  const report = selectedFile?.report ?? null;
-  const transcript = selectedFile?.transcript ?? [];
 
   // Auto-resize textarea based on content
   useEffect(() => {
@@ -46,8 +42,29 @@ export const AiAssistant: React.FC<Props> = ({ selectedFileId, files, initialMes
     setLoading(true);
 
     try {
-      const contextText = generateContext(report, transcript);
-      const reply = await askDeepseek(input, newMessages, contextText);
+      if (!selectedFile) throw new Error("No hay una llamada seleccionada");
+
+      // POST /backend/chat, not the old OpenRouter route. The API grounds the
+      // answer server-side on the cached report and transcript for this call,
+      // and goes through the configured provider — so switching provider in AI
+      // settings now actually changes what answers here, which the previous
+      // Gemini-only path ignored.
+      const response = await fetch("/backend/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript_id: selectedFile.id,
+          messages: newMessages.map((m) => ({ role: m.role, content: m.text })),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`El asistente respondió ${response.status}`);
+      }
+
+      const { assistant_message: reply } = (await response.json()) as {
+        assistant_message?: string;
+      };
 
       if (!reply || reply.trim() === "") throw new Error("Respuesta vacía");
 

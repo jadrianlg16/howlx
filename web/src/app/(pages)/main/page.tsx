@@ -85,7 +85,7 @@ export default function MainPage() {
 
       // http://localhost:443/upload
       // Adjust the URL as needed: if backend is on another port or domain
-      const response = await fetch("/backend/upload", {
+      const response = await fetch("/api/analyze", {
         method: "POST",
         body: formData
       });

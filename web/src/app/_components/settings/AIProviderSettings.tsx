@@ -43,7 +43,7 @@ const AIProviderSettings: React.FC = () => {
     ai_provider: 'google',
     api_key: '',
     base_url: '',
-    llm_model: 'gemini-1.5-flash',
+    llm_model: 'gemini-2.5-flash',
     transcription_engine: 'ai_provider',
     temperature: 0.1,
     max_tokens: 4000
@@ -56,58 +56,79 @@ const AIProviderSettings: React.FC = () => {
   const [isTestLoading, setIsTestLoading] = useState(false);
   const [isSaveLoading, setIsSaveLoading] = useState(false);
 
-  /* ---------- Información de proveedores (MEMOIZED para evitar loop infinito) ---------- */
-  const providerInfo: Record<string, ProviderInfo> = useMemo(() => ({
+  /* ---------- Provider catalogue, served by the API ----------
+   *
+   * This used to be a hardcoded object listing gemini-1.5-flash,
+   * gemini-1.0-pro and claude-3-opus-20240229. It went stale: Google has
+   * since retired those Gemini models, so the page offered options that 404.
+   *
+   * GET /backend/providers describes each provider from the registry, with
+   * capabilities read off the implementation classes — so the page cannot
+   * advertise a feature or a model the backend does not actually support.
+   * The static map below is only a fallback for when that request fails.
+   */
+  const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = useMemo(() => ({
     google: {
-      info: 'Google Gemini models. Get API key from Google AI Studio.',
-      models: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-1.0-pro'],
+      info: 'Google Gemini. Get a free key from Google AI Studio.',
+      models: ['gemini-2.5-flash'],
       supportsAudio: true,
       needsApiKey: true,
       needsBaseUrl: false
-    },
-    openai: {
-      info: 'OpenAI models including GPT-4 and GPT-3.5. Get API key from OpenAI platform.',
-      models: ['gpt-4', 'gpt-4-turbo', 'gpt-3.5-turbo', 'gpt-4o'],
-      supportsAudio: true,
-      needsApiKey: true,
-      needsBaseUrl: false
-    },
-    claude: {
-      info: 'Anthropic Claude models. Get API key from Anthropic Console. Note: No audio transcription support.',
-      models: [
-        'claude-3-opus-20240229',
-        'claude-3-sonnet-20240229',
-        'claude-3-haiku-20240307'
-      ],
-      supportsAudio: false,
-      needsApiKey: true,
-      needsBaseUrl: false
-    },
-    ollama: {
-      info: 'Local Ollama installation. Make sure Ollama is running on your machine. No API key needed.',
-      models: ['llama2', 'llama3', 'codellama', 'mistral', 'neural-chat'],
-      supportsAudio: false,
-      needsApiKey: false,
-      needsBaseUrl: true,
-      defaultBaseUrl: 'http://localhost:11434'
-    },
-    lm_studio: {
-      info: 'LM Studio local server. Make sure LM Studio server is running. API key optional.',
-      models: ['Custom models from LM Studio'],
-      supportsAudio: false,
-      needsApiKey: false,
-      needsBaseUrl: true,
-      defaultBaseUrl: 'http://localhost:1234/v1'
-    },
-    custom: {
-      info: 'Custom OpenAI-compatible API endpoint. Provide your own base URL and credentials.',
-      models: ['Depends on your custom API'],
-      supportsAudio: false,
-      needsApiKey: true,
-      needsBaseUrl: true,
-      defaultBaseUrl: 'https://your-custom-api.com/v1'
     }
   }), []);
+
+  const [providerInfo, setProviderInfo] =
+    useState<Record<string, ProviderInfo>>(FALLBACK_PROVIDERS);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadProviders = async () => {
+      try {
+        const response = await fetch('/backend/providers');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const payload = (await response.json()) as {
+          details?: Array<{
+            id: string;
+            description: string;
+            default_model: string;
+            models: string[];
+            requires_api_key: boolean;
+            accepts_base_url: boolean;
+            supports_audio: boolean;
+          }>;
+        };
+
+        if (cancelled || !payload.details?.length) return;
+
+        const catalogue: Record<string, ProviderInfo> = {};
+        for (const provider of payload.details) {
+          catalogue[provider.id] = {
+            info: provider.description,
+            // An empty list means the backend cannot enumerate them (LM Studio,
+            // custom endpoints); fall back to whatever default it suggests.
+            models: provider.models.length
+              ? provider.models
+              : [provider.default_model].filter(Boolean),
+            supportsAudio: provider.supports_audio,
+            needsApiKey: provider.requires_api_key,
+            needsBaseUrl: provider.accepts_base_url
+          };
+        }
+        setProviderInfo(catalogue);
+      } catch (error) {
+        // Non-fatal: the page still works against the fallback, and the user
+        // can type a model name.
+        console.warn('Could not load the provider catalogue:', error);
+      }
+    };
+
+    void loadProviders();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   /* ---------- Funciones memoizadas ---------- */
   const loadCurrentSettings = useCallback(async () => {

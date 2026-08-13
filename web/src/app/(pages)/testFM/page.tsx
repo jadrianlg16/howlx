@@ -65,11 +65,15 @@ export default function SmartFeedbackPage() {
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [leftPanelWidth, setLeftPanelWidth] = useState(60); // percentage
   const [isDragging, setIsDragging] = useState(false);
-  const consultantId = 77;
+  // Was hardcoded to 77 — a consultant id from the retired production
+  // database that does not exist locally, so the whole panel rendered zeros.
+  // Resolved from the session instead; the server authorizes it either way.
+  const { data: consultantId } = api.user.getConsultantId.useQuery();
+  const hasConsultant = typeof consultantId === "number" && consultantId > 0;
 
   const { data: metrics } = api.feedbackManager.getFeedbackMetrics.useQuery(
-    { consultantId, interval },
-    { enabled: !!consultantId }
+    { consultantId: consultantId!, interval },
+    { enabled: hasConsultant }
   );
 
   const summaryMutation = api.feedbackManager.generateAISummary.useMutation();

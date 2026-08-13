@@ -2,7 +2,7 @@ import type { FileData } from "@/app/utils/types/main";
 
 export const generateDummyFiles = (): FileData[] => [
   {
-    id: 1,
+    id: "1",
     name: 'Problema con el Envío',
     date: '01/04/2025',
     type: 'Logística',
@@ -33,7 +33,7 @@ export const generateDummyFiles = (): FileData[] => [
     ]
   },
   {
-    id: 2,
+    id: "2",
     name: 'Consulta sobre Factura Electrónica',
     date: '30/03/2025',
     type: 'Administración',
@@ -63,7 +63,7 @@ export const generateDummyFiles = (): FileData[] => [
     ]
   },
   {
-    id: 3,
+    id: "3",
     name: 'Sugerencia sobre Funcionalidad Nueva',
     date: '28/03/2025',
     type: 'Finanzas',

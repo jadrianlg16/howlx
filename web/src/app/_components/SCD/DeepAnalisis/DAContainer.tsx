@@ -222,19 +222,57 @@ const DAContainer = () => {
     };
 
     try {
-      const response = await fetch('/backend/rag_chat', {
+      // Started in the background and polled, rather than held open on one
+      // synchronous POST. Embedding a long call on CPU takes tens of seconds,
+      // and a request that sits there is indistinguishable from a hung page —
+      // it can also outlive an intermediate proxy timeout. The start/status
+      // pair existed for exactly this and had no caller until now.
+      const start = await fetch('/backend/rag_chat/start', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestData)
       });
 
-      if (!response.ok) {
-        throw new Error(`Server responded with status: ${response.status}`);
+      if (!start.ok) {
+        throw new Error(`Server responded with status: ${start.status}`);
       }
 
-      const data = await response.json();
+      const { request_id: requestId } = (await start.json()) as { request_id: string };
+
+      // ~2 minutes at 2s. Long enough for a handful of long calls on CPU,
+      // short enough that a wedged job surfaces as an error rather than
+      // spinning forever.
+      const POLL_INTERVAL_MS = 2000;
+      const MAX_ATTEMPTS = 60;
+
+      let data: ResponseData | null = null;
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+
+        const poll = await fetch(`/backend/rag_chat/status/${requestId}`);
+        if (!poll.ok) {
+          throw new Error(`Server responded with status: ${poll.status}`);
+        }
+
+        const status = (await poll.json()) as {
+          status: 'pending' | 'processing' | 'completed' | 'failed';
+          result?: ResponseData;
+          error?: string;
+        };
+
+        if (status.status === 'completed') {
+          data = status.result ?? null;
+          break;
+        }
+        if (status.status === 'failed') {
+          throw new Error(status.error ?? 'The analysis failed');
+        }
+      }
+
+      if (!data) {
+        throw new Error('The analysis timed out. Try again with fewer calls.');
+      }
+
       setResponseData(data);
     } catch (error) {
       setError(`Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}`);

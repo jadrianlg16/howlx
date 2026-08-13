@@ -26,7 +26,13 @@ export interface Report {
 }
 
 export interface FileData {
-  id: number;
+  /**
+   * The analysis id returned by POST /upload — a uuid4 hex string, and the
+   * key /backend/chat loads the cached report by. It was typed `number`, so
+   * `files.find(f => f.id === selectedFileId)` compared a string to a number
+   * and never matched.
+   */
+  id: string;
   name: string;
   date: string;
   type: string;
