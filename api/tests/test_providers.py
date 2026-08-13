@@ -158,3 +158,103 @@ class TestWhisperSegments:
         assert not OpenAIProvider._attribution_is_consistent(original, paraphrased)
         assert OpenAIProvider._attribution_is_consistent(original, relabelled)
         assert not OpenAIProvider._attribution_is_consistent(original, original + original)
+
+
+class TestGoogleRetries:
+    """Gemini bypasses HttpTransport, so it needs its own retry behaviour.
+
+    It is the default provider and one upload spends three calls, so on a free
+    key the per-minute quota can trip mid-upload — failing an analysis that
+    would have succeeded seconds later.
+    """
+
+    def test_status_is_read_from_the_attribute_or_the_message(self):
+        from app.providers.google import _status_of
+
+        class WithCode(Exception):
+            code = 429
+
+        assert _status_of(WithCode()) == 429
+        assert _status_of(Exception("429 You exceeded your current quota")) == 429
+        assert _status_of(Exception("504 Deadline expired")) == 504
+        assert _status_of(Exception("no status here")) is None
+
+    def test_servers_own_retry_hint_is_honoured(self):
+        from app.providers.google import _retry_delay
+
+        exc = Exception("429 quota exceeded. Please retry in 31.541927296s.")
+        delay = _retry_delay(exc, attempt=0)
+        # The hint plus a second of slack, not a blind exponential 1s.
+        assert 32.0 <= delay <= 33.0
+
+    def test_backoff_is_capped(self):
+        from app.providers.google import _MAX_BACKOFF_SECONDS, _retry_delay
+
+        # A daily-quota error can suggest hours; waiting that long is a hang.
+        exc = Exception("429 quota exceeded. Please retry in 86400s.")
+        assert _retry_delay(exc, attempt=0) == _MAX_BACKOFF_SECONDS
+
+    def test_falls_back_to_exponential_backoff_without_a_hint(self):
+        from app.providers.google import _retry_delay
+
+        assert 1.0 <= _retry_delay(Exception("503 unavailable"), attempt=0) <= 1.5
+        assert 4.0 <= _retry_delay(Exception("503 unavailable"), attempt=2) <= 4.5
+
+    @pytest.mark.asyncio
+    async def test_retries_then_succeeds(self):
+        from app.providers import google as google_module
+
+        calls = {"n": 0}
+
+        async def flaky():
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise Exception("429 quota exceeded. Please retry in 0.01s.")
+            return "ok"
+
+        # Patch sleep so the test does not actually wait.
+        original_sleep = google_module.asyncio.sleep
+        google_module.asyncio.sleep = lambda _: original_sleep(0)
+        try:
+            result = await google_module._with_retries(flaky, attempts=3, what="test")
+        finally:
+            google_module.asyncio.sleep = original_sleep
+
+        assert result == "ok"
+        assert calls["n"] == 3
+
+    @pytest.mark.asyncio
+    async def test_non_retryable_status_raises_immediately(self):
+        from app.providers import google as google_module
+
+        calls = {"n": 0}
+
+        async def forbidden():
+            calls["n"] += 1
+            raise Exception("403 API key not valid")
+
+        with pytest.raises(Exception, match="403"):
+            await google_module._with_retries(forbidden, attempts=3, what="test")
+
+        # A bad key is not going to fix itself; retrying only delays the error.
+        assert calls["n"] == 1
+
+    @pytest.mark.asyncio
+    async def test_gives_up_after_the_configured_attempts(self):
+        from app.providers import google as google_module
+
+        calls = {"n": 0}
+
+        async def always_429():
+            calls["n"] += 1
+            raise Exception("429 quota exceeded. Please retry in 0.01s.")
+
+        original_sleep = google_module.asyncio.sleep
+        google_module.asyncio.sleep = lambda _: original_sleep(0)
+        try:
+            with pytest.raises(Exception, match="429"):
+                await google_module._with_retries(always_429, attempts=2, what="test")
+        finally:
+            google_module.asyncio.sleep = original_sleep
+
+        assert calls["n"] == 3  # initial attempt + 2 retries

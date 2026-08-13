@@ -13,13 +13,18 @@ Two properties of the ``google.generativeai`` SDK shape this adapter:
   state rather than returning a client, so a second provider with a different
   key would silently hijack the first. Every call re-asserts the key under a
   lock; see :meth:`_configured`.
+* **It does not go through** :class:`~app.providers._http.HttpTransport`, so it
+  gets none of that layer's retry behaviour for free. :func:`_with_retries`
+  supplies it — see below for why that matters more here than anywhere else.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Sequence
+import random
+import re
+from typing import Any, Awaitable, Callable, Sequence, TypeVar
 
 import google.generativeai as genai
 from google.generativeai import GenerationConfig
@@ -36,8 +41,81 @@ from .base import (
 
 logger = logging.getLogger(__name__)
 
+T = TypeVar("T")
+
 #: Serialises the global ``genai.configure()`` against concurrent requests.
 _CONFIGURE_LOCK = asyncio.Lock()
+
+#: Transient upstream conditions. Matched on the numeric status in the message
+#: because the SDK raises google.api_core exceptions whose classes we would
+#: otherwise have to import and pin — 429 rate limit, 500/503 backend blips,
+#: 504 deadline (which a long audio upload hits legitimately).
+_RETRYABLE_STATUS = (429, 500, 502, 503, 504)
+
+#: Gemini tells you exactly how long to wait: the error carries
+#: "Please retry in 31.5s". Honouring it beats guessing — a blind exponential
+#: backoff either gives up too early or sleeps far longer than needed.
+_RETRY_HINT = re.compile(r"retry in ([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE)
+
+#: Never sleep longer than this for a single attempt, however large the hint.
+#: A free-tier daily quota reports a delay measured in hours; waiting is not a
+#: recovery, it is a hang.
+_MAX_BACKOFF_SECONDS = 60.0
+
+
+def _status_of(exc: Exception) -> int | None:
+    """Best-effort HTTP status for an SDK exception."""
+    for attribute in ("code", "status_code"):
+        value = getattr(exc, attribute, None)
+        if isinstance(value, int):
+            return value
+    match = re.search(r"(?<![0-9])([45][0-9]{2})(?![0-9])", str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _retry_delay(exc: Exception, attempt: int) -> float:
+    """How long to wait: the server's own hint, else exponential backoff."""
+    hint = _RETRY_HINT.search(str(exc))
+    if hint:
+        # +1s of slack: retrying at exactly the boundary tends to race the
+        # server's own quota window and fail again.
+        return min(float(hint.group(1)) + 1.0, _MAX_BACKOFF_SECONDS)
+    return min((2**attempt) + random.uniform(0, 0.5), _MAX_BACKOFF_SECONDS)
+
+
+async def _with_retries(
+    operation: Callable[[], Awaitable[T]],
+    *,
+    attempts: int,
+    what: str,
+) -> T:
+    """Run *operation*, retrying transient failures.
+
+    The REST providers get this from HttpTransport. Gemini talks through its
+    own SDK and so had none — which mattered because it is the default
+    provider, and one upload spends three calls (transcribe, relabel speakers,
+    report). On a free key that is enough to trip the per-minute quota mid-way
+    through a single upload, failing an analysis that would have succeeded a
+    few seconds later.
+    """
+    last: Exception | None = None
+
+    for attempt in range(attempts + 1):
+        try:
+            return await operation()
+        except Exception as exc:  # noqa: BLE001 - re-raised below if not retryable
+            status = _status_of(exc)
+            if status not in _RETRYABLE_STATUS or attempt == attempts:
+                raise
+            last = exc
+            delay = _retry_delay(exc, attempt)
+            logger.warning(
+                "Gemini %s failed with %s; retrying in %.1fs (attempt %d/%d)",
+                what, status, delay, attempt + 1, attempts,
+            )
+            await asyncio.sleep(delay)
+
+    raise last  # unreachable; the loop either returns or raises
 
 
 class GoogleProvider(AIProvider):
@@ -133,7 +211,11 @@ class GoogleProvider(AIProvider):
             temperature=self._resolved_temperature(temperature),
         )
         try:
-            response = await run_blocking(model.generate_content, prompt)
+            response = await _with_retries(
+                lambda: run_blocking(model.generate_content, prompt),
+                attempts=self.config.max_retries,
+                what="text generation",
+            )
         except ProviderError:
             raise
         except Exception as exc:
@@ -183,7 +265,11 @@ class GoogleProvider(AIProvider):
             temperature=self._resolved_temperature(temperature),
         )
         try:
-            response = await run_blocking(model.generate_content, history)
+            response = await _with_retries(
+                lambda: run_blocking(model.generate_content, history),
+                attempts=self.config.max_retries,
+                what="chat generation",
+            )
         except ProviderError:
             raise
         except Exception as exc:
@@ -215,10 +301,14 @@ class GoogleProvider(AIProvider):
             {"inline_data": {"mime_type": mime_type, "data": audio_data}},
         ]
         try:
-            response = await run_blocking(
-                model.generate_content,
-                parts,
-                request_options={"timeout": self.transcription_timeout_seconds},
+            response = await _with_retries(
+                lambda: run_blocking(
+                    model.generate_content,
+                    parts,
+                    request_options={"timeout": self.transcription_timeout_seconds},
+                ),
+                attempts=self.config.max_retries,
+                what="audio transcription",
             )
         except ProviderError:
             raise
