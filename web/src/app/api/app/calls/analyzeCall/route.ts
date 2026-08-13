@@ -39,9 +39,10 @@ export async function POST(req: Request) {
       
     let reportData;
     try {
+      // Server-side, so this needs an absolute URL — the /ai/* rewrite only
+      // applies to requests coming through the browser.
       const axiosResponse = await axios.post(
-        "https://howlx.adriangaona.dev/upload",
-        // "https://app.howlx.run.place:443/upload",
+        `${process.env.HOWLX_API_URL ?? "http://localhost:8000"}/upload`,
         forwardFormData,
         // {
         //   httpsAgent,

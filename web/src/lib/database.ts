@@ -15,10 +15,11 @@ const pool: PgPool = global._pool || new Pool({
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
-  port: Number(process.env.DB_PORT) || 18510,
-  ssl: {
-    rejectUnauthorized: false,
-  },
+  port: Number(process.env.DB_PORT) || 5432,
+  // A stock Postgres container has no TLS, and forcing it here made every
+  // route that uses this pool fail with "server does not support SSL".
+  // Managed providers (Aiven &c.) need DB_SSL=true.
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
 });
 
 if (process.env.NODE_ENV !== 'production') {

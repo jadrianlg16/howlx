@@ -33,16 +33,27 @@ declare module "next-auth" {
  * @see https://next-auth.js.org/configuration/options
  */
 export const authConfig = {
+  // Behind Docker / any reverse proxy the request host isn't one next-auth v5
+  // recognises, and it throws UntrustedHost on every auth call without this.
+  trustHost: true,
   session: {
     strategy: "jwt",  // Ensure sessions work for credentials
   },
   providers: [
     // DiscordProvider,
-    MicrosoftEntraID({
-      clientId: env.AUTH_MICROSOFT_ENTRA_ID_ID,
-      clientSecret: env.AUTH_MICROSOFT_ENTRA_ID_SECRET,
-      issuer: env.AUTH_MICROSOFT_ENTRA_ID_ISSUER,
-    }),
+    // Entra ID is only registered when it's actually configured; without it
+    // the credentials provider below is the only way in.
+    ...(env.AUTH_MICROSOFT_ENTRA_ID_ID &&
+    env.AUTH_MICROSOFT_ENTRA_ID_SECRET &&
+    env.AUTH_MICROSOFT_ENTRA_ID_ISSUER
+      ? [
+          MicrosoftEntraID({
+            clientId: env.AUTH_MICROSOFT_ENTRA_ID_ID,
+            clientSecret: env.AUTH_MICROSOFT_ENTRA_ID_SECRET,
+            issuer: env.AUTH_MICROSOFT_ENTRA_ID_ISSUER,
+          }),
+        ]
+      : []),
 
     CredentialsProvider({
       name: "Credentials",

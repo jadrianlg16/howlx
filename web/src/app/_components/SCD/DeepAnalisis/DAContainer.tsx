@@ -222,7 +222,7 @@ const DAContainer = () => {
     };
 
     try {
-      const response = await fetch('https://howlx.adriangaona.dev/rag_chat', {
+      const response = await fetch('/backend/rag_chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

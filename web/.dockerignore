@@ -1,0 +1,20 @@
+# Without this, `docker build ./web` uploads .next (839MB on disk) and the
+# host-built Windows-native next-swc binaries to the daemon.
+node_modules
+.next
+out
+build
+.git
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts
+coverage
+cypress/videos
+cypress/screenshots
+# ~12 PDFs of course deliverables; not needed to run the app.
+docs
+Dockerfile
+.dockerignore

@@ -1,0 +1,112 @@
+# HOWLX — local-first stack.
+#
+#   cp .env.example .env      # fill in AUTH_SECRET, JWT_SECRET, GEMINI_API_KEY
+#   docker compose up --build
+#   open http://localhost:5029
+#
+# Only `web` publishes a host port. The browser reaches the FastAPI service
+# through the web origin at /ai/* (see web/next.config.js rewrites), which
+# keeps this to one port per the Project Dashboard's contract and sidesteps the
+# CORS config in api/app/main.py.
+
+name: howlx
+
+services:
+  db:
+    # pgvector image is a drop-in superset of postgres:16 — having the
+    # extension available now means the RAG refactor won't need a new image.
+    image: pgvector/pgvector:pg16
+    container_name: howlx-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-howlx}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-howlx_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-howlx}
+    volumes:
+      - howlx_db:/var/lib/postgresql/data
+      # Runs once, on an empty data directory only.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-howlx} -d ${POSTGRES_DB:-howlx}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./api
+    image: howlx-api:local
+    container_name: howlx-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-howlx}
+      DB_USER: ${POSTGRES_USER:-howlx}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-howlx_local_dev}
+      DB_SSL: "false"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      PINECONE_KEY: ${PINECONE_KEY:-}
+      OCI_SENTIMENT_ENABLED: ${OCI_SENTIMENT_ENABLED:-false}
+      PYTHONPATH: /app
+    volumes:
+      # Analysis JSON lives here; without the volume every recreate 404s the
+      # per-call chat history while the Postgres rows survive.
+      - howlx_transcripts:/app/transcript_storage
+    healthcheck:
+      # Probe GET / — NOT /health, which calls the LLM provider on every hit
+      # and would bill ~2,880 Gemini calls a day against an idle container.
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/', timeout=5).status==200 else 1)\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      args:
+        # Baked into the /ai/* rewrite at build time — see web/Dockerfile.
+        HOWLX_API_URL: http://api:8000
+    image: howlx-web:local
+    container_name: howlx-web
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5029:3000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-howlx}:${POSTGRES_PASSWORD:-howlx_local_dev}@db:5432/${POSTGRES_DB:-howlx}
+      # The raw `pg` pool in src/lib/database.ts reads these separately from
+      # DATABASE_URL — ten route handlers depend on it.
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-howlx}
+      DB_USER: ${POSTGRES_USER:-howlx}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-howlx_local_dev}
+      DB_SSL: "false"
+      # Generate with: openssl rand -base64 32
+      AUTH_SECRET: "${AUTH_SECRET:?set AUTH_SECRET in .env}"
+      AUTH_TRUST_HOST: "true"
+      # Without this next-auth derives its URLs from HOSTNAME and advertises
+      # http://0.0.0.0:3000, which no browser can follow back.
+      AUTH_URL: ${SITE_URL:-http://localhost:5029}
+      JWT_SECRET: ${JWT_SECRET:-}
+      AUTH_MICROSOFT_ENTRA_ID_ID: ${AUTH_MICROSOFT_ENTRA_ID_ID:-}
+      AUTH_MICROSOFT_ENTRA_ID_SECRET: ${AUTH_MICROSOFT_ENTRA_ID_SECRET:-}
+      AUTH_MICROSOFT_ENTRA_ID_ISSUER: ${AUTH_MICROSOFT_ENTRA_ID_ISSUER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      HOWLX_API_URL: http://api:8000
+      SITE_NAME: ${SITE_NAME:-HowlX}
+      SITE_URL: ${SITE_URL:-http://localhost:5029}
+    restart: unless-stopped
+
+volumes:
+  howlx_db:
+  howlx_transcripts:

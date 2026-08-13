@@ -14,13 +14,21 @@ export const env = createEnv({
     // AZURE_AD_CLIENT_ID: z.string(),
     // AZURE_AD_CLIENT_SECRET: z.string(),
     // AZURE_AD_TENANT_ID: z.string(),
-    AUTH_MICROSOFT_ENTRA_ID_ID: z.string(),
-    AUTH_MICROSOFT_ENTRA_ID_SECRET: z.string(),
-    AUTH_MICROSOFT_ENTRA_ID_ISSUER: z.string(),
+    // Optional: when unset, the Entra ID provider is not registered and the
+    // app falls back to the email + password credentials provider.
+    AUTH_MICROSOFT_ENTRA_ID_ID: z.string().optional(),
+    AUTH_MICROSOFT_ENTRA_ID_SECRET: z.string().optional(),
+    AUTH_MICROSOFT_ENTRA_ID_ISSUER: z.string().optional(),
+    // next-auth v5 rejects requests from unrecognised hosts unless told to
+    // trust the proxy/container host.
+    AUTH_TRUST_HOST: z.string().optional(),
     DATABASE_URL: z.string().url(),
-    OPENAI_API_KEY: z.string(),
-    GEMINI_API_KEY: z.string(),
+    // Optional: only used by the /api/ask route (OpenRouter-backed).
+    OPENAI_API_KEY: z.string().optional(),
+    GEMINI_API_KEY: z.string().optional(),
     JWT_SECRET: z.string().optional(),
+    /** Server-side base URL for the FastAPI service. */
+    HOWLX_API_URL: z.string().url().default("http://localhost:8000"),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -51,7 +59,9 @@ export const env = createEnv({
     AUTH_MICROSOFT_ENTRA_ID_ID: process.env.AUTH_MICROSOFT_ENTRA_ID_ID,
     AUTH_MICROSOFT_ENTRA_ID_SECRET: process.env.AUTH_MICROSOFT_ENTRA_ID_SECRET,
     AUTH_MICROSOFT_ENTRA_ID_ISSUER: process.env.AUTH_MICROSOFT_ENTRA_ID_ISSUER,
+    AUTH_TRUST_HOST: process.env.AUTH_TRUST_HOST,
     DATABASE_URL: process.env.DATABASE_URL,
+    HOWLX_API_URL: process.env.HOWLX_API_URL,
     NODE_ENV: process.env.NODE_ENV,
     
     //NEXT_PUBLIC_GEMINI_API_KEY: process.env.NEXT_PUBLIC_GEMINI_API_KEY,

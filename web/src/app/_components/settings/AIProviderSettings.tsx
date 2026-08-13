@@ -112,7 +112,7 @@ const AIProviderSettings: React.FC = () => {
   /* ---------- Funciones memoizadas ---------- */
   const loadCurrentSettings = useCallback(async () => {
     try {
-      const response = await fetch(`https://howlx.adriangaona.dev/settings`);
+      const response = await fetch(`/backend/settings`);
       if (!response.ok) throw new Error('Failed to load settings');
 
       const loaded = (await response.json()) as Partial<AppSettings>;
@@ -178,7 +178,7 @@ const AIProviderSettings: React.FC = () => {
       setIsTestLoading(true);
       showStatus('Testing connection...', 'info');
 
-      const response = await fetch(`https://howlx.adriangaona.dev/test_provider`, {
+      const response = await fetch(`/backend/test_provider`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -223,7 +223,7 @@ const AIProviderSettings: React.FC = () => {
       setIsSaveLoading(true);
       showStatus('Saving settings...', 'info');
 
-      const response = await fetch(`https://howlx.adriangaona.dev/settings`, {
+      const response = await fetch(`/backend/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)

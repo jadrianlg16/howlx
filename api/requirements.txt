@@ -1,0 +1,43 @@
+# Consolidated from the previous requirements2/3/4.txt split, which ran three
+# separate uncoordinated pip resolutions and disagreed with each other.
+#
+# torch is deliberately NOT listed here — the Dockerfile installs the CPU-only
+# wheel first, otherwise sentence-transformers drags in the ~2.5GB CUDA build.
+
+# --- web framework -----------------------------------------------------------
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.10.4
+
+# --- database ----------------------------------------------------------------
+psycopg2-binary==2.9.10
+asyncpg==0.30.0
+
+# --- AI providers ------------------------------------------------------------
+google-generativeai==0.8.5
+langchain==0.3.14
+langchain-google-genai==2.0.8
+
+# --- embeddings / RAG --------------------------------------------------------
+sentence-transformers==3.3.1
+scikit-learn==1.6.1
+
+# --- media -------------------------------------------------------------------
+mutagen==1.47.0
+
+# --- misc --------------------------------------------------------------------
+requests==2.32.3
+# NB: the old requirements4.txt asked for `dotenv`, which is an unrelated
+# deprecation shim on PyPI, not this package.
+python-dotenv==1.0.1
+docstring_parser==0.16
+
+# --- optional integrations ---------------------------------------------------
+# Oracle Cloud SDK. No app/ code path uses it any more (sentiment returns the
+# literal "N/A"), but api/tests/conftest.py patches oci.* in autouse fixtures,
+# so removing it breaks the suite at collection time.
+oci==2.144.0
+# Only needed when VECTOR_BACKEND=pinecone; the live RAG path ranks in-process
+# with sklearn and never queries the index.
+pinecone==5.4.2

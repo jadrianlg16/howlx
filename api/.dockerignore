@@ -1,20 +1,31 @@
+__pycache__/
+*.py[cod]
+.venv
+venv/
+.git
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.sqlite3
+# runtime data, not build input
 temp_data/
 temp_audio/
 transcript_storage/
-__pycache__/
-__pycache__
-*.pyc
-*.pyo
-*.pyd
-.venv
-*.log
-.git
-node_modules
-.env
-*.db
-*.sqlite3
-*.mp4
-*.avi
-*.wav
-
 model_cache/
+# tests run in CI, not in the image
+tests/
+htmlcov/
+.coverage
+.pytest_cache/
+# superseded by the consolidated requirements.txt
+app/requirements.txt
+app/requirements2.txt
+app/requirements3.txt
+app/requirements4.txt
+requirements-embeddings.txt
+app/Dockerfile
+app/.dockerignore
+Dockerfile
+.dockerignore

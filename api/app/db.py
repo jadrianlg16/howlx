@@ -15,7 +15,9 @@ async def get_pool():
             user=os.getenv("DB_USER"),
             password=os.getenv("DB_PASSWORD"),
             database=os.getenv("DB_NAME"),
-            ssl='require'  # Or use ssl=False for local dev
+            # A stock Postgres container has no TLS. Managed providers
+            # (Aiven &c.) need DB_SSL=true.
+            ssl='require' if os.getenv("DB_SSL") == "true" else False,
         )
     return _pool
 
