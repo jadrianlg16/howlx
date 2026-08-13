@@ -5,6 +5,19 @@ import { callSchema } from "@/app/utils/schemas/callSchema";
 import https from 'https';
 import axios, { AxiosError } from "axios";
 
+/**
+ * "HH:MM:SS" (as emitted by the analysis API) to whole seconds.
+ * Returns 0 for "N/A" or anything unparseable, which is what `calls.duration`
+ * already means for a recording of unknown length.
+ */
+function parseDurationToSeconds(value: unknown): number {
+  if (typeof value !== "string") return 0;
+  const parts = value.split(":").map((p) => Number.parseInt(p, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return 0;
+  const [hours, minutes, seconds] = parts as [number, number, number];
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
 export async function POST(req: Request) {
   const sessionController = SessionController.getInstance();
   const callsController = CallsController.getInstance();
@@ -56,24 +69,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Upload to HowlX failed", details: errText }, { status: 500 });
     }
 
-    const report = reportData; 
+    // The API answers with an envelope — { id, name, date, type, duration,
+    // rating, report, transcript } — and the analysis lives one level down in
+    // `report`. This used to read every field off the envelope, so summary,
+    // keyTopics, feedback, sentiment, riskWords, output and satisfaction were
+    // all undefined and calls saved through this route landed hollow.
+    const envelope = reportData;
+    const report = envelope.report ?? {};
     const consultantId = await sessionController.getConsultantId(sessionData);
 
     const parsedInput = {
-      name: report.name ?? "Recording",
+      name: envelope.name ?? "Recording",
       satisfaction: report.satisfaction ?? undefined,
-      duration: parseInt(String(report.duration), 10) || 0,
+      // `duration` is "HH:MM:SS"; parseInt read it as the hours field and
+      // returned 0 for anything under an hour.
+      duration: parseDurationToSeconds(envelope.duration),
       summary: report.summary ?? undefined,
       date: new Date(),
       main_ideas: report.keyTopics ?? [],
-      type: report.type ?? "recording",
+      type: envelope.type ?? "recording",
       consultant_id: parseInt(String(consultantId), 10),
       client_id: parseInt(String(clientId), 10),
       feedback: report.feedback ?? undefined,
       sentiment_analysis: report.sentiment ?? undefined,
       risk_words: report.riskWords ?? [],
       output: report.output ?? undefined,
-      diarized_transcript: report.transcript ?? undefined,
+      diarized_transcript: envelope.transcript ?? undefined,
     };
 
     const validation = callSchema.safeParse(parsedInput);

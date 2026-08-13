@@ -167,7 +167,11 @@ export const ReportDisplay: React.FC<Props> = ({
 
     const payload = {
       name: reportTitle,
-      satisfaction: 10,
+      // The model's 0-10 read on the customer, not a constant. This was
+      // hardcoded to 10, so every saved call scored a perfect 10 and the
+      // satisfaction dashboards were plotting a flat line. Falls back to the
+      // neutral midpoint only if the API omitted the field.
+      satisfaction: report.satisfaction ?? 5,
       duration: parseDurationToSeconds(file?.duration), // FIX: accepts undefined
       summary: report.summary,
       date,

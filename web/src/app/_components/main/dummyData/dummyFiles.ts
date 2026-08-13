@@ -17,6 +17,7 @@ export const generateDummyFiles = (): FileData[] => [
       riskWords: ['1. peligro', '2. callate'],
       summary: 'El cliente llamó por un paquete que lleva 5 días de retraso. Se ofreció seguimiento y descuento.',
       rating: 70,
+      satisfaction: 10,
     },
     transcript: [
       { speaker: 'Sandra', text: 'Buenas tardes, ¿en qué puedo ayudarte?' },
@@ -47,6 +48,7 @@ export const generateDummyFiles = (): FileData[] => [
       riskWords: ['1. peligro', '2. callate'],
       summary: 'Llamada corta donde se aclaró el proceso de facturación digital.',
       rating: 85,
+      satisfaction: 10,
     },
     transcript: [
       { speaker: 'Carlos', text: '¿Cómo puedo obtener mi factura? No la encuentro en el correo.' },
@@ -76,6 +78,7 @@ export const generateDummyFiles = (): FileData[] => [
       riskWords: ['1. None'],
       summary: 'El cliente dio una sugerencia sobre agregar notificaciones personalizadas.',
       rating: 95,
+      satisfaction: 10,
     },
     transcript: [
       { speaker: 'Clienta', text: '¡Amo la app! Es muy útil, pero creo que le falta una opción para configurar alertas según mis metas de ahorro.' },

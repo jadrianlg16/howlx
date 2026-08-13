@@ -13,6 +13,7 @@ describe('generateContext', () => {
       riskWords: ["cancelación", "insatisfacción"],
       summary: "Llamada enfocada en resolver dudas técnicas.",
       rating: 5,
+      satisfaction: 10,
     };
 
     const transcript: TranscriptEntry[] = [
@@ -40,6 +41,7 @@ describe('generateContext', () => {
       riskWords: [],
       summary: "",
       rating: 4,
+      satisfaction: 8,
     };
 
     const result = generateContext(report, []);

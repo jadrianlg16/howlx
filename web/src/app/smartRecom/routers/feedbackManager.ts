@@ -1,17 +1,24 @@
 // 3. routers/feedbackManager.ts
 // smartRecom/routers/feedbackManager.ts
 import { z } from "zod";
-import { createTRPCRouter, publicProcedure } from "howl/server/api/trpc";
+import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
+import { authorizeConsultantAccess } from "howl/server/api/authz";
 import { getCallsByRangeSP, generateFeedbackMetrics, groupByClient } from "../services/feedbackManagerService";
 import { generateAISummaryFromMetrics } from "../services/aiSummaryService";
 
 export const feedbackManagerRouter = createTRPCRouter({
-  getFeedbackMetrics: publicProcedure
+  getFeedbackMetrics: protectedProcedure
     .input(z.object({
       consultantId: z.number(),
       interval: z.enum(["dia", "semana", "mes"]),
     }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      // The client sends a consultantId; it is checked rather than trusted.
+      // Unauthenticated callers previously read any consultant's metrics —
+      // including client names and email addresses in topClients — just by
+      // incrementing this number.
+      await authorizeConsultantAccess(ctx.db, ctx.session.user.id, input.consultantId);
+
       const formattedDate = new Date().toISOString().split("T")[0]!;
       const calls = await getCallsByRangeSP(
         input.consultantId,
@@ -42,7 +49,7 @@ export const feedbackManagerRouter = createTRPCRouter({
       return generateFeedbackMetrics(calls, currentStart, previousStart);;
     }),
 
-  generateAISummary: publicProcedure
+  generateAISummary: protectedProcedure
     .input(z.object({
       metrics: z.any(), // Puedes tipar esto mejor si lo deseas
       interval: z.enum(["dia", "semana", "mes"]),

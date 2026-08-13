@@ -1,11 +1,11 @@
 //smartRecom/routers/chatTest.ts
 import { z } from "zod";
-import { createTRPCRouter, publicProcedure } from "howl/server/api/trpc";
+import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { askAI } from "../services/aiService";
 
 export const chatTestRouter = createTRPCRouter({
-  chatTest: publicProcedure
-    .input(z.object({ question: z.string() }))
+  chatTest: protectedProcedure
+    .input(z.object({ question: z.string().min(1).max(500) }))
     .mutation(async ({ input }) => {
       const result = await askAI({
         systemPrompt: 'Responde la siguiente pregunta como un asistente amigable.',

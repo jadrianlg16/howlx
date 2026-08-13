@@ -35,13 +35,10 @@ export const signupRouter = createTRPCRouter({
       return { success: true, user };
     }),
 
-    deleteUser: publicProcedure
-    .input(z.object({ email: z.string().email() }))
-    .mutation(async ({ ctx, input }) => {
-      return ctx.db.user.delete({
-        where: {
-          email: input.email,
-        },
-      });
-    }),
+  // `deleteUser` used to live here as a publicProcedure taking an email:
+  // an unauthenticated POST could delete any account, and consultant.user_id
+  // cascades, so it took the role rows with it. It had no caller anywhere in
+  // src/, so it is removed rather than gated. Account deletion, if it is ever
+  // wanted, belongs behind an admin-only procedure that identifies the target
+  // by id and refuses to delete the caller's own last administrator.
 })
