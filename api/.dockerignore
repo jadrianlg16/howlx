@@ -14,8 +14,10 @@ temp_data/
 temp_audio/
 transcript_storage/
 model_cache/
-# tests run in CI, not in the image
+# tests run in CI or against the running container, not in the image
 tests/
+requirements-dev.txt
+pytest.ini
 htmlcov/
 .coverage
 .pytest_cache/

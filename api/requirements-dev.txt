@@ -1,0 +1,12 @@
+# Test-only dependencies. Deliberately not in the runtime image — api/.dockerignore
+# excludes tests/, so the production image carries neither.
+#
+# Run the suite against the running container:
+#   docker compose -p sidetool-howlx exec api pip install -q -r /app/requirements-dev.txt
+#   docker compose -p sidetool-howlx exec api python -m pytest /app/tests -q
+#
+# Or locally, from api/:
+#   pip install -r requirements.txt -r requirements-dev.txt && pytest
+-r requirements.txt
+pytest==8.3.4
+pytest-asyncio==0.25.2

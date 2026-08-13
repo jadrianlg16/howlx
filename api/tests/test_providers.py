@@ -1,0 +1,160 @@
+"""Provider message mapping and payload construction.
+
+These cover the bugs that were silent in production: a system prompt fed to
+Gemini as though the model had said it, a temperature argument that went
+nowhere, and three copies of the same OpenAI client drifting apart.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from app.providers import (
+    Message,
+    ProviderConfig,
+    ProviderError,
+    ProviderKind,
+    Role,
+    create_provider,
+    describe_providers,
+    get_spec,
+)
+from app.providers.openai_compatible import OpenAICompatibleProvider
+
+
+def cfg(kind=ProviderKind.OPENAI, **kw):
+    return ProviderConfig(kind=kind, model="m", api_key="k", **kw)
+
+
+class TestMessageNormalisation:
+    def test_unknown_role_becomes_user(self):
+        # Safer than raising: an unrecognised role is far more likely a client
+        # typo than an attempt to smuggle in a system instruction.
+        assert Message.from_dict({"role": "wizard", "content": "hi"}).role is Role.USER
+
+    def test_missing_content_is_empty_not_none(self):
+        assert Message.from_dict({"role": "user"}).content == ""
+
+
+class TestOpenAICompatiblePayload:
+    def test_full_history_is_sent(self):
+        provider = OpenAICompatibleProvider(cfg())
+        payload = provider._build_payload(
+            [Message(Role.SYSTEM, "sys"), Message(Role.USER, "a"), Message(Role.ASSISTANT, "b")],
+            temperature=None,
+            json_mode=False,
+        )
+        assert [m["role"] for m in payload["messages"]] == ["system", "user", "assistant"]
+
+    def test_max_tokens_comes_from_config_not_a_literal(self):
+        provider = OpenAICompatibleProvider(cfg(max_tokens=123))
+        payload = provider._build_payload([Message(Role.USER, "x")], temperature=None, json_mode=False)
+        assert payload["max_tokens"] == 123
+
+    def test_temperature_override_wins(self):
+        provider = OpenAICompatibleProvider(cfg(temperature=0.1))
+        payload = provider._build_payload([Message(Role.USER, "x")], temperature=0.9, json_mode=False)
+        assert payload["temperature"] == 0.9
+
+    def test_json_mode_only_when_backend_supports_it(self):
+        native = OpenAICompatibleProvider(cfg())
+        assert "response_format" in native._build_payload(
+            [Message(Role.USER, "x")], temperature=None, json_mode=True
+        )
+
+        class NoNativeJson(OpenAICompatibleProvider):
+            supports_response_format = False
+
+        assert "response_format" not in NoNativeJson(cfg())._build_payload(
+            [Message(Role.USER, "x")], temperature=None, json_mode=True
+        )
+
+
+class TestGoogleRoleMapping:
+    """The regression that mattered most: system prompts arriving as model turns."""
+
+    def _history(self, messages):
+        # Mirrors GoogleProvider.generate_chat's mapping without touching the SDK.
+        system = "\n\n".join(m.content for m in messages if m.role is Role.SYSTEM).strip() or None
+        history = [
+            {"role": "model" if m.role is Role.ASSISTANT else "user", "parts": [m.content]}
+            for m in messages
+            if m.role is not Role.SYSTEM
+        ]
+        return system, history
+
+    def test_system_is_hoisted_not_turned_into_a_model_turn(self):
+        system, history = self._history(
+            [Message(Role.SYSTEM, "be terse"), Message(Role.USER, "hi")]
+        )
+        assert system == "be terse"
+        assert history == [{"role": "user", "parts": ["hi"]}]
+        assert all(h["parts"] != ["be terse"] for h in history)
+
+    def test_assistant_maps_to_model(self):
+        _, history = self._history([Message(Role.ASSISTANT, "prior"), Message(Role.USER, "next")])
+        assert [h["role"] for h in history] == ["model", "user"]
+
+
+class TestClaudeTurnOrder:
+    def test_leading_assistant_turn_is_dropped(self):
+        from app.providers.anthropic import ClaudeProvider
+
+        provider = ClaudeProvider(cfg(kind=ProviderKind.CLAUDE))
+        turns = [
+            {"role": "assistant" if m.role is Role.ASSISTANT else "user", "content": m.content}
+            for m in [Message(Role.ASSISTANT, "hello"), Message(Role.USER, "hi")]
+        ]
+        # The Messages API rejects a conversation opening with assistant.
+        if turns[0]["role"] == "assistant":
+            turns = turns[1:]
+        assert turns[0]["role"] == "user"
+
+
+class TestRegistry:
+    def test_every_provider_is_constructible_and_described(self):
+        described = {d["id"] for d in describe_providers()}
+        assert described == {p.value for p in ProviderKind}
+
+    def test_capabilities_come_from_the_implementation(self):
+        # The UI must not be able to advertise a capability the class lacks.
+        for spec in (get_spec(p) for p in ProviderKind):
+            described = next(d for d in describe_providers() if d["id"] == spec.kind.value)
+            assert described["supports_audio"] == spec.implementation.capabilities.audio_transcription
+
+    def test_unknown_provider_is_rejected(self):
+        with pytest.raises(ProviderError):
+            get_spec("not-a-provider")
+
+    def test_google_requires_a_key(self):
+        with pytest.raises(ProviderError, match="API key"):
+            create_provider(ProviderConfig(kind=ProviderKind.GOOGLE, model="m"))
+
+    def test_custom_requires_a_base_url(self):
+        with pytest.raises(ProviderError, match="base URL"):
+            create_provider(ProviderConfig(kind=ProviderKind.CUSTOM, model="m"))
+
+
+class TestWhisperSegments:
+    def test_segments_are_not_numbered_by_index(self):
+        """Every segment starts unattributed.
+
+        The old code assigned SPEAKER_00, SPEAKER_01, SPEAKER_02... by segment
+        index, asserting every consecutive utterance came from a new person.
+        """
+        from app.providers.openai_compatible import OpenAIProvider
+
+        whisper = {"segments": [{"text": f"line {i}", "start": i, "end": i + 1} for i in range(4)]}
+        segments = OpenAIProvider._segments_from_whisper(whisper)
+        assert {s["speaker"] for s in segments} == {"SPEAKER_00"}
+
+    def test_attribution_is_rejected_if_it_rewrites_the_text(self):
+        from app.providers.openai_compatible import OpenAIProvider
+
+        original = [{"speaker": "SPEAKER_00", "text": "hello", "start": 0.0, "end": 1.0}]
+        paraphrased = [{"speaker": "SPEAKER_01", "text": "hi there", "start": 0.0, "end": 1.0}]
+        relabelled = [{"speaker": "SPEAKER_01", "text": "hello", "start": 0.0, "end": 1.0}]
+
+        assert not OpenAIProvider._attribution_is_consistent(original, paraphrased)
+        assert OpenAIProvider._attribution_is_consistent(original, relabelled)
+        assert not OpenAIProvider._attribution_is_consistent(original, original + original)

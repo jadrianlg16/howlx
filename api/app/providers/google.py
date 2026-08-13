@@ -1,0 +1,233 @@
+"""Google Gemini provider.
+
+The default backend for HOWLX, and the only one that both transcribes audio and
+generates the analysis, so the whole pipeline can run on a single free API key.
+
+Two properties of the ``google.generativeai`` SDK shape this adapter:
+
+* **It is synchronous.** Every call is wrapped in :func:`run_blocking` so a
+  completion doesn't stall the event loop. With one uvicorn worker — which is
+  required, because request state is process-local — a blocking call means the
+  service stops answering entirely while a model is thinking.
+* **Credentials are process-global.** ``genai.configure()`` mutates module
+  state rather than returning a client, so a second provider with a different
+  key would silently hijack the first. Every call re-asserts the key under a
+  lock; see :meth:`_configured`.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any, Sequence
+
+import google.generativeai as genai
+from google.generativeai import GenerationConfig
+
+from .base import (
+    AIProvider,
+    Capabilities,
+    Message,
+    ProviderConfig,
+    ProviderError,
+    Role,
+    run_blocking,
+)
+
+logger = logging.getLogger(__name__)
+
+#: Serialises the global ``genai.configure()`` against concurrent requests.
+_CONFIGURE_LOCK = asyncio.Lock()
+
+
+class GoogleProvider(AIProvider):
+    """Gemini via ``google.generativeai``."""
+
+    capabilities = Capabilities(
+        audio_transcription=True,
+        native_json_mode=True,
+        system_instructions=True,
+    )
+
+    #: Audio uploads are minutes long and legitimately slow.
+    transcription_timeout_seconds = 300.0
+
+    def __init__(self, config: ProviderConfig) -> None:
+        super().__init__(config)
+        if not config.api_key:
+            raise ProviderError(
+                "Gemini requires an API key — set GEMINI_API_KEY",
+                provider=config.kind.value,
+                model=config.model,
+            )
+
+    # -- SDK plumbing --------------------------------------------------------
+
+    async def _configured(self) -> None:
+        """Point the SDK's global state at *this* provider's key.
+
+        Cheap, and the only way to stay correct if the process ever holds more
+        than one Gemini provider — which happens the moment someone hits
+        "Test connection" with a different key while a request is in flight.
+        """
+        async with _CONFIGURE_LOCK:
+            genai.configure(api_key=self.config.api_key)
+
+    def _model_for(
+        self,
+        *,
+        system_prompt: str | None,
+        json_mode: bool,
+        temperature: float,
+    ) -> genai.GenerativeModel:
+        """Build a model handle carrying this call's configuration.
+
+        Constructed per call rather than cached on the instance: the previous
+        adapter built one model in ``__init__`` with no generation config, then
+        used it for chat — so ``temperature`` was accepted as a parameter and
+        then quietly ignored on every chat request.
+        """
+        return genai.GenerativeModel(
+            self.model,
+            system_instruction=system_prompt or None,
+            generation_config=GenerationConfig(
+                temperature=temperature,
+                max_output_tokens=self.config.max_tokens,
+                response_mime_type="application/json" if json_mode else "text/plain",
+            ),
+        )
+
+    def _text_of(self, response: Any) -> str:
+        """Read the text out of a response, explaining refusals properly.
+
+        ``response.text`` raises a bare ``ValueError`` when the model returns no
+        candidate — most often a safety block. Surfacing that as "unexpected
+        error" sent people hunting for bugs that weren't there.
+        """
+        try:
+            return response.text or ""
+        except ValueError as exc:
+            feedback = getattr(response, "prompt_feedback", None)
+            reason = getattr(feedback, "block_reason", None)
+            detail = f"; blocked as {reason}" if reason else ""
+            raise ProviderError(
+                f"Gemini returned no content{detail}",
+                provider=self.name,
+                model=self.model,
+            ) from exc
+
+    # -- interface -----------------------------------------------------------
+
+    async def generate_text(
+        self,
+        prompt: str,
+        *,
+        system_prompt: str | None = None,
+        json_mode: bool = False,
+        temperature: float | None = None,
+    ) -> str:
+        await self._configured()
+        model = self._model_for(
+            system_prompt=system_prompt,
+            json_mode=json_mode,
+            temperature=self._resolved_temperature(temperature),
+        )
+        try:
+            response = await run_blocking(model.generate_content, prompt)
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(
+                f"Text generation failed: {exc}", provider=self.name, model=self.model
+            ) from exc
+        return self._text_of(response)
+
+    async def generate_chat(
+        self,
+        messages: Sequence[Message],
+        *,
+        temperature: float | None = None,
+    ) -> str:
+        if not messages:
+            raise ProviderError(
+                "generate_chat requires at least one message",
+                provider=self.name,
+                model=self.model,
+            )
+
+        # Gemini takes the system prompt out of band, as `system_instruction`.
+        # The previous adapter mapped every non-user role to "model", so system
+        # prompts arrived as though Gemini had produced them itself — the model
+        # was reading its own instructions as prior output rather than as
+        # direction, which is exactly as unreliable as it sounds.
+        system_prompt = "\n\n".join(
+            m.content for m in messages if m.role is Role.SYSTEM
+        ).strip() or None
+
+        history = [
+            {"role": "model" if m.role is Role.ASSISTANT else "user", "parts": [m.content]}
+            for m in messages
+            if m.role is not Role.SYSTEM
+        ]
+        if not history:
+            raise ProviderError(
+                "generate_chat needs at least one user or assistant turn",
+                provider=self.name,
+                model=self.model,
+            )
+
+        await self._configured()
+        model = self._model_for(
+            system_prompt=system_prompt,
+            json_mode=False,
+            temperature=self._resolved_temperature(temperature),
+        )
+        try:
+            response = await run_blocking(model.generate_content, history)
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError(
+                f"Chat generation failed: {exc}", provider=self.name, model=self.model
+            ) from exc
+        return self._text_of(response)
+
+    async def transcribe_audio(
+        self,
+        audio_data: bytes,
+        mime_type: str,
+        *,
+        system_prompt: str | None = None,
+    ) -> str:
+        """Transcribe and diarize in a single pass.
+
+        Gemini is multimodal, so unlike the Whisper path this returns speaker
+        attribution directly rather than needing a second labelling call.
+        """
+        await self._configured()
+        model = self._model_for(
+            system_prompt=system_prompt,
+            json_mode=True,
+            temperature=0.0,  # transcription is extraction, never invention
+        )
+        parts = [
+            "Transcribe this audio to JSON.",
+            {"inline_data": {"mime_type": mime_type, "data": audio_data}},
+        ]
+        try:
+            response = await run_blocking(
+                model.generate_content,
+                parts,
+                request_options={"timeout": self.transcription_timeout_seconds},
+            )
+        except ProviderError:
+            raise
+        except Exception as exc:
+            # Raises rather than returning placeholder text. A fabricated
+            # transcript is indistinguishable downstream from a real one.
+            raise ProviderError(
+                f"Audio transcription failed: {exc}",
+                provider=self.name,
+                model=self.model,
+            ) from exc
+        return self._text_of(response)
