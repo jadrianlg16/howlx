@@ -161,8 +161,12 @@ export default function MainPage() {
     setFiles((prev) => {
       const updated = [...prev];
 
-      // Solución defensiva
-      if (typeof updated[fileIndex]?.id !== "number") return prev;
+      // Guard against a index pointing at nothing. This used to test
+      // `typeof id !== "number"`, which bailed on every call: the id is the
+      // uuid hex string POST /upload returns, and never was a number — so
+      // assistant messages were silently discarded on every panel drag,
+      // modal open and call switch.
+      if (typeof updated[fileIndex]?.id !== "string") return prev;
 
       const file: FileData = {
         ...updated[fileIndex],

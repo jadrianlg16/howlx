@@ -88,11 +88,23 @@ const Recording = ({ onUpload, setUploading }: Props) => {
             };
 
             mediaRecorder.onstop = () => {
-                const blob = new Blob(chunksRef.current, { type: "video/wav" });
+                // Use whatever container the browser actually produced. This
+                // was hardcoded to "video/wav" — a type that is neither what
+                // MediaRecorder emits (WebM/Opus in Chrome) nor audio at all,
+                // so the analysis API received a video MIME type for audio
+                // bytes and every in-browser recording failed on upload.
+                const recordedType = mediaRecorder.mimeType || "audio/webm";
+                const extension = recordedType.includes("ogg")
+                    ? "ogg"
+                    : recordedType.includes("mp4")
+                      ? "mp4"
+                      : "webm";
+
+                const blob = new Blob(chunksRef.current, { type: recordedType });
                 setDownloadURL(URL.createObjectURL(blob));
 
-                const file = new File([blob], "recording.wav", {
-                    type: "video/wav",
+                const file = new File([blob], `recording.${extension}`, {
+                    type: recordedType,
                     lastModified: Date.now()
                 });
 

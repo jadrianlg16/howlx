@@ -84,11 +84,13 @@ const CallStatsDashboard: React.FC = () => {
     // Calcular total de llamadas
     setTotalCalls(data.length);
 
-    // Calcular tiempo promedio (asumiendo que time está en minutos)
-    const totalMinutes = data.reduce((acc, log) => acc + parseInt(log.time), 0);
-    const avgMinutes = totalMinutes / data.length;
-    const minutes = Math.floor(avgMinutes);
-    const seconds = Math.round((avgMinutes - minutes) * 60);
+    // calls.duration is stored in SECONDS. This treated it as minutes, so the
+    // card read "308:40" — a claimed five-hour average — for three calls whose
+    // real average is 5:09.
+    const totalSeconds = data.reduce((acc, log) => acc + (parseInt(log.time, 10) || 0), 0);
+    const avgSeconds = Math.round(totalSeconds / data.length);
+    const minutes = Math.floor(avgSeconds / 60);
+    const seconds = avgSeconds % 60;
     setAverageTime(`${minutes}:${seconds.toString().padStart(2, '0')}`);
 
     // Calcular llamadas positivas
