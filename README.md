@@ -91,17 +91,35 @@ to the host — the browser reaches it through the web origin at `/backend/*`, s
 First build takes a while: it installs the CPU-only PyTorch wheel and bakes the
 embedding model into the image so the first RAG query isn't a 90-second stall.
 
-### What works today, and what doesn't
+### Signing in
 
-The stack builds, boots, and serves the landing and auth pages. **The Logs,
-Dashboard and AI Tools pages will error** until three database objects are
-authored — `get_transcript_by_call_id`, `get_calls_by_range_v3`, and a
-`companies` table. They existed only in the production database and were never
-committed. `init.sql` has also drifted from `prisma/schema.prisma`.
+The database seeds a demo administrator:
 
-Both are written up in **[docs/ANALYSIS.md](docs/ANALYSIS.md)**, alongside the
-full credential inventory, 27 verified boot blockers, and a prioritised cleanup
-plan for the AI modules.
+```
+demo@howlx.local / demo1234
+```
+
+Auth is not bypassed, and shouldn't be — every gated page resolves its role by
+looking up a `consultant` row for the session user, so a session without one is
+just as stuck. The seed creates that whole chain, plus six companies, six
+clients and three analysed calls so Logs, Call Analysis and the Feedback
+Manager have something to render. See [db/init/README.md](db/init/README.md).
+
+### What works, and what's reconstructed
+
+Logging in, Logs, Clients, Call Analysis and the Feedback Manager all work
+against the seeded data. Three database objects that the code depends on —
+`companies`, `get_transcript_by_call_id`, `get_calls_by_range_v3` — existed only
+in the production database and were **rebuilt from how their callers consume
+them**. They return correct shapes end to end, but treat them as best-effort
+until they've met real data.
+
+Anything that calls an LLM (analysing a new upload, the assistant, RAG) needs
+`GEMINI_API_KEY` set.
+
+The full audit — architecture, credential inventory, 27 verified boot blockers,
+and a prioritised cleanup plan for the AI modules — is in
+**[docs/ANALYSIS.md](docs/ANALYSIS.md)**.
 
 ## Repo layout
 
