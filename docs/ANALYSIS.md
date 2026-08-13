@@ -1,5 +1,19 @@
 # HOWLX — Repo Analysis
 
+> **HISTORICAL — 2026-08-13, written against the import commit, before the AI
+> refactor.** Kept as the record of what was found on arrival. Every AI-module
+> path it cites (`main.py:363-389`, `secure_prompts.py`, `rag_chat.py`,
+> `ai_providers.py`, `embeddings/embeddings.py`) refers to a file the refactor
+> deleted, and its §5 "AI modules cleanup plan" is a completed to-do list rather
+> than a description of the code.
+>
+> For the AI layer as it stands, read [AI-ARCHITECTURE.md](AI-ARCHITECTURE.md);
+> for what happened to the cloud dependencies, [MIGRATION.md](MIGRATION.md).
+>
+> One correction to its own framing: the "27 verified boot blockers" figure
+> quoted elsewhere is wrong. §3 lists 27 items across three tiers, of which 4
+> (B1–B4) are boot blockers, 10 are runtime-major and 13 are minor.
+
 ## 1. What HOWLX is
 
 A call-intelligence platform for a consulting firm's customer-service org. A consultant uploads or records a customer call; the system transcribes it with speaker diarization, then generates a structured report — summary, coaching feedback, key topics, emotions, sentiment, risk words, a 0–5 rating and a category. Reports are saved against a client, company and consultant, so the platform accumulates a searchable history powering call logs, satisfaction dashboards and cross-call analytics. On top of that history sit three AI tools: a per-client pre-call briefing, a per-consultant performance coach with period-over-period deltas, and a RAG Q&A that answers free-form questions across selected calls with quoted, cited transcript segments. Access is role-scoped: consultants see their own calls, supervisors see their supervisees, administrators see everything.

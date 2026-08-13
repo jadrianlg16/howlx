@@ -23,8 +23,14 @@ export const env = createEnv({
     // trust the proxy/container host.
     AUTH_TRUST_HOST: z.string().optional(),
     DATABASE_URL: z.string().url(),
-    // Optional: only used by the /api/ask route (OpenRouter-backed).
+    // Optional, and currently unused by web/ — nothing here imports the openai
+    // package. It is forwarded to the api/ service, which needs it only when
+    // the admin settings page switches the provider to OpenAI.
     OPENAI_API_KEY: z.string().optional(),
+    // Used directly by web/: smartRecom/services/aiService.ts calls Gemini
+    // without going through the api/ provider abstraction. That file also
+    // reads GEMINI_MODEL via bare process.env — undeclared here on purpose,
+    // adding it would change build-time validation.
     GEMINI_API_KEY: z.string().optional(),
     JWT_SECRET: z.string().optional(),
     /** Server-side base URL for the FastAPI service. */

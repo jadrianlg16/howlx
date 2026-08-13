@@ -83,7 +83,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-howlx}:${POSTGRES_PASSWORD:-howlx_local_dev}@db:5432/${POSTGRES_DB:-howlx}
       # The raw `pg` pool in src/lib/database.ts reads these separately from
-      # DATABASE_URL — ten route handlers depend on it.
+      # DATABASE_URL — eight modules depend on it, five of them route handlers.
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: ${POSTGRES_DB:-howlx}

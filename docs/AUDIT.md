@@ -1,5 +1,15 @@
 # HOWLX — Post-Refactor Audit
 
+> **POINT-IN-TIME — 2026-08-13, immediately after the AI refactor. Partly
+> superseded.** Several findings have since been fixed, including the lead
+> Critical one: `web/src/app/api/consultantCalls/route.ts` no longer exists —
+> the route was deleted when the authorization holes were closed. Its amplifier
+> claim does still hold: `POST /backend/rag_chat` has no auth of its own at the
+> Python layer (it is gated by the Next.js middleware).
+>
+> For current status read [STATE.md](STATE.md); for the AI layer,
+> [AI-ARCHITECTURE.md](AI-ARCHITECTURE.md).
+
 The stack builds, boots, seeds, and the primary flow (login → upload → transcribe → analyse → save → view in Logs) works end to end. What follows is what's wrong underneath that.
 
 Two things dominate: **the tRPC/REST authorization layer barely exists**, and **the satisfaction metric — the product's headline number — is a hardcoded constant on every write path**.

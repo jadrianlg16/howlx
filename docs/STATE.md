@@ -1,8 +1,13 @@
 # HOWLX — What Actually Works
 
+> **POINT-IN-TIME — 2026-08-13**, driven against a live instance. This is a
+> status report, not a design document: for how the AI layer is built read
+> [AI-ARCHITECTURE.md](AI-ARCHITECTURE.md), and for what it replaced,
+> [MIGRATION.md](MIGRATION.md).
+
 ## The short answer
 
-HOWLX is a real call-analysis pipeline wrapped in a dashboard that is mostly decoration: audio upload → Gemini transcription → diarization → structured report → Postgres → RAG Q&A is genuine, working engineering, and I drove it end to end. The Dashboard page shows **zero real analytics** — its default tab is a hardcoded Google Looker Studio iframe pointing at the original team's retired data source, which renders six Spanish "cannot connect to your dataset" errors, and the admin-only second tab reads a table (`client_feedback`) that nothing in this repo can ever populate. The AI features are real and reachable — Deep Analysis RAG, the Client Insight chat, the Feedback Manager metrics and the per-call assistant all call Gemini and answer from real seeded rows — but every AI panel fails silently or spins forever when the provider errors, and the free-tier key allows roughly six uploads per day before everything 429s. Speaker diarization works well on the default Gemini path and is the single most impressive part of the product, but it is unverifiable model judgment with no confidence score, the alternate Whisper path is dead at the transport layer, and the in-browser recorder fails 100% of the time because it labels WebM audio as `video/wav`.
+HOWLX is a real call-analysis pipeline wrapped in a dashboard that is mostly decoration: audio upload → Gemini transcription → diarization → structured report → Postgres → RAG Q&A is genuine, working engineering, and I drove it end to end. The Dashboard page shows **zero real analytics** — its default tab is a hardcoded Google Looker Studio iframe pointing at the original team's retired data source, which renders six Spanish "cannot connect to your dataset" errors, and the admin-only second tab reads a table (`client_feedback`) that nothing in this repo can ever populate. The AI features are real and reachable — Deep Analysis RAG, the Client Insight chat, the Feedback Manager metrics and the per-call assistant all call Gemini and answer from real seeded rows — but every AI panel fails silently or spins forever when the provider errors, and the free-tier key allows roughly six uploads per day before everything 429s. Speaker diarization works well on the default Gemini path and is the single most impressive part of the product, but it is unverifiable model judgment with no confidence score, the alternate Whisper path is dead at the transport layer, and the in-browser recorder failed 100% of the time because it labelled WebM audio as `video/wav` — fixed in the same commit that added this report, so the walkthrough below predates the fix.
 
 ---
 

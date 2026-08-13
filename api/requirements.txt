@@ -3,41 +3,62 @@
 #
 # torch is deliberately NOT listed here — the Dockerfile installs the CPU-only
 # wheel first, otherwise sentence-transformers drags in the ~2.5GB CUDA build.
+#
+# Sections below are grouped by whether app/ actually imports the package.
+# See docs/MIGRATION.md#dependency-inventory for how it got this way.
 
-# --- web framework -----------------------------------------------------------
+# --- imported by app/ ---------------------------------------------------------
 fastapi==0.115.6
-uvicorn[standard]==0.34.0
-python-multipart==0.0.20
 pydantic==2.10.4
-
-# --- database ----------------------------------------------------------------
-psycopg2-binary==2.9.10
 asyncpg==0.30.0
-
-# --- AI providers ------------------------------------------------------------
+# The only vendor LLM SDK installed. OpenAI, Claude, Ollama and LM Studio are
+# spoken to over raw HTTP through app/providers/_http.py.
 google-generativeai==0.8.5
-langchain==0.3.14
-langchain-google-genai==2.0.8
-
-# --- embeddings / RAG --------------------------------------------------------
 sentence-transformers==3.3.1
-scikit-learn==1.6.1
-
-# --- media -------------------------------------------------------------------
 mutagen==1.47.0
 
-# --- misc --------------------------------------------------------------------
+# --- required at runtime, not imported by app/ --------------------------------
+# The ASGI server named in the Dockerfile CMD.
+uvicorn[standard]==0.34.0
+# FastAPI imports this itself to parse multipart bodies; POST /upload needs it.
+python-multipart==0.0.20
+
+# --- IMPORTED BUT NOT DECLARED — resolved transitively today ------------------
+# numpy   app/services/embeddings.py   (arrives via sentence-transformers)
+# httpx   app/providers/_http.py       (the whole HTTP path for 4 of 6 providers)
+#
+# Both work at present but neither is pinned, so an upstream release that drops
+# either would break RAG or every REST provider silently. This is the same class
+# of bug the original had with scikit-learn and huggingface_hub. Declaring them
+# is a real fix, deliberately left out of a docs-only change.
+
+# --- DECLARED BUT NEVER IMPORTED ----------------------------------------------
+# Nothing under app/ imports any of the following. Retained so this manifest
+# stays a faithful record of what the image installs; dropping them is safe and
+# would cut build time and image size.
+#
+# Two earlier comments in this file were wrong and have been corrected:
+#   - oci was kept "because conftest.py patches oci.* in autouse fixtures".
+#     The current conftest patches nothing; it mentions the OCI SDK only in its
+#     docstring, describing what the OLD suite used to do.
+#   - pinecone was kept "for VECTOR_BACKEND=pinecone". No such setting exists,
+#     and the RAG path no longer uses sklearn either — it ranks with a numpy
+#     dot product (app/services/embeddings.py).
+langchain==0.3.14
+langchain-google-genai==2.0.8
+# Superseded by asyncpg; no module imports psycopg2.
+psycopg2-binary==2.9.10
+# Superseded by the numpy dot product in app/services/embeddings.py.
+scikit-learn==1.6.1
+# Superseded by httpx.
 requests==2.32.3
 # NB: the old requirements4.txt asked for `dotenv`, which is an unrelated
-# deprecation shim on PyPI, not this package.
+# deprecation shim on PyPI, not this package. Nothing calls load_dotenv() now —
+# compose supplies the environment directly.
 python-dotenv==1.0.1
 docstring_parser==0.16
-
-# --- optional integrations ---------------------------------------------------
-# Oracle Cloud SDK. No app/ code path uses it any more (sentiment returns the
-# literal "N/A"), but api/tests/conftest.py patches oci.* in autouse fixtures,
-# so removing it breaks the suite at collection time.
+# Sentiment has never gone through the Oracle SDK; the old value was the
+# literal string "N/A".
 oci==2.144.0
-# Only needed when VECTOR_BACKEND=pinecone; the live RAG path ranks in-process
-# with sklearn and never queries the index.
+# The original constructed a Pinecone client and never queried the index.
 pinecone==5.4.2

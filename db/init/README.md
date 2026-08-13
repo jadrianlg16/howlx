@@ -7,11 +7,16 @@ directory (`docker-entrypoint-initdb.d`). To re-run them all:
 docker compose down -v && docker compose up -d
 ```
 
-Each file is idempotent, so any single one can also be replayed by hand:
+All of them except `01-schema.sql` are idempotent, so any of those can be
+replayed by hand:
 
 ```bash
 docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sql
 ```
+
+`01-schema.sql` is the raw Prisma-generated DDL — bare `CREATE TABLE` with no
+`IF NOT EXISTS` — so replaying it against an initialised database fails with
+`relation "Post" already exists`. Use the `down -v` route above instead.
 
 | File | What it does |
 |---|---|
@@ -44,12 +49,14 @@ callers consume them, **not** from the originals:
 
 | Object | Consumer | Reconstruction |
 |---|---|---|
-| `companies` | `api/callAnalysis/route.ts:38` INNER JOINs it; the schema defines `company`, singular | A view over `company` |
-| `get_transcript_by_call_id(int)` | `api/app/rag_chat.py:75`, as a scalar | Returns `calls.diarized_transcript` as TEXT — `rag_chat.py:82-95` takes the string branch and JSON-parses it |
+| `companies` | **No consumer at HEAD.** Its only one, `web/src/app/api/callAnalysis/route.ts:38`, INNER JOINed it (the schema defines `company`, singular) and was deleted when the authorization holes were closed | A view over `company`, now orphaned |
+| `get_transcript_by_call_id(int)` | `api/app/services/rag.py:149-153`, as a scalar over a bound `int[]` | Returns `calls.diarized_transcript` as TEXT — `_decode_transcript` takes the string branch and JSON-parses it, tolerating a legacy `"TRANSCRIPT: "` prefix |
 | `get_calls_by_range_v3(int, date, text)` | `smartRecom/services/feedbackManagerService.ts:35` | Returns the twelve columns mapped at lines 40-52, over a **two-period** window — `generateFeedbackMetrics` splits the same result set at `currentStart` to compute deltas |
 
-All three are exercised end to end against the seeded data: Logs, Call Analysis
-and the Feedback Manager (current/previous/deltas) all return real rows.
+The two functions are exercised end to end against the seeded data: Deep
+Analysis and the Feedback Manager (current/previous/deltas) both return real
+rows. The `companies` view is kept because dropping a reconstructed object is
+harder to undo than leaving it, but nothing reads it any more.
 
 ## Schema drift
 
