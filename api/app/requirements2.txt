@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+psycopg2-binary
+pydantic
+requests
+python-multipart
+docstring_parser
+oci
+google-generativeai==0.8.5
+pytest
+mutagen>=1.47

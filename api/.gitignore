@@ -1,0 +1,50 @@
+*__pycache__/
+*transcript_storage/
+config
+a00835462@tec.mx_2025-03-12T22_39_39.019Z.pem
+.env
+
+temp_data/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment files
+.env
+.env.*
+
+# Temporary directories
+temp_audio/
+transcript_storage/
+
+# OCI credentials (if stored locally)
+.oci/
+
+# IDE files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Dependency directories
+venv/
+env/
+.venv/
+*.egg-info/
+
+htmlcov/
+
+
+app/cert.pem
+app/key.pem
+app/.coverage
+app/fullchain.pem
+
+model_cache/
+
+.pytest_cache/

@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------------------
+# HOWLX monorepo — root ignores.
+# web/.gitignore and api/.gitignore still apply inside their own trees.
+# ---------------------------------------------------------------------------
+
+# secrets — never commit any of these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.oci/
+.oci.zip
+**/oci_api_key*
+**/*_api_key*.pem
+service-account*.json
+gcp-credentials*.json
+
+# dependencies
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# build output
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# runtime data
+temp_data/
+temp_audio/
+transcript_storage/
+model_cache/
+*.db
+*.sqlite
+*.sqlite3
+
+# test + coverage
+coverage/
+htmlcov/
+.coverage
+.pytest_cache/
+**/cypress/videos/
+**/cypress/screenshots/
+
+# tooling / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+npm-debug.log*
+.vercel
