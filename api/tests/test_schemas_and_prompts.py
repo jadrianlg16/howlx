@@ -101,3 +101,43 @@ class TestPrompts:
         prompt = templates.rag_answer_prompt("why?", ["[Excerpt 1] a", "[Excerpt 2] b"])
         assert "Excerpt 1" in prompt and "Excerpt 2" in prompt
         assert "why?" in prompt
+
+
+class TestRuntimeSettingsValidation:
+    """Settings validation must produce 422s, not 500s."""
+
+    def test_unknown_provider_raises_validation_error_not_runtime_error(self):
+        """Regression: the validator raised ProviderError, a RuntimeError.
+
+        Pydantic only converts ValueError and AssertionError into validation
+        errors, so anything else escaped and FastAPI answered 500 for what is
+        plainly a bad request.
+        """
+        from pydantic import ValidationError
+
+        from app.config import RuntimeSettings
+
+        with pytest.raises(ValidationError):
+            RuntimeSettings(ai_provider="not-a-real-provider", llm_model="x")
+
+    def test_known_provider_is_accepted(self):
+        from app.config import RuntimeSettings
+
+        assert RuntimeSettings(ai_provider="google", llm_model="x").ai_provider == "google"
+
+    @pytest.mark.parametrize("bad", [{"temperature": 99}, {"temperature": -1}, {"max_tokens": 0}])
+    def test_out_of_range_generation_settings_are_rejected(self, bad):
+        from pydantic import ValidationError
+
+        from app.config import RuntimeSettings
+
+        with pytest.raises(ValidationError):
+            RuntimeSettings(**bad)
+
+    def test_masked_key_is_ascii_and_keeps_the_tail(self):
+        from app.config import RuntimeSettings
+
+        masked = RuntimeSettings(api_key="AIzaSyTOPSECRET1234").masked().api_key
+        assert masked.startswith("*")
+        assert masked.endswith("1234")
+        assert masked.isascii()

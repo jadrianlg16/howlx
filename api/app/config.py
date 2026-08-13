@@ -30,6 +30,7 @@ from .providers import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
     ProviderConfig,
+    ProviderError,
     ProviderKind,
     get_spec,
 )
@@ -74,7 +75,14 @@ class RuntimeSettings(BaseModel):
     @field_validator("ai_provider")
     @classmethod
     def _known_provider(cls, value: str) -> str:
-        get_spec(value)  # raises ProviderError for anything unrecognised
+        # Re-raised as ValueError on purpose: Pydantic only turns ValueError and
+        # AssertionError into validation errors. A ProviderError (a RuntimeError)
+        # escapes the validator and surfaces as a 500, when an unrecognised
+        # provider name is plainly a 422.
+        try:
+            get_spec(value)
+        except ProviderError as exc:
+            raise ValueError(str(exc)) from exc
         return value
 
     def to_provider_config(self, *, fallback_api_key: str = "") -> ProviderConfig:
