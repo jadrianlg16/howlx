@@ -51,6 +51,14 @@ class RagError(RuntimeError):
     """Retrieval or answering failed."""
 
 
+class InvalidRequest(RagError):
+    """The caller asked for something malformed.
+
+    Separated from :class:`RagError` so the router can answer 400 rather than
+    502 — a bad call id is the client's mistake, not an upstream failure.
+    """
+
+
 @dataclass(slots=True)
 class Chunk:
     """A retrievable window of consecutive transcript segments."""
@@ -122,7 +130,7 @@ def parse_call_id(raw: str | int) -> int:
     try:
         return int(text)
     except ValueError as exc:
-        raise RagError(f"Invalid call id: {raw!r}") from exc
+        raise InvalidRequest(f"Invalid call id: {raw!r}") from exc
 
 
 async def fetch_transcripts(call_ids: Sequence[str | int]) -> dict[int, list[dict[str, Any]]]:
@@ -284,7 +292,7 @@ async def answer_question(
     """Run the full pipeline: fetch, chunk, retrieve, answer."""
     question = question.strip()
     if not question:
-        raise RagError("Question is empty")
+        raise InvalidRequest("Question is empty")
 
     transcripts = await fetch_transcripts(call_ids)
     if not transcripts:

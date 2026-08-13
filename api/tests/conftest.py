@@ -1,100 +1,86 @@
+"""Shared fixtures.
+
+No network, no database, no model downloads: every test here runs against
+in-memory fakes. That is the point of the refactor — the pipeline used to be
+reachable only through a live server, so the old suite required localhost:8000
+to be up and patched the OCI SDK in autouse fixtures just to import.
 """
-Pytest configuration file for the Howl Python application tests.
-"""
-import os
+
+from __future__ import annotations
+
 import sys
+from pathlib import Path
+from typing import Sequence
+
 import pytest
-import numpy as np
-from unittest.mock import patch, MagicMock, AsyncMock
 
-# Add the app directory to the Python path
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../app')))
+# The service is a package rooted at api/, so tests import `app.*` exactly as
+# the running container does.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-@pytest.fixture(autouse=True)
-def mock_env_vars():
-    """Mock environment variables needed for tests."""
-    with patch.dict(os.environ, {
-        "GEMINI_API_KEY": "fake-api-key",
-        "HF_TOKEN": "fake-hf-token",
-        "PINECONE_KEY": "fake-pinecone-key"
-    }):
-        yield
+from app.providers.base import (  # noqa: E402
+    AIProvider,
+    Capabilities,
+    Message,
+    ProviderConfig,
+    ProviderKind,
+)
 
-# Create a fixture to mock the OCI configuration
-@pytest.fixture(autouse=True)  # autouse=True makes this run for all tests
-def mock_oci_config():
-    """Mock the OCI configuration."""
-    with patch('oci.config.from_file') as mock_from_file:
-        mock_from_file.return_value = {
-            "user": "fake-user",
-            "fingerprint": "fake-fingerprint",
-            "tenancy": "fake-tenancy",
-            "region": "fake-region",
-            "key_file": "fake-key-file"
-        }
-        yield mock_from_file
 
-# Create a fixture to mock the OCI client
-@pytest.fixture(autouse=True)  # autouse=True makes this run for all tests
-def mock_oci_client():
-    """Mock the OCI Language client."""
-    with patch("oci.ai_language.AIServiceLanguageClient") as mock_client:
-        mock_instance = MagicMock()
-        mock_client.return_value = mock_instance
-        yield mock_instance
+class FakeProvider(AIProvider):
+    """Records what it was asked, returns what it was told to.
 
-# Create a fixture to mock the Embeddings class
+    Lets a test assert on the exact prompt a service built without spending a
+    token or waiting on a network round-trip.
+    """
+
+    capabilities = Capabilities(
+        audio_transcription=True, native_json_mode=True, system_instructions=True
+    )
+
+    def __init__(self, *, responses: Sequence[str] = (), transcript: str = "") -> None:
+        super().__init__(
+            ProviderConfig(kind=ProviderKind.GOOGLE, model="fake-model", api_key="k")
+        )
+        self._responses = list(responses)
+        self._transcript = transcript
+        self.text_calls: list[dict] = []
+        self.chat_calls: list[list[Message]] = []
+
+    def _next(self) -> str:
+        return self._responses.pop(0) if self._responses else ""
+
+    async def generate_text(self, prompt, *, system_prompt=None, json_mode=False, temperature=None):
+        self.text_calls.append(
+            {"prompt": prompt, "system_prompt": system_prompt, "json_mode": json_mode}
+        )
+        return self._next()
+
+    async def generate_chat(self, messages, *, temperature=None):
+        self.chat_calls.append(list(messages))
+        return self._next()
+
+    async def transcribe_audio(self, audio_data, mime_type, *, system_prompt=None):
+        return self._transcript
+
+
 @pytest.fixture
-def mock_embeddings():
-    """Mock the Embeddings class."""
-    with patch("app.embeddings.embeddings.Embeddings") as mock_embeddings_class:
-        mock_instance = MagicMock()
-        mock_instance.generate_embeddings.return_value = np.array([
-            [0.1, 0.2, 0.3],
-            [0.4, 0.5, 0.6]
-        ])
-        mock_embeddings_class.return_value = mock_instance
-        yield mock_instance
+def fake_provider():
+    return FakeProvider
 
-# Create a fixture to mock the database query function
-@pytest.fixture
-def mock_db_query():
-    """Mock the database query function."""
-    with patch("app.db.query") as mock_query:
-        mock_query.return_value = AsyncMock()
-        yield mock_query
 
-# Create a fixture to mock the Gemini model
 @pytest.fixture
-def mock_gemini_model():
-    """Mock the Gemini model."""
-    with patch("google.generativeai.GenerativeModel") as mock_model_class:
-        mock_instance = MagicMock()
-        mock_response = MagicMock()
-        mock_response.text = "This is a test response from the Gemini model."
-        mock_instance.generate_content.return_value = mock_response
-        mock_model_class.return_value = mock_instance
-        yield mock_instance
-
-# Create a fixture for sample RAG chat data
-@pytest.fixture
-def sample_rag_chat_data():
-    """Sample data for RAG chat tests."""
+def valid_report() -> dict:
+    """A report payload that satisfies CallReport."""
     return {
-        "question": "What was the customer's issue with their order?",
-        "call_ids": ["call-123"],
-        "model_name": "gemini-1.5-flash",
-        "api_key": "fake-api-key",
-        "request_id": "test-request-id",
-        "response": {
-            "answer": "The customer's order was delayed and hadn't arrived when expected.",
-            "sources": [
-                {
-                    "call_id": "call-123",
-                    "text": "CUSTOMER: I'm having trouble with my recent order. It was supposed to arrive yesterday but I haven't received it yet.",
-                    "score": 0.9
-                }
-            ]
-        }
+        "feedback": "Clear and efficient.",
+        "keyTopics": ["billing"],
+        "emotions": ["calm"],
+        "sentiment": "Positive",
+        "output": "Resolved on the call.",
+        "riskWords": [],
+        "summary": "Customer asked about an invoice.",
+        "rating": 4,
+        "satisfaction": 8,
+        "category": "Finance",
     }
-

@@ -58,10 +58,13 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
             "Default. Transcribes audio and generates the analysis, so the whole "
             "pipeline runs on one free key from Google AI Studio."
         ),
-        # 2.0 Flash supersedes 1.5 Flash on the same free tier: faster, cheaper
-        # per token, and materially better at the structured extraction this
-        # application asks for.
-        default_model="gemini-2.0-flash",
+        # A moving alias, on purpose. Pinned Gemini versions get retired: this
+        # project shipped on gemini-1.5-flash and by the time it was revisited
+        # both that and gemini-2.0-flash returned 404 "no longer available".
+        # The alias always resolves to the current Flash model, which is the
+        # right trade for structured extraction that is schema-validated
+        # anyway. Pin a dated model here if you ever need reproducibility.
+        default_model="gemini-flash-latest",
         requires_api_key=True,
         accepts_base_url=False,
     ),

@@ -35,10 +35,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 # embeddings.py never fires on a cold start.
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/e5-small-v2')"
 
-COPY app/ /app/
+# Copied as a package (/app/app), not as loose top-level modules, so the code
+# can use package-relative imports and be imported by tests without path games.
+COPY app/ /app/app/
 # rag_chat_polling.html only ever existed at api/static/, outside the old build
 # context, so GET /rag_polling returned a 500 in every built image.
-COPY static/ /app/static/
+COPY static/ /app/app/static/
 
 # Analysis JSON is written here; compose mounts a named volume over it so the
 # chat history survives `--force-recreate`.
@@ -48,4 +50,4 @@ EXPOSE 8000
 
 # --workers 1 is deliberate: request_tracker.py holds async RAG job state in a
 # process-local dict, so a second worker would 404 half the status polls.
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
