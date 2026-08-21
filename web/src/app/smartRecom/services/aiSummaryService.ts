@@ -22,9 +22,9 @@ export async function generateAISummaryFromMetrics(metrics: FeedbackMetrics, int
   const context = `
 --- MÉTRICAS ACTUALES ---
 Total de llamadas: ${current.total_calls}
-Duración total: ${formatMin(current.total_duration)}
-Promedio de duración: ${formatMin(current.avg_duration)}
-Promedio de satisfacción: ${current.avg_satisfaction.toFixed(1)}
+Duración total: ${formatDuration(current.total_duration)}
+Promedio de duración: ${formatDuration(current.avg_duration)}
+Promedio de satisfacción (escala 0-10): ${current.avg_satisfaction.toFixed(1)}
 
 Distribución por tipo:
 ${Object.entries(current.calls_by_type).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
@@ -36,13 +36,12 @@ Sentimientos:
 
 --- CAMBIOS RESPECTO A ANTERIOR ---
 Diferencia en total de llamadas: ${deltas.total_calls}
-Diferencia en promedio de duración: ${formatMinDelta(deltas.avg_duration)}
+Diferencia en promedio de duración: ${formatDurationDelta(deltas.avg_duration)}
 Diferencia en promedio de satisfacción: ${deltas.avg_satisfaction.toFixed(1)}
 
 Top 5 clientes:
-Top 5 clientes:
 ${topClients.map(c => 
-  `- ${c.first_name} ${c.last_name} (${c.email}): ${c.total_calls} llamadas, duración ${formatMin(c.avg_duration)}, satisfacción ${c.avg_satisfaction}`
+  `- ${c.first_name} ${c.last_name} (${c.email}): ${c.total_calls} llamadas, duración ${formatDuration(c.avg_duration)}, satisfacción ${c.avg_satisfaction}`
 ).join("\n")}
 
 `;
@@ -70,19 +69,25 @@ Evita repetir los datos literalmente, tu objetivo es interpretarlos y destacar l
   return summary.trim();
 }
 
-function formatMin(minutes: number): string {
+/**
+ * `calls.duration` — and therefore every duration on the metrics object — is
+ * in SECONDS. This function was named formatMin and treated its argument as
+ * minutes, so the coaching narrative told the agent their average call ran
+ * "5h 9min" while the chart beside it read 5.1 min: the same number, 60x out.
+ */
+function formatDuration(seconds: number): string {
+  const minutes = seconds / 60;
   if (minutes >= 60) {
     const h = Math.floor(minutes / 60);
     const m = Math.round(minutes % 60);
     return `${h}h ${m}min`;
-  } else {
-    return `${minutes.toFixed(1)} min`;
   }
+  return `${minutes.toFixed(1)} min`;
 }
 
-function formatMinDelta(delta: number): string {
+function formatDurationDelta(delta: number): string {
   const sign = delta > 0 ? "+" : "";
-  return `${sign}${formatMin(Math.abs(delta))}`;
+  return `${sign}${formatDuration(Math.abs(delta))}`;
 }
 
 // API endpoint para llamar desde el frontend

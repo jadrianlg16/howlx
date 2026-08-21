@@ -8,7 +8,9 @@ export interface CallLogEntry {
     consultant_id: number;
     category: string;
     rating: string;
-    time: string;
+    /** `calls.duration`, in SECONDS — not minutes. Three screens printed it
+     *  raw under a "(min)" heading before this said so. */
+    time: number;
     context?: string;
     summary?: string;
     feedback?: string;

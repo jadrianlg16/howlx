@@ -1,26 +1,32 @@
 interface Props {
   avgSatisfaction: number;
-  delta: number;
-  prev: number;
+  /** Absolute change against the previous period, or null when there wasn't one. */
+  delta: number | null;
 }
 
-const levelColors = [
-  "#ff6b8a", // rojo suave más brillante
-  "#ff8534", // naranja más brillante
-  "#ffd700", // amarillo más brillante
-  "#00d99a", // verde claro más brillante
-  "#00b377", // verde fuerte más brillante
-];
+/**
+ * `calls.satisfaction` is a 0-10 score.
+ *
+ * This bar was five segments wide, each worth one point of a 1-5 scale, so any
+ * real average filled every segment and the bar sat permanently saturated —
+ * a 6.7 and a 10.0 looked identical. It also printed a delta against a period
+ * with no calls in it, which is how "+9.00 vs período anterior" appeared next
+ * to a single call.
+ */
+const SCALE_MAX = 10;
 
-export function SatisfactionScoreBar({ avgSatisfaction, delta, prev }: Props) {
+/** Red through amber to green across the ten segments. */
+function segmentColor(index: number): string {
+  const t = index / (SCALE_MAX - 1);
+  const hue = 350 + t * 145; // 350° red → 135° green, going the long way round
+  return `hsl(${hue % 360} 75% 55%)`;
+}
+
+export function SatisfactionScoreBar({ avgSatisfaction, delta }: Props) {
   const getDeltaStyle = (deltaValue: number) => {
-    if (deltaValue > 0) {
-      return "bg-green-100 text-green-700"; // Positive values
-    } else if (deltaValue < 0) {
-      return "bg-red-100 text-red-600"; // Negative values
-    } else {
-      return "bg-blue-100 text-blue-600"; // Zero values
-    }
+    if (deltaValue > 0) return "bg-green-100 text-green-700";
+    if (deltaValue < 0) return "bg-red-100 text-red-600";
+    return "bg-blue-100 text-blue-600";
   };
 
   const formatDelta = (deltaValue: number) => {
@@ -28,27 +34,26 @@ export function SatisfactionScoreBar({ avgSatisfaction, delta, prev }: Props) {
     return `${sign}${deltaValue.toFixed(2)}`;
   };
 
-  // Calculate fill percentage for each rectangle based on decimal values
-  const getRectangleFill = (rectIndex: number) => {
-    const rectStart = rectIndex; // 0, 1, 2, 3, 4 representing 1, 2, 3, 4, 5
-    const rectEnd = rectIndex + 1;
-    
-    if (avgSatisfaction <= rectStart) {
-      return 0; // Not filled at all
-    } else if (avgSatisfaction >= rectEnd) {
-      return 1; // Fully filled
-    } else {
-      return avgSatisfaction - rectStart; // Partially filled
-    }
+  /** How much of segment `index` (worth one point) the average covers. */
+  const getRectangleFill = (index: number) => {
+    if (avgSatisfaction <= index) return 0;
+    if (avgSatisfaction >= index + 1) return 1;
+    return avgSatisfaction - index;
   };
 
   return (
     <div className="bg-white rounded-xl border border-gray-100 shadow-md p-5 w-full relative">
       {/* Delta badge - positioned absolutely in top right */}
       <div className="absolute top-3 right-3">
-        <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${getDeltaStyle(delta)}`}>
-          {formatDelta(delta)}
-        </span>
+        {delta === null ? (
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gray-100 text-gray-600">
+            Sin periodo previo
+          </span>
+        ) : (
+          <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${getDeltaStyle(delta)}`}>
+            {formatDelta(delta)}
+          </span>
+        )}
       </div>
 
       {/* Main content - two containers */}
@@ -57,28 +62,31 @@ export function SatisfactionScoreBar({ avgSatisfaction, delta, prev }: Props) {
         <div className="flex-1">
           <h3 className="text-lg font-bold text-gray-800 mb-1">Satisfacción Promedio</h3>
           <div className="text-sm text-gray-500 font-medium">
-            {prev >= 0 ? '+' : ''}{prev.toFixed(1)} vs período anterior
+            {delta === null
+              ? 'Primer periodo con datos'
+              : `${delta >= 0 ? '+' : ''}${delta.toFixed(1)} vs período anterior`}
           </div>
         </div>
-        
+
         {/* Right container: Big number */}
         <div className="text-right">
           <div className="text-4xl font-black text-gray-900 leading-tight mt-3">
             {avgSatisfaction.toFixed(1)}
+            <span className="text-lg font-semibold text-gray-400"> / {SCALE_MAX}</span>
           </div>
         </div>
       </div>
 
-      {/* Color bar - with decimal precision */}
+      {/* Color bar - one segment per point of the 0-10 scale */}
       <div className="flex gap-2">
-        {levelColors.map((color, idx) => {
+        {Array.from({ length: SCALE_MAX }, (_, idx) => {
           const fillPercentage = getRectangleFill(idx);
           return (
             <div key={idx} className="h-5 flex-1 bg-gray-100 rounded-lg overflow-hidden">
               <div
                 className="h-full rounded-lg transition-all duration-400 ease-out"
                 style={{
-                  backgroundColor: color,
+                  backgroundColor: segmentColor(idx),
                   width: `${fillPercentage * 100}%`,
                 }}
               />

@@ -16,6 +16,11 @@ import {
   Download
 } from 'lucide-react';
 import type { Report, TranscriptEntry, FileData } from '@/app/utils/types/main';
+import {
+  formatCallDate,
+  parseCallDate,
+  parseDurationToSeconds,
+} from '@/app/utils/dates';
 import { ReportSection } from '../reportSection';
 import TranscriptSection from '../transcriptSection';
 import { api } from '@/trpc/react';
@@ -30,43 +35,6 @@ interface Props {
   type: string;
 }
 
-/* -------------------------------------------------------------------------- */
-/*                               Helper                                       */
-/* -------------------------------------------------------------------------- */
-
-/* -------------------------------------------------------------------------- */
-/*  Helper: robust duration → seconds                                         */
-/* -------------------------------------------------------------------------- */
-const parseDurationToSeconds = (
-  durationStr: string | number | undefined
-): number => {
-  /* already a number ------------------------------------------------------ */
-  if (typeof durationStr === 'number') return durationStr;
-
-  /* guard against empty / non-string ------------------------------------- */
-  if (typeof durationStr !== 'string' || durationStr.trim() === '') return 0;
-
-  const parts = durationStr.split(':');
-
-  if (parts.length === 3) {
-    /* HH:MM:SS */
-    const hours   = parseInt(parts[0] ?? '0', 10); // ← fallback string
-    const minutes = parseInt(parts[1] ?? '0', 10);
-    const seconds = parseInt(parts[2] ?? '0', 10);
-    return hours * 3600 + minutes * 60 + seconds;
-  }
-
-  if (parts.length === 2) {
-    /* MM:SS */
-    const minutes = parseInt(parts[0] ?? '0', 10);
-    const seconds = parseInt(parts[1] ?? '0', 10);
-    return minutes * 60 + seconds;
-  }
-
-  /* try plain integer (seconds) ------------------------------------------ */
-  const candidate = parseInt(durationStr, 10);
-  return isNaN(candidate) ? 0 : candidate;
-};
 
 
 /* -------------------------------------------------------------------------- */
@@ -162,8 +130,11 @@ export const ReportDisplay: React.FC<Props> = ({
     setError(null);
 
     const clientId = getClientId();
-    const parsedDate = new Date(file.date);
-    const date = !isNaN(parsedDate.getTime()) ? parsedDate : new Date();
+    // `new Date(file.date)` read the API's old DD/MM/YYYY through the US
+    // MM/DD heuristic: days 1-12 filed the call under a transposed month and
+    // days 13-31 were Invalid Date and silently became "now". parseCallDate
+    // reads both the current ISO shape and the legacy one, as a local date.
+    const date = parseCallDate(file.date) ?? new Date();
 
     const payload = {
       name: reportTitle,
@@ -213,7 +184,7 @@ export const ReportDisplay: React.FC<Props> = ({
           &nbsp;–&nbsp;Generado el ${new Date().toLocaleDateString('es-MX')}
         </p>
         <div style="font-size:12px;color:#6b7280;margin-bottom:24px;">
-          <div>Fecha de llamada: ${file?.date ?? '—'}</div>
+          <div>Fecha de llamada: ${formatCallDate(file?.date)}</div>
           <div>Duración: ${file?.duration ?? '—'}</div>
           <div>Tipo: ${reportType}</div>
           <div>Sentimiento: ${report?.sentiment ?? '—'}</div>
@@ -356,11 +327,14 @@ export const ReportDisplay: React.FC<Props> = ({
 
             {/* ----------------------------- Buttons ----------------------- */}
             <div className="flex items-center gap-3 mb-10">
+              {/* Saving now always inserts, so the button has to stop a
+                  double click from filing the same call twice. */}
               <button
                 onClick={handleSave}
-                className="py-2 px-4 bg-primary text-white rounded-md hover:bg-purple-600 text-sm"
+                disabled={createCall.isPending}
+                className="py-2 px-4 bg-primary text-white rounded-md hover:bg-purple-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Guardar Llamada
+                {createCall.isPending ? 'Guardando…' : 'Guardar Llamada'}
               </button>
 
               <button
@@ -388,12 +362,27 @@ export const ReportDisplay: React.FC<Props> = ({
           {/* ----------------------------- Meta block ---------------------- */}
           <div className="flex flex-col">
             <div className="mt-2 text-sm text-gray-500">
-              <div className="mb-1">Reporte de Llamada: {file?.date ?? '—'}</div>
+              <div className="mb-1">Reporte de Llamada: {formatCallDate(file?.date)}</div>
               <div className="mb-1">Duración: {file?.duration ?? '—'}</div>
-              <div>
-                Calificación de Satisfacción:{' '}
+              {/*
+                This block showed `report.rating` under the heading
+                "Calificación de Satisfacción". They are two different metrics
+                on two different scales: rating is the model's 0-5 read on the
+                AGENT, satisfaction its 0-10 read on the CUSTOMER — and it is
+                satisfaction, not rating, that is saved and charted. Showing
+                one labelled as the other meant the screen could read 5 while
+                the dashboards plotted 9.
+              */}
+              <div className="mb-1">
+                Calificación del agente:{' '}
                 <span className="bg-gray-200 px-2 py-0.5 rounded-md">
-                  {report?.rating ?? '—'}
+                  {report?.rating ?? '—'}/5
+                </span>
+              </div>
+              <div>
+                Satisfacción del cliente:{' '}
+                <span className="bg-gray-200 px-2 py-0.5 rounded-md">
+                  {report?.satisfaction ?? '—'}/10
                 </span>
               </div>
             </div>

@@ -6,59 +6,35 @@ interface Props {
   ratings: number[];
 }
 
+/**
+ * `calls.satisfaction` is a 0-10 score. This chart bucketed it 1-5, so every
+ * score of 6 or above fell into no bucket at all: the histogram rendered
+ * completely empty under a header reading "Promedio: 9.00". The buckets are
+ * now the eleven values the column can actually hold.
+ */
+const SCALE_MAX = 10;
+
+/** Light-to-dark purple across the scale, so eleven buckets need no table. */
+function bucketColor(bucket: number, opacity = 1): string {
+  const lightness = 88 - (bucket / SCALE_MAX) * 45;
+  return `hsl(272 85% ${lightness}% / ${opacity})`;
+}
+
 export function SatisfactionHistogram({ ratings }: Props) {
-  // Create histogram buckets (can be customized for different ranges)
-  const createHistogramData = (data: number[], buckets = 5) => {
-    const min = Math.min(...data);
-    const max = Math.max(...data);
-    const bucketSize = (max - min) / buckets;
-    
-    // For rating scales, we typically want discrete buckets
-    const bucketRanges = Array.from({ length: buckets }, (_, i) => i + 1);
-    
-    return bucketRanges.map((bucket) => {
-      const count = data.filter((rating) => {
-        if (buckets === 5) {
-          // For 1-5 rating scale, exact matches
-          return Math.round(rating) === bucket;
-        } else {
-          // For other ranges, use bucket ranges
-          const bucketMin = min + (bucket - 1) * bucketSize;
-          const bucketMax = min + bucket * bucketSize;
-          return rating >= bucketMin && rating < bucketMax;
-        }
-      }).length;
-      
+  const createHistogramData = (data: number[]) =>
+    Array.from({ length: SCALE_MAX + 1 }, (_, bucket) => {
+      const count = data.filter((rating) => Math.round(rating) === bucket).length;
+
       return {
         bucket: bucket.toString(),
         count,
-        range: `Rating ${bucket}`,
-        percentage: data.length > 0 ? ((count / data.length) * 100).toFixed(1) : 0
+        range: `Satisfacción ${bucket}/${SCALE_MAX}`,
+        percentage: data.length > 0 ? ((count / data.length) * 100).toFixed(1) : 0,
       };
     });
-  };
 
-  const histogramData = createHistogramData(ratings, 5);
-  const maxCount = Math.max(...histogramData.map(d => d.count));
-
-  // Purple gradient colors from light to dark
-  const colors = [
-    '#E9D5FF', // Very light purple for rating 1
-    '#D8B4FE', // Light purple for rating 2  
-    '#C084FC', // Medium purple for rating 3
-    '#A855F7', // Darker purple for rating 4
-    '#9333EA', // Darkest purple for rating 5
-  ];
-
-  // Stroke colors (darker versions for outlines)
-  const strokeColors = [
-    '#C4B5FD', // Darker outline for rating 1
-    '#B794F6', // Darker outline for rating 2
-    '#9F7AEA', // Darker outline for rating 3
-    '#805AD5', // Darker outline for rating 4
-    '#6B46C1', // Darker outline for rating 5
-  ];
-
+  const histogramData = createHistogramData(ratings);
+  const maxCount = Math.max(...histogramData.map((d) => d.count), 0);
 
 const CustomTooltip = ({ active, payload }: TooltipProps<number, string>) => {
     if (active && payload && payload.length) {
@@ -88,7 +64,7 @@ const CustomTooltip = ({ active, payload }: TooltipProps<number, string>) => {
         </div>
         <div className="text-right">
           <p className="text-xs text-gray-400 uppercase tracking-wide">Histograma</p>
-          <p className="text-xs text-gray-500">Escala 1-5</p>
+          <p className="text-xs text-gray-500">Escala 0-10</p>
         </div>
       </div>
       
@@ -136,8 +112,8 @@ const CustomTooltip = ({ active, payload }: TooltipProps<number, string>) => {
               {histogramData.map((entry, index) => (
                 <Cell 
                   key={`cell-${index}`} 
-                  fill={colors[index]}
-                  stroke={strokeColors[index]}
+                  fill={bucketColor(index)}
+                  stroke={bucketColor(index, 0.65)}
                 />
               ))}
             </Bar>
@@ -147,13 +123,14 @@ const CustomTooltip = ({ active, payload }: TooltipProps<number, string>) => {
       
       {/* Histogram statistics */}
       <div className="mt-4 pt-4 border-t border-gray-100">
-        <div className="grid grid-cols-5 gap-2 text-center">
+        <div className="grid grid-cols-11 gap-1 text-center">
           {histogramData.map((bucket, index) => (
             <div key={bucket.bucket} className="text-xs">
               <div 
                 className="w-3 h-3 rounded-full mx-auto mb-1"
-                style={{ backgroundColor: colors[index] }}
+                style={{ backgroundColor: bucketColor(index) }}
               />
+              <p className="text-gray-500">{bucket.bucket}</p>
               <p className="text-gray-600 font-medium">{bucket.count}</p>
               <p className="text-gray-400">{bucket.percentage}%</p>
             </div>

@@ -2,43 +2,77 @@
 import React, { useState, useEffect } from 'react';
 import StatsCard from './statsCard';
 import type { TrendData } from '@/app/utils/types/logs';
+import type { CallLogEntry } from '@/app/utils/types/callLogTypes';
+import { formatDurationFromSeconds, parseCallDate } from '@/app/utils/dates';
 
-// Interfaces
-interface CallLogEntry {
-  callDate: string;
-  client: string;
-  clientCompany: string;
-  category: string;
-  rating: string;
-  time: string;
+/**
+ * The three cards above the call log.
+ *
+ * They used to mix two real numbers with three inventions: the sparklines were
+ * `Math.random()` regenerated on every mount, the "-9.4% / -8.2% / +4.5% From
+ * last month" badges were hardcoded constants identical for every user, and
+ * the Average Time card divided seconds as if they were minutes and read
+ * "308:40" — a claimed five-hour average call.
+ *
+ * Everything here is now derived from the rows `/api/callLogs` already
+ * returns, which are role-scoped server-side. The cards report a 30-day
+ * window against the 30 days before it; when there is no prior period to
+ * compare against they say so instead of printing a delta.
+ */
+
+const WINDOW_DAYS = 30;
+
+interface Bucket {
+  calls: number;
+  totalSeconds: number;
+  positive: number;
 }
 
+interface PeriodTotals {
+  calls: number;
+  avgSeconds: number;
+  positive: number;
+}
 
-// Componente principal del dashboard
+/** Local midnight, so day bucketing matches what the user sees in the table. */
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function daysBetween(from: Date, to: Date): number {
+  return Math.round((to.getTime() - from.getTime()) / 86_400_000);
+}
+
+function totalsOf(buckets: Bucket[]): PeriodTotals {
+  const calls = buckets.reduce((sum, b) => sum + b.calls, 0);
+  const seconds = buckets.reduce((sum, b) => sum + b.totalSeconds, 0);
+  return {
+    calls,
+    avgSeconds: calls ? Math.round(seconds / calls) : 0,
+    positive: buckets.reduce((sum, b) => sum + b.positive, 0),
+  };
+}
+
+/**
+ * Percentage change, or null when the previous period holds nothing to
+ * compare against — a "+100%" against zero is noise dressed up as a trend.
+ */
+function percentChange(current: number, previous: number): number | null {
+  if (!previous) return null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
 const CallStatsDashboard: React.FC = () => {
-  // const [callLogs, setCallLogs] = useState<CallLogEntry[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Datos de estadísticas
   const [clientCallsData, setClientCallsData] = useState<TrendData[]>([]);
   const [avgTimeData, setAvgTimeData] = useState<TrendData[]>([]);
   const [positiveCallsData, setPositiveCallsData] = useState<TrendData[]>([]);
 
-  // Métricas calculadas
-  const [totalCalls, setTotalCalls] = useState<number>(0);
-  const [averageTime, setAverageTime] = useState<string>('0:00');
-  const [positiveCalls, setPositiveCalls] = useState<number>(0);
+  const [current, setCurrent] = useState<PeriodTotals>({ calls: 0, avgSeconds: 0, positive: 0 });
+  const [previous, setPrevious] = useState<PeriodTotals>({ calls: 0, avgSeconds: 0, positive: 0 });
 
-  // Porcentajes de cambio (simulados - en una implementación real se calcularían)
-  // const [callsPercentChange, setCallsPercentChange] = useState<number>(-9.4);
-  // const [timePercentChange, setTimePercentChange] = useState<number>(-8.2);
-  // const [positivePercentChange, setPositivePercentChange] = useState<number>(4.5);
-  const callsPercentChange = -9.4;
-  const timePercentChange = -8.2;
-  const positivePercentChange = 4.5;
-
-  // Fetch data from API
   useEffect(() => {
     const fetchCallLogs = async () => {
       try {
@@ -49,10 +83,7 @@ const CallStatsDashboard: React.FC = () => {
           throw new Error('Failed to fetch call logs');
         }
 
-        const data = await response.json() as CallLogEntry[];
-        // setCallLogs(data);
-        processData(data);
-
+        processData(await response.json() as CallLogEntry[]);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unknown error occurred');
       } finally {
@@ -60,43 +91,49 @@ const CallStatsDashboard: React.FC = () => {
       }
     };
 
-    // Función simulada para generar datos de tendencia
-    const generateTrendData = (count: number, min: number, max: number) => {
-      return Array.from({ length: count }, (_, i) => ({
-        day: i + 1,
-        value: Math.floor(Math.random() * (max - min + 1)) + min
-      }));
+    const processData = (data: CallLogEntry[]) => {
+      const today = startOfDay(new Date());
+      const empty = (): Bucket => ({ calls: 0, totalSeconds: 0, positive: 0 });
+
+      // Index 0 is the oldest day of the previous window, so the two periods
+      // are one contiguous array and the current window is its tail.
+      const buckets: Bucket[] = Array.from({ length: WINDOW_DAYS * 2 }, empty);
+
+      for (const log of data) {
+        const date = parseCallDate(log.callDate);
+        if (!date) continue;
+
+        // 0 = today, 1 = yesterday, …
+        const age = daysBetween(startOfDay(date), today);
+        if (age < 0 || age >= WINDOW_DAYS * 2) continue;
+
+        const bucket = buckets[WINDOW_DAYS * 2 - 1 - age];
+        if (!bucket) continue;
+
+        bucket.calls += 1;
+        bucket.totalSeconds += Number(log.time) || 0;
+        if (log.rating === 'Positive') bucket.positive += 1;
+      }
+
+      const previousBuckets = buckets.slice(0, WINDOW_DAYS);
+      const currentBuckets = buckets.slice(WINDOW_DAYS);
+
+      setCurrent(totalsOf(currentBuckets));
+      setPrevious(totalsOf(previousBuckets));
+
+      setClientCallsData(currentBuckets.map((b, i) => ({ day: i + 1, value: b.calls })));
+      setAvgTimeData(
+        currentBuckets.map((b, i) => ({
+          day: i + 1,
+          // Minutes, so the sparkline's shape is readable next to a mm:ss value.
+          value: b.calls ? Math.round((b.totalSeconds / b.calls / 60) * 10) / 10 : 0,
+        })),
+      );
+      setPositiveCallsData(currentBuckets.map((b, i) => ({ day: i + 1, value: b.positive })));
     };
 
-    // Simular datos para las gráficas (en una implementación real, estos vendrían de la API)
-    setClientCallsData(generateTrendData(30, 50, 100));
-    setAvgTimeData(generateTrendData(30, 120, 200));
-    setPositiveCallsData(generateTrendData(30, 40, 70));
-
     void fetchCallLogs();
-
   }, []);
-
-  // Procesar datos de las llamadas
-  const processData = (data: CallLogEntry[]) => {
-    if (data.length === 0) return;
-
-    // Calcular total de llamadas
-    setTotalCalls(data.length);
-
-    // calls.duration is stored in SECONDS. This treated it as minutes, so the
-    // card read "308:40" — a claimed five-hour average — for three calls whose
-    // real average is 5:09.
-    const totalSeconds = data.reduce((acc, log) => acc + (parseInt(log.time, 10) || 0), 0);
-    const avgSeconds = Math.round(totalSeconds / data.length);
-    const minutes = Math.floor(avgSeconds / 60);
-    const seconds = avgSeconds % 60;
-    setAverageTime(`${minutes}:${seconds.toString().padStart(2, '0')}`);
-
-    // Calcular llamadas positivas
-    const positive = data.filter(log => log.rating === 'Positive').length;
-    setPositiveCalls(positive);
-  };
 
   if (isLoading) {
     return <div className="w-full p-10 text-center">Cargando estadísticas...</div>;
@@ -106,12 +143,15 @@ const CallStatsDashboard: React.FC = () => {
     return <div className="w-full p-10 text-center text-red-500">Error: {error}</div>;
   }
 
+  const subtitle = `Últimos ${WINDOW_DAYS} días`;
+
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-20 mb-0 w-5/6">
       <StatsCard
         title="Client Calls"
-        value={totalCalls}
-        percentChange={callsPercentChange}
+        subtitle={subtitle}
+        value={current.calls}
+        percentChange={percentChange(current.calls, previous.calls)}
         data={clientCallsData}
         areaColor="#6ee7b7"
         gradientStart="#6ee7b7"
@@ -120,8 +160,9 @@ const CallStatsDashboard: React.FC = () => {
 
       <StatsCard
         title="Average Time"
-        value={averageTime}
-        percentChange={timePercentChange}
+        subtitle={subtitle}
+        value={formatDurationFromSeconds(current.avgSeconds)}
+        percentChange={percentChange(current.avgSeconds, previous.avgSeconds)}
         data={avgTimeData}
         areaColor="#f87171"
         gradientStart="#f87171"
@@ -130,8 +171,9 @@ const CallStatsDashboard: React.FC = () => {
 
       <StatsCard
         title="Positive calls"
-        value={positiveCalls}
-        percentChange={positivePercentChange}
+        subtitle={subtitle}
+        value={current.positive}
+        percentChange={percentChange(current.positive, previous.positive)}
         data={positiveCallsData}
         areaColor="#fbbf24"
         gradientStart="#fbbf24"

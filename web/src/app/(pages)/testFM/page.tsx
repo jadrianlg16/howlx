@@ -182,10 +182,19 @@ export default function SmartFeedbackPage() {
 
         {/* Satisfaction Score Bar - Full Width Row */}
         <div className="mb-8">
-          <SatisfactionScoreBar 
-            avgSatisfaction={metrics?.current?.avg_satisfaction || 0}
-            delta={metrics?.deltas?.avg_satisfaction || 0}
-            prev={(metrics?.current?.avg_satisfaction || 0) - (metrics?.previous?.avg_satisfaction || 0)}
+          {/*
+            `deltas.avg_satisfaction` and the old `prev` prop were the same
+            subtraction computed twice, and both read as a real movement when
+            the previous period simply had no calls in it. One value, and null
+            when there is nothing to compare against.
+          */}
+          <SatisfactionScoreBar
+            avgSatisfaction={metrics?.current?.avg_satisfaction ?? 0}
+            delta={
+              (metrics?.previous?.total_calls ?? 0) > 0
+                ? metrics?.deltas?.avg_satisfaction ?? 0
+                : null
+            }
           />
         </div>
 

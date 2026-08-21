@@ -71,7 +71,7 @@ export async function GET(request: Request) {
         c.main_ideas as "keyTopics",
         c.sentiment_analysis as "sentiment",
         c.output,
-        c.risk_words,
+        c.risk_words as "riskWords",
         cl.firstname as "clientFirstName",
         cl.lastname as "clientLastName",
         cl.firstname || ' ' || cl.lastname as client,
@@ -157,7 +157,9 @@ export async function GET(request: Request) {
       ...log,
       callDate: log.callDate ? new Date(log.callDate).toISOString().split('T')[0] : null,
       clientCompany: log.clientCompany || 'No Company',
-      time: log.time ? log.time.toString() : '0'
+      // `calls.duration` is an integer count of SECONDS. Stringifying it
+      // here is what let three screens print it raw as if it were minutes.
+      time: Number(log.time) || 0
     }));
     
     return NextResponse.json(transformedLogs);

@@ -2,6 +2,7 @@ import React from 'react';
 import { X, MessageSquare, ListChecks, SmilePlus, HeartPulse, ArrowRightLeft, AlertTriangle, FileText } from 'lucide-react';
 import type { CallLogEntry } from '@/app/utils/types/callLogTypes';
 import { ReportSection } from '../main/reportSection';
+import { formatCallDate, formatDurationFromSeconds } from '@/app/utils/dates';
 
 interface CallDetailsModalProps {
   isOpen: boolean;
@@ -32,8 +33,8 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({ isOpen, onClose, ca
               {callLog.tittle || 'Detalles de la Llamada'}
             </h2>
             <div className="flex items-center gap-4 mt-2 text-sm text-gray-500">
-              <span>Fecha: {new Date(callLog.callDate).toLocaleDateString()}</span>
-              <span>Duración: {callLog.time} min</span>
+              <span>Fecha: {formatCallDate(callLog.callDate)}</span>
+              <span>Duración: {formatDurationFromSeconds(callLog.time)}</span>
               <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                 callLog.rating === 'Positive' ? 'bg-green-100 text-green-800' :
                 callLog.rating === 'Mid' ? 'bg-blue-100 text-blue-800' :

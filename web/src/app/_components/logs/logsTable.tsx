@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import type { CallLogEntry } from '@/app/utils/types/callLogTypes';
 import CallDetailsModal from './callDetailsModal';
+import { formatCallDate, formatDurationFromSeconds } from '@/app/utils/dates';
 
 interface LogsTableProps {
   logs: CallLogEntry[];
@@ -34,7 +35,7 @@ const LogsTable: React.FC<LogsTableProps> = ({ logs }) => {
               <th className="py-2 px-4 border-b text-left">Empresa</th>
               <th className="py-2 px-4 border-b text-left">Categoría</th>
               <th className="py-2 px-4 border-b text-left">Calificación</th>
-              <th className="py-2 px-4 border-b text-left">Duración (min)</th>
+              <th className="py-2 px-4 border-b text-left">Duración</th>
               <th className="py-2 px-4 border-b text-left">Acciones</th>
 
             </tr>
@@ -43,7 +44,7 @@ const LogsTable: React.FC<LogsTableProps> = ({ logs }) => {
             {logs.map((log) => (
               <tr key={log.id} className="hover:bg-gray-50">
                 <td className="py-2 px-4 border-b">
-                  {new Date(log.callDate).toLocaleDateString()}
+                  {formatCallDate(log.callDate)}
                 </td>
                 <td className="py-2 px-4 border-b">
                   {log.tittle || 'Sin título'}
@@ -65,7 +66,7 @@ const LogsTable: React.FC<LogsTableProps> = ({ logs }) => {
                     {log.rating}
                   </span>
                 </td>
-                <td className="py-2 px-4 border-b">{log.time}</td>
+                <td className="py-2 px-4 border-b">{formatDurationFromSeconds(log.time)}</td>
                 <td className="py-2 px-4 border-b">
                   <button
                     onClick={() => handleViewDetails(log)}

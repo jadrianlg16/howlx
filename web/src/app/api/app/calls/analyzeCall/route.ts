@@ -2,21 +2,9 @@ import { NextResponse } from "next/server";
 import SessionController from "@/app/controllers/sessionController";
 import CallsController from "@/app/controllers/callController";
 import { callSchema } from "@/app/utils/schemas/callSchema";
+import { parseCallDate, parseDurationToSeconds } from "@/app/utils/dates";
 import https from 'https';
 import axios, { AxiosError } from "axios";
-
-/**
- * "HH:MM:SS" (as emitted by the analysis API) to whole seconds.
- * Returns 0 for "N/A" or anything unparseable, which is what `calls.duration`
- * already means for a recording of unknown length.
- */
-function parseDurationToSeconds(value: unknown): number {
-  if (typeof value !== "string") return 0;
-  const parts = value.split(":").map((p) => Number.parseInt(p, 10));
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return 0;
-  const [hours, minutes, seconds] = parts as [number, number, number];
-  return hours * 3600 + minutes * 60 + seconds;
-}
 
 export async function POST(req: Request) {
   const sessionController = SessionController.getInstance();
@@ -85,7 +73,11 @@ export async function POST(req: Request) {
       // returned 0 for anything under an hour.
       duration: parseDurationToSeconds(envelope.duration),
       summary: report.summary ?? undefined,
-      date: new Date(),
+      // The envelope carries the recording's own date, read from the audio
+      // container tags; this discarded it and filed every call under the
+      // moment it was uploaded, so a recording analysed a week late landed in
+      // the wrong reporting period.
+      date: parseCallDate(envelope.date) ?? new Date(),
       main_ideas: report.keyTopics ?? [],
       type: envelope.type ?? "recording",
       consultant_id: parseInt(String(consultantId), 10),

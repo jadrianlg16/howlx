@@ -60,69 +60,32 @@ export const callRouter = createTRPCRouter({
   .input(callSchema)
   .mutation(async ({ ctx, input }) => {
 
-
     const { client_id, consultant_id, ...restData } = input;
 
-
-
-
-    // Check if there is already a call with same date and client_id and consultant_id
-    const existingCall = await ctx.db.calls.findFirst({
-      where: {
-        date: restData.date,
-        client_id: client_id,
-        consultant_id: consultant_id,
+    // This used to look for an existing call with the same (date, client,
+    // consultant) and UPDATE it — an implicit upsert on a day-granular key.
+    // A consultant who spoke to the same client twice in one day silently
+    // destroyed the first call, transcript and all, and the toast said
+    // "actualizada" as though that were the intent. No unique constraint
+    // backs that key, and the iOS write path (callController.createCall)
+    // always inserted, so the two writers disagreed about what a call is.
+    // Two calls with one client on one day are two calls.
+    const result = await ctx.db.calls.create({
+      data: {
+        ...restData,
+        client: {
+          connect: {
+            id: client_id,
+          }
+        },
+        consultant: {
+          connect: {
+            id: consultant_id,
+          }
+        }
       }
     });
 
-    let result;
-    let message;
-
-    // Update the existing call if it exists
-    if (existingCall) {
-      result = await ctx.db.calls.update({ // Added await here
-        where: {
-          id: existingCall.id,
-        },
-        data: {
-          ...restData,
-          client: {
-            connect: {
-              id: client_id,
-            }
-          },
-          consultant: {
-            connect: {
-              id: consultant_id,
-            }
-          }
-        }
-      });
-      message = "actualizada";
-    } else {
-      // If no existing call, create a new one
-      result = await ctx.db.calls.create({ // Added await here
-        data: {
-          ...restData,
-          client: {
-            connect: {
-              id: client_id,
-            }
-          },
-          consultant: {
-            connect: {
-              id: consultant_id,
-            }
-          }
-        }
-      });
-      message = "creada";
-    }
-
-    // --- DEBUGGING LOGS START ---
-    console.log("Backend - Prisma operation result:", result);
-    // --- DEBUGGING LOGS END ---
-
-    return { message: message, result: result }
+    return { message: "creada", result: result }
   }),
 });

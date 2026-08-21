@@ -36,8 +36,8 @@ export const filterAndSortLogs = (
 
       // Orden por tiempo
       if (timeSort !== 'none') {
-        const timeA = parseInt(a.time);
-        const timeB = parseInt(b.time);
+        const timeA = a.time;
+        const timeB = b.time;
         sortResult = timeSort === 'longer' ? timeB - timeA : timeA - timeB;
       }
 

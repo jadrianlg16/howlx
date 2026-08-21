@@ -3,8 +3,12 @@ import { AreaChart, Area, ResponsiveContainer } from 'recharts';
 
 interface StatsCardProps {
   title: string;
+  /** What window the value covers. The card used to claim "From last month"
+   *  under numbers computed over all time, next to a hardcoded delta. */
+  subtitle: string;
   value: string | number;
-  percentChange: number;
+  /** null when there is no prior period to compare against. */
+  percentChange: number | null;
   data: TrendData[];
   areaColor: string;
   gradientStart: string;
@@ -13,6 +17,7 @@ interface StatsCardProps {
 
 const StatsCard: React.FC<StatsCardProps> = ({
   title,
+  subtitle,
   value,
   percentChange,
   data,
@@ -25,17 +30,23 @@ const StatsCard: React.FC<StatsCardProps> = ({
       <div className="flex flex-col justify-between mr-5">
         <div className="mb-2">
           <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
-          <p className="text-xs text-gray-500">From last month</p>
+          <p className="text-xs text-gray-500">{subtitle}</p>
         </div>
 
         <div className="flex flex-col items-baseline mb-4">
           <span className="text-5xl font-bold text-gray-900">{value}</span>
-          <span className={`ml-2 px-2 py-1 text-sm rounded ${percentChange >= 0
-            ? 'bg-green-100 text-green-800'
-            : 'bg-red-100 text-red-800'
-            }`}>
-            {percentChange >= 0 ? '+' : ''}{percentChange}%
-          </span>
+          {percentChange === null ? (
+            <span className="ml-2 px-2 py-1 text-sm rounded bg-gray-100 text-gray-600">
+              Sin periodo previo
+            </span>
+          ) : (
+            <span className={`ml-2 px-2 py-1 text-sm rounded ${percentChange >= 0
+              ? 'bg-green-100 text-green-800'
+              : 'bg-red-100 text-red-800'
+              }`}>
+              {percentChange >= 0 ? '+' : ''}{percentChange}%
+            </span>
+          )}
         </div>
       </div>
 

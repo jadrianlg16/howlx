@@ -86,7 +86,14 @@ def _from_ffprobe(path: Path) -> float | None:
 
 
 def normalise_date(raw: str) -> str | None:
-    """Coerce the many date formats found in audio tags into ``DD/MM/YYYY``."""
+    """Coerce the many date formats found in audio tags into ISO ``YYYY-MM-DD``.
+
+    This used to emit ``DD/MM/YYYY``. Its only consumers are JavaScript, and
+    ``new Date("07/08/2026")`` applies the US month-first heuristic: 7 August
+    parsed as 8 July, and anything from the 13th on was ``Invalid Date`` and
+    fell back to "now". ISO-8601 is unambiguous in both languages, and the
+    date is formatted for display at the point it is rendered.
+    """
     if not raw:
         return None
 
@@ -96,10 +103,12 @@ def normalise_date(raw: str) -> str | None:
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d",
         "%Y",
+        # Still accepted on the way IN: audio tags written by other tools use
+        # it, and it is what this function itself emitted before.
         "%d/%m/%Y",
     ):
         try:
-            return datetime.strptime(candidate, fmt).strftime("%d/%m/%Y")
+            return datetime.strptime(candidate, fmt).strftime("%Y-%m-%d")
         except ValueError:
             continue
 
@@ -125,7 +134,7 @@ def _probe(path: Path) -> tuple[str | None, float | None]:
         # Fall back to the file's own mtime — for an upload that is when it
         # arrived, which is the closest thing to a recording date available.
         with contextlib.suppress(OSError):
-            recorded_at = datetime.fromtimestamp(path.stat().st_mtime).strftime("%d/%m/%Y")
+            recorded_at = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d")
     return recorded_at, duration
 
 
@@ -137,6 +146,6 @@ async def probe(path: Path) -> tuple[str, str]:
     """
     recorded_at, duration = await run_blocking(_probe, path)
     return (
-        recorded_at or datetime.now().strftime("%d/%m/%Y"),
+        recorded_at or datetime.now().strftime("%Y-%m-%d"),
         format_duration(duration),
     )
