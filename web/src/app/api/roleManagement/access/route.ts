@@ -4,6 +4,13 @@ import { auth } from '@/server/auth';
 import { getUserRoleFromDb } from '@/app/api/roles/utils';
 import type { UserTableData, UserUpdateData } from '@/app/utils/types/roleManagementType';
 
+/**
+ * A refusal the operator can act on, as opposed to something that went wrong.
+ * Both used to come back as `500 Error del servidor: …`, which reads as a bug
+ * when it is actually the rule working.
+ */
+class ConflictError extends Error {}
+
 // Actualizar el nivel de acceso de un usuario
 export async function PUT(request: Request) {
   try {
@@ -165,10 +172,33 @@ export async function PUT(request: Request) {
           }
         }
       } else if (consultantId) {
-        // Si el nuevo rol es "unassigned", eliminar todos los roles y opcionalmente el consultor
-        await query('DELETE FROM administration WHERE administrator_id = $1', [consultantId]);
-        await query('DELETE FROM supervision WHERE supervisor_id = $1', [consultantId]);
-        // Opcionalmente: await query('DELETE FROM consultant WHERE id = $1', [consultantId]);
+        // "No Asignado" never stuck: this deleted the grant rows but left the
+        // `consultant` row, and getUserRoleFromDb resolves anyone holding one
+        // as a consultant — so the dropdown snapped to "No Asignado" and
+        // reverted to "Consultor" on the next load, with no error either way.
+        // Unassigned means "not in the organisation chart", which is exactly
+        // "no consultant row".
+        //
+        // calls.consultant_id is NOT NULL while its FK is ON DELETE SET NULL,
+        // so deleting a consultant who owns calls raises 23502 with an opaque
+        // message. Refuse first, and say why.
+        const ownedCalls = await query(
+          'SELECT COUNT(*)::int AS n FROM calls WHERE consultant_id = $1',
+          [consultantId]
+        );
+
+        if ((ownedCalls[0]?.n ?? 0) > 0) {
+          throw new ConflictError(
+            `No se puede dejar sin asignar a este usuario: tiene ${ownedCalls[0]?.n} llamada(s) registradas. Reasigna o elimina esas llamadas primero.`
+          );
+        }
+
+        // administration and supervision both cascade from consultant, so the
+        // grant rows go with it — including the ones where this consultant is
+        // the SUPERVISED party, which an explicit DELETE here would miss.
+        await query('DELETE FROM consultant WHERE id = $1', [consultantId]);
+        // The row is gone; the response must not keep advertising its id.
+        consultantId = undefined;
       }
       
       await query('COMMIT');
@@ -190,6 +220,10 @@ export async function PUT(request: Request) {
       throw error;
     }
   } catch (error) {
+    if (error instanceof ConflictError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+
     console.error('Error al actualizar acceso de usuario:', error);
     return NextResponse.json(
       { error: `Error del servidor: ${error instanceof Error ? error.message : 'Error desconocido'}` },

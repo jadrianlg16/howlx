@@ -4,8 +4,7 @@ import type { UserTableData, AccessLevel } from '@/app/utils/types/roleManagemen
 import { 
   getAllUsers, 
   updateUserAccess, 
-  getSupervisedUsers,
-  updateSupervisionAssignments
+  getSupervisedUsers
 } from '@/app/utils/services/roleManagementService';
 import Spinner from '../spinner';
 import SupervisedUsersModal from './supervisedUsersModal';
@@ -108,32 +107,35 @@ const UserManagementTable: React.FC = () => {
 
   // Guardar asignaciones de supervisión desde el modal
   const handleSaveSupervisionAssignments = async () => {
-    if (!selectedSupervisor || !selectedSupervisor.consultantId) return;
-    
+    // This used to bail on `!selectedSupervisor.consultantId`. A brand-new
+    // user has no consultant row yet — that is the whole point of promoting
+    // them — so "Guardar" issued no request, showed no error, and the modal
+    // just sat there. PUT /roleManagement/access creates the row when one is
+    // missing, so the id being absent is not a reason to stop.
+    if (!selectedSupervisor) return;
+
     try {
       setSaving(true);
-      
-      // Primero actualizar el rol a supervisor si no lo era
-      if (selectedSupervisor.accessLevel !== 'supervisor') {
-        await updateUserAccess({
-          userId: selectedSupervisor.id,
-          consultantId: selectedSupervisor.consultantId,
-          accessLevel: 'supervisor',
-          supervisedUsers
-        });
-      } else {
-        // Solo actualizar las asignaciones de supervisión
-        await updateSupervisionAssignments(
-          selectedSupervisor.consultantId,
-          supervisedUsers
-        );
-      }
-      
-      // Actualizar la lista de usuarios
+
+      // Always the same call. The branch that used to be here compared
+      // `selectedSupervisor.accessLevel !== 'supervisor'`, but the modal sets
+      // that field to 'supervisor' when it opens, so the comparison was
+      // always false and promotion always fell through to the assignments-only
+      // path — which writes no self-referential (id, id) row. Selecting a
+      // supervisor and assigning them nobody therefore left them a plain
+      // consultant, silently. The access endpoint writes the self-reference
+      // and the supervisees together, and is idempotent.
+      const updated = await updateUserAccess({
+        userId: selectedSupervisor.id,
+        consultantId: selectedSupervisor.consultantId,
+        accessLevel: 'supervisor',
+        supervisedUsers
+      });
+
       setUsers(prevUsers => 
         prevUsers.map(user => 
           user.id === selectedSupervisor.id 
-            ? {...user, accessLevel: 'supervisor' as AccessLevel} 
+            ? {...user, ...updated, accessLevel: 'supervisor' as AccessLevel} 
             : user
         )
       );
