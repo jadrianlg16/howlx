@@ -63,6 +63,7 @@ const MarkdownText = ({ text }: { text: string }) => {
 export default function SmartFeedbackPage() {
   const [interval, setInterval] = useState<"dia" | "semana" | "mes">("dia");
   const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [leftPanelWidth, setLeftPanelWidth] = useState(60); // percentage
   const [isDragging, setIsDragging] = useState(false);
   // Was hardcoded to 77 — a consultant id from the retired production
@@ -85,10 +86,16 @@ export default function SmartFeedbackPage() {
       { metrics, interval },
       {
         onSuccess: (res) => {
+          setSummaryError(null);
           setAiSummary(res.summary);
         },
         onError: (err) => {
+          // Only console.error'ing here made a failed summary indistinguishable
+          // from a slow one: the render guard below tested `!aiSummary`, so any
+          // provider error left the panel spinning forever.
           console.error("❌ Error generando resumen con IA:", err);
+          setAiSummary(null);
+          setSummaryError(err.message);
         },
       }
     );
@@ -344,7 +351,30 @@ export default function SmartFeedbackPage() {
 
             {/* AI Summary Content */}
             <div className="p-6">
-              {(summaryMutation.isPending || !aiSummary) ? (
+              {summaryError && !summaryMutation.isPending ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-6">
+                  <h4 className="text-base font-semibold text-red-800 mb-1">
+                    No se pudo generar el resumen
+                  </h4>
+                  <p className="text-sm text-red-700 mb-4">{summaryError}</p>
+                  <button
+                    onClick={() => {
+                      if (!metrics) return;
+                      setSummaryError(null);
+                      summaryMutation.mutate(
+                        { metrics, interval },
+                        {
+                          onSuccess: (res) => setAiSummary(res.summary),
+                          onError: (err) => setSummaryError(err.message),
+                        }
+                      );
+                    }}
+                    className="px-4 py-2 text-sm rounded-lg bg-[#B351FF] text-white hover:bg-[#9d44e8] transition-colors"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : (summaryMutation.isPending || !aiSummary) ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <div className="mb-6">
                     <img 

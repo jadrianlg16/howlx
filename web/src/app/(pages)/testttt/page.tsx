@@ -55,6 +55,7 @@ export default function SmartRecommendationsPage() {
   const [chatInput, setChatInput] = useState("");
   const [clientId, setClientId] = useState<string | null>(null);
   const [clientInsight, setClientInsight] = useState<ClientInsight | null>(null);
+  const [insightError, setInsightError] = useState<string | null>(null);
   const [showPopup, setShowPopup] = useState(false);
 
   const chatMutation = api.clientResolver.conversationalResolve.useMutation();
@@ -64,10 +65,17 @@ export default function SmartRecommendationsPage() {
     if (!chatInput.trim()) return;
 
     setChatHistory((prev) => [...prev, `Tú: ${chatInput}`]);
+    setInsightError(null);
 
     chatMutation.mutate(
       { message: chatInput },
       {
+        onError: (err) => {
+          setChatHistory((prev) => [
+            ...prev,
+            `AI: No se pudo procesar la consulta (${err.message}).`,
+          ]);
+        },
         onSuccess: (res) => {
           setChatInput("");
 
@@ -80,7 +88,16 @@ export default function SmartRecommendationsPage() {
             
             if (parsed?.type === "client" && parsed?.id) {
               setClientId(parsed.id);
+              setClientInsight(null);
               insightMutation.mutate({ id: parsed.id }, {
+                onError: (err) => {
+                  setClientInsight(null);
+                  setInsightError(
+                    /No calls found/i.test(err.message)
+                      ? 'Este cliente todavía no tiene llamadas analizadas, así que no hay nada que resumir.'
+                      : `No se pudo generar el análisis: ${err.message}`
+                  );
+                },
                 onSuccess: (insight) => {
                   const transformedInsight: ClientInsight = {
                     ...insight,
@@ -221,6 +238,15 @@ export default function SmartRecommendationsPage() {
             </div>
           )}
           
+          {insightError && !insightMutation.isPending && (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-6">
+              <h4 className="text-base font-semibold text-red-800 mb-1">
+                Análisis no disponible
+              </h4>
+              <p className="text-sm text-red-700">{insightError}</p>
+            </div>
+          )}
+
           {/* Enhanced Client Insight Display */}
           {clientInsight && (
             <div className="flex-1 overflow-hidden bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50">

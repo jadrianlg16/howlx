@@ -1,6 +1,9 @@
 'use client'
 import { useState } from "react";
 import { X, MessageSquare, ListChecks, SmilePlus, HeartPulse, FileText, User, Calendar, Clock } from "lucide-react";
+// `calls.duration` is SECONDS; these two rows printed it as minutes, so a
+// two-minute call read "126 min".
+import { formatDurationFromSeconds } from '@/app/utils/dates';
 
 // ESTA MAL ESTO DEBERÍA IMPORTAR DEL MODEL QUE YA HICE
 // Assuming ClientInsight is defined elsewhere or this is its definition for this component
@@ -281,7 +284,7 @@ export default function EnhancedClientInsight({
                       </span>
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {report.duration} min
+                        {formatDurationFromSeconds(report.duration)}
                       </span>
                     </div>
                   </div>
@@ -329,7 +332,7 @@ export default function EnhancedClientInsight({
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      {selectedReport.duration} min
+                      {formatDurationFromSeconds(selectedReport.duration)}
                     </span>
                     <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
                       selectedReport.report.sentiment?.toLowerCase() === 'positivo' || selectedReport.report.sentiment?.toLowerCase() === 'positive'

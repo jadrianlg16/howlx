@@ -17,7 +17,7 @@ export default function ProfilePage() {
     return <div className="min-h-screen flex items-center justify-center">Cargando…</div>;
   }
   if (status === "unauthenticated") {
-    redirect("/login");
+    redirect("/auth?mode=login");
     return null;
   }
   if (!session) {

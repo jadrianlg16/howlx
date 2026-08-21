@@ -1,5 +1,4 @@
 import React from 'react';
-import { List } from 'lucide-react';
 import type { FileData } from '@/app/utils/types/main';
 
 interface Props {
@@ -45,11 +44,8 @@ export const CallSideBar: React.FC<Props> = ({ files, selectedFileIndex, onSelec
       </div>
 
       {files.length > 0 && (
-        <div className="px-4 py-3 mt-auto">
-          <button className="mx-auto py-2 px-4 bg-primary text-white rounded-md hover:bg-purple-600 flex items-center justify-center text-sm max-w-xs w-full">
-            <List className="w-4 h-4 mr-2" />
-            Guardar llamadas en log
-          </button>
+        <div className="px-4 py-3 mt-auto text-xs text-gray-500 text-center">
+          Guarda cada llamada desde su reporte, eligiendo empresa y cliente.
         </div>
       )}
     </div>

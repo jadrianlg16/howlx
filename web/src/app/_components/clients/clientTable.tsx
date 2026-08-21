@@ -16,12 +16,16 @@ interface CompanyProps {
     editClient: (val: boolean) => void;
 }
 
+/** Sentinel for "no company filter" — the same value the dropdown's
+ *  "Todas las empresas" option carries. */
+const ALL_COMPANIES = '';
+
 const ClientTable = ({ onClick, onSeeCompany, companyId, setCompanyId, openModal, editClient }: CompanyProps) => {
 
     const { data: clients, isLoading: isLoading } = api.companyClient.get.useQuery(companyId);
     const { data: company, isLoading: isLoadingCompany } = api.company.getById.useQuery(companyId ?? -1);
     const { data: companies, isLoading: isLoadingCompanies } = api.company.getAll.useQuery();
-    const [companyName, setCompanyName] = useState<string>(company?.name ?? 'Clientes');
+    const [companyName, setCompanyName] = useState<string>(company?.name ?? ALL_COMPANIES);
     const [companySelection, setCompanySelection] = useState<string>(companyName);
     const [searchTerm, setSearchTerm] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
@@ -38,7 +42,7 @@ const ClientTable = ({ onClick, onSeeCompany, companyId, setCompanyId, openModal
     const filteredClients = useMemo(() => {
         if (!clients) return [];
         const filteredClients = clients?.filter(client =>
-            (companySelection === 'Clientes' || client.company?.name === companySelection) &&
+            (companySelection === ALL_COMPANIES || client.company?.name === companySelection) &&
             (searchTerm === '' ||
                 Object.values(client).some(value =>
                     typeof value === 'string' &&
@@ -58,8 +62,8 @@ const ClientTable = ({ onClick, onSeeCompany, companyId, setCompanyId, openModal
 
     const resetFilters = () => {
         setCompanyId(null);
-        setCompanyName('Clientes');
-        setCompanySelection('Clientes');
+        setCompanyName(ALL_COMPANIES);
+        setCompanySelection(ALL_COMPANIES);
         setSearchTerm("");
         setCurrentPage(1);
     }
@@ -97,7 +101,7 @@ const ClientTable = ({ onClick, onSeeCompany, companyId, setCompanyId, openModal
                         }}
                         className="border rounded px-2 py-1"
                     >
-                        <option value="">Todas las empresas</option>
+                        <option value={ALL_COMPANIES}>Todas las empresas</option>
                         {companies.map(company => (
                             <option key={company.id} value={company.name}>{company.name}</option>
                         ))}
@@ -128,9 +132,9 @@ const ClientTable = ({ onClick, onSeeCompany, companyId, setCompanyId, openModal
                 <table data-cy="client-table-element" className="w-full border-collapse text-sm">
                     <thead>
                         <tr className="bg-gray-100 border-b">
+                            <th className="p-3 text-left">Cliente</th>
+                            <th className="p-3 text-left">Correo</th>
                             <th className="p-3 text-left">Empresa</th>
-                            <th className="p-3 text-left">Cliente Desde</th>
-                            <th className="p-3 text-left">Contactos</th>
                             <th className="p-3 text-left">Acción</th>
                         </tr>
                     </thead>

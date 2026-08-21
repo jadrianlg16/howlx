@@ -157,8 +157,10 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
 
       {/* Optional: Show ranking indicators */}
       <div className="mt-3 flex justify-between items-center text-xs text-gray-400">
+        {/* The first branch said "Duración promedio" too, so the footer
+            claimed the same sort order whatever column you clicked. */}
         <span>Ordenado por: {
-          sortKey === "total_calls" ? "Duración promedio" :
+          sortKey === "total_calls" ? "Total de llamadas" :
           sortKey === "avg_duration" ? "Duración promedio" :
           sortKey === "avg_satisfaction" ? "Satisfacción promedio" :
           "ID de cliente"

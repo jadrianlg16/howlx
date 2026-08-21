@@ -37,6 +37,24 @@ interface TestProviderResponse {
   error?: string;
 }
 
+/** Placeholder entries the catalogue uses where a provider has no fixed list. */
+const FREEFORM_MODELS = [
+  'Custom models from LM Studio',
+  'Depends on your custom API',
+];
+
+/**
+ * Keep the current model when the newly selected provider actually offers it,
+ * otherwise fall back to that provider's first real model. Sending a Gemini
+ * model name to OpenAI is a 404 at the next upload.
+ */
+function pickModel(models: string[] | undefined, current: string): string {
+  const catalogue = (models ?? []).filter((m) => !FREEFORM_MODELS.includes(m));
+  if (catalogue.length === 0) return current;
+  if (catalogue.includes(current)) return current;
+  return catalogue[0] ?? current;
+}
+
 /* ---------- Componente ---------- */
 const AIProviderSettings: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
@@ -155,13 +173,7 @@ const AIProviderSettings: React.FC = () => {
       ...prev,
       api_key: !info.needsApiKey ? 'not-needed' : prev.api_key,
       base_url: info.needsBaseUrl && !prev.base_url ? info.defaultBaseUrl ?? '' : prev.base_url,
-      llm_model:
-        info.models?.[0] &&
-        info.models[0] !== 'Custom models from LM Studio' &&
-        info.models[0] !== 'Depends on your custom API' &&
-        !prev.llm_model
-          ? info.models[0]
-          : prev.llm_model
+      llm_model: pickModel(info.models, prev.llm_model)
     }));
   }, [settings.ai_provider, providerInfo]);
 
@@ -205,11 +217,17 @@ const AIProviderSettings: React.FC = () => {
         body: JSON.stringify({
           provider: settings.ai_provider,
           api_key: settings.api_key,
-          model_name: settings.llm_model,
+          model: settings.llm_model,
           base_url: settings.base_url || null
         })
       });
-      if (!response.ok) throw new Error('Test request failed');
+      if (!response.ok) {
+        const detail = await response
+          .json()
+          .then((body: { detail?: string }) => body?.detail)
+          .catch(() => null);
+        throw new Error(detail ?? `Test request failed (HTTP ${response.status})`);
+      }
 
       const result: TestProviderResponse = await response.json();
 
@@ -249,7 +267,13 @@ const AIProviderSettings: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)
       });
-      if (!response.ok) throw new Error('Failed to save settings');
+      if (!response.ok) {
+        const detail = await response
+          .json()
+          .then((body: { detail?: string }) => body?.detail)
+          .catch(() => null);
+        throw new Error(detail ?? `Failed to save settings (HTTP ${response.status})`);
+      }
 
       showStatus('✅ Settings saved successfully!', 'success');
       setTimeout(() => {
@@ -415,7 +439,9 @@ const AIProviderSettings: React.FC = () => {
                   className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
                 >
                   <option value="ai_provider">AI Provider</option>
-                  <option value="whisper">OpenAI Whisper</option>
+                  <option value="whisperx" disabled>
+                    WhisperX (no implementado)
+                  </option>
                 </select>
               </div>
 

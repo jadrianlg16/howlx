@@ -69,9 +69,17 @@ export const companyRouter = createTRPCRouter({
                 },
                 data: {
                     ...companyData,
+                    // `update` on a to-one relation requires the related row to
+                    // already exist. The seed creates companies with no address
+                    // row, so editing any of them threw a raw Prisma error and
+                    // left the form stuck in edit mode. upsert writes the row
+                    // the first time and updates it after.
                     address: address
                         ? {
-                              update: address,
+                              upsert: {
+                                  create: address,
+                                  update: address,
+                              },
                           }
                         : undefined,
                 }

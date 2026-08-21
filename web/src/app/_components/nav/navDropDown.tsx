@@ -197,7 +197,7 @@ const NavDropdown = ({ session, isLandingPage = false, isScrolled = false }: Nav
                     }`}></div>
                     
                     <button 
-                        onClick={() => signOut({ callbackUrl: '/auth' })} 
+                        onClick={() => signOut({ callbackUrl: '/auth?mode=login' })} 
                         className={getMenuButtonClasses(true)}
                     >
                         <div className="w-8 h-8 bg-gradient-to-br from-red-400 to-red-600 rounded-lg flex items-center justify-center">
