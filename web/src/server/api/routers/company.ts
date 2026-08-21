@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 
 import {
   createTRPCRouter,
@@ -90,6 +91,21 @@ export const companyRouter = createTRPCRouter({
     deleteCompany: adminProcedure
         .input(z.number())
         .mutation(async ({ ctx, input }) => {
+            // `client.company_id` is nullable with ON DELETE SET NULL, so this
+            // used to succeed and silently detach every client the company
+            // had: they vanished from the company view, kept their calls, and
+            // their "Ver Empresa" button rendered a stray "0". Deleting an
+            // employer is not the same as deleting its people — make the
+            // administrator move them first.
+            const clients = await ctx.db.client.count({ where: { company_id: input } });
+
+            if (clients > 0) {
+                throw new TRPCError({
+                    code: "CONFLICT",
+                    message: `No se puede eliminar esta empresa: tiene ${clients} cliente(s) asociados. Reasígnalos a otra empresa o elimínalos primero.`,
+                });
+            }
+
             return ctx.db.company.delete({
                 where: {
                     id: input,

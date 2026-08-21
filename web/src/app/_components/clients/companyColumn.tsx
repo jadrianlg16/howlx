@@ -88,7 +88,7 @@ const CompanyColumn = ({ id, editing, setEditing }: CompanyColumnProps) => {
     const handleDelete = async () => {
         if (!company) return;
         if (confirm(`¿Estás seguro de que quieres eliminar a ${company.name}?`)) {
-            await deleteCompany.mutateAsync(company.id);
+            deleteCompany.mutate(company.id);
         }
     }
 

@@ -73,6 +73,13 @@ export async function GET(request: Request) {
         c.output,
         c.risk_words as "riskWords",
         c.satisfaction,
+        COALESCE(
+          (SELECT array_agg(e.name ORDER BY e.name)
+             FROM call_emotions ce
+             JOIN emotions e ON e.id = ce.emotion_id
+            WHERE ce.call_id = c.id),
+          ARRAY[]::varchar[]
+        ) AS emotions,
         cl.firstname as "clientFirstName",
         cl.lastname as "clientLastName",
         cl.firstname || ' ' || cl.lastname as client,

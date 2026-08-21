@@ -12,7 +12,13 @@ export const clientInsightRouter = createTRPCRouter({
       const client = await ctx.db.client.findUnique({
         where: { id: input.id },
         include: {
-          calls: true,
+          calls: {
+            include: {
+              // `emotions: []` was hardcoded below because nothing wrote these
+              // rows. Calls saved from now on carry them.
+              call_emotions: { include: { emotions: true } },
+            },
+          },
         }
       });
       // const client = mockClients.find((c) => c.id === input.id);
@@ -28,14 +34,20 @@ export const clientInsightRouter = createTRPCRouter({
         report: {
           feedback: call.feedback,
           keyTopics: call.main_ideas,
-          emotions: [],
+          emotions: call.call_emotions.map((link) => link.emotions.name),
           sentiment: call.sentiment_analysis,
           output: call.output,
           summary: call.summary,
           rating: call.satisfaction,
         },
-        // transcript: call.transcript,
-        // messages: call.messages,
+        // This was commented out, so the report modal's "Transcripción" panel
+        // could never render. Uncommenting the original line would not have
+        // worked either: it read `call.transcript`, which schema.prisma
+        // declares as `String?`, and the consumer calls `.map` on it. The
+        // speaker-labelled segments live in `diarized_transcript Json?`.
+        transcript: Array.isArray(call.diarized_transcript)
+          ? (call.diarized_transcript as unknown as { speaker: string; text: string }[])
+          : undefined,
       })) as FileData[];
 
       const insight = await generateClientInsight(callsFileData);

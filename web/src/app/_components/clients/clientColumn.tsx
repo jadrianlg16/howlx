@@ -62,7 +62,7 @@ const ClientColumn = ({ id, editing, setEditing }: ClientColumnProps) => {
     const handleDelete = async () => {
         if (!client) return;
         if (confirm(`¿Estás seguro de que quieres eliminar a ${client.firstname} ${client.lastname}?`)) {
-            await deleteClient.mutateAsync(client.id);
+            deleteClient.mutate(client.id);
         }
     }
     if (loading || loadingCompanies) {

@@ -52,4 +52,23 @@ BEGIN
     END IF;
 END $$;
 
+-- The two FKs above are declared ON DELETE SET NULL (01-schema.sql:230,233)
+-- while the columns they point at are NOT NULL, and schema.prisma:118-119
+-- declares the relations required with no onDelete, i.e. Prisma's default
+-- Restrict. Three answers for one constraint, and the one Postgres actually
+-- enforced was the impossible combination: deleting a client or consultant
+-- that owned calls raised 23502 "null value in column violates not-null
+-- constraint", which surfaced in the UI as a raw Prisma error. RESTRICT is
+-- what the Prisma schema says and what the application now checks for
+-- explicitly before deleting, so the three agree.
+ALTER TABLE "calls" DROP CONSTRAINT IF EXISTS "call_client_id_fkey";
+ALTER TABLE "calls" ADD CONSTRAINT "call_client_id_fkey"
+    FOREIGN KEY ("client_id") REFERENCES "client"("id")
+    ON DELETE RESTRICT ON UPDATE NO ACTION;
+
+ALTER TABLE "calls" DROP CONSTRAINT IF EXISTS "call_consultant_id_fkey";
+ALTER TABLE "calls" ADD CONSTRAINT "call_consultant_id_fkey"
+    FOREIGN KEY ("consultant_id") REFERENCES "consultant"("id")
+    ON DELETE RESTRICT ON UPDATE NO ACTION;
+
 COMMIT;

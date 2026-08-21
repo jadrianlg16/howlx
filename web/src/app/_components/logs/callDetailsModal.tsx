@@ -98,7 +98,8 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({ isOpen, onClose, ca
               />
             )}
 
-            {/* Emociones */}
+            {/* Emociones — this block was always here and always empty:
+                nothing wrote `call_emotions` and callLogs never selected it. */}
             {callLog.emotions && callLog.emotions.length > 0 && (
               <ReportSection
                 title="Emociones"

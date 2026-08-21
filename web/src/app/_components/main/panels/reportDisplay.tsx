@@ -154,6 +154,7 @@ export const ReportDisplay: React.FC<Props> = ({
       sentiment_analysis: report.sentiment,
       risk_words: report.riskWords,
       output: report.output,
+      emotions: report.emotions,
       diarized_transcript: file.transcript
     };
 

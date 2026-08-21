@@ -1,4 +1,5 @@
 import { clientSchema } from "@/app/utils/schemas/clientSchema";
+import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure, adminProcedure } from "../trpc";
 import { z } from "zod";
 
@@ -83,6 +84,21 @@ export const clientRouter = createTRPCRouter({
     deleteClient: adminProcedure
         .input(z.number())
         .mutation(async ({ ctx, input }) => {
+            // `calls.client_id` is NOT NULL while its foreign key is
+            // ON DELETE SET NULL, so Postgres cannot honour the delete and
+            // raises 23502 — which reached the user as a raw Prisma error.
+            // Three of the six seeded clients own calls and were therefore
+            // undeletable with no way to find out why, and no UI anywhere
+            // deletes a call. Refuse first, and say what is in the way.
+            const calls = await ctx.db.calls.count({ where: { client_id: input } });
+
+            if (calls > 0) {
+                throw new TRPCError({
+                    code: "CONFLICT",
+                    message: `No se puede eliminar este cliente: tiene ${calls} llamada(s) registradas. Reasigna o elimina esas llamadas primero.`,
+                });
+            }
+
             return ctx.db.client.delete({
                 where: {
                     id: input,

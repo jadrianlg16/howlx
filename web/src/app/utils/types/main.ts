@@ -1,6 +1,9 @@
 export interface TranscriptEntry {
     speaker: string;
     text: string;
+    /** Segment bounds in seconds, as the analysis API emits them. */
+    start?: number;
+    end?: number;
   }
   
 export interface Report {
