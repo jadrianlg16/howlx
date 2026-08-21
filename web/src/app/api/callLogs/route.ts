@@ -72,6 +72,7 @@ export async function GET(request: Request) {
         c.sentiment_analysis as "sentiment",
         c.output,
         c.risk_words as "riskWords",
+        c.satisfaction,
         cl.firstname as "clientFirstName",
         cl.lastname as "clientLastName",
         cl.firstname || ' ' || cl.lastname as client,

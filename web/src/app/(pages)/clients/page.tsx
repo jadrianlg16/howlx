@@ -80,9 +80,16 @@ const ClientsPage = () => {
         );
     }
 
-    if (!session?.user || userRole?.role !== "administrator") {
+    if (!session?.user) {
+        return <RestrictedAccess />
+    }
+
+    if (userRole?.role !== "administrator") {
         return (
-            <RestrictedAccess />
+            <RestrictedAccess
+                message="La gestión de empresas y clientes está reservada a administradores. Pide a un administrador que te asigne ese rol."
+                showLogin={false}
+            />
         )
     }
 

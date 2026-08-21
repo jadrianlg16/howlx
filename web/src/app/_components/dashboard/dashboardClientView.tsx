@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import FormsResults from "@/app/_components/dashboard/forms_results/formsResults";
-import LookerDashboard from "@/app/_components/dashboard/lookerDashboard";
+import CallAnalyticsPanel from "@/app/_components/dashboard/callAnalyticsPanel";
 import ToggleButton from "@/app/_components/toggleButton";
 import { getUserRole, type UserRoleData } from '@/app/utils/services/userService';
 
@@ -44,11 +44,7 @@ export default function DashboardClientView() {
       )}
 
       {selectedView === 1 ? (
-        <LookerDashboard
-          dashboardUrl="https://lookerstudio.google.com/embed/reporting/1afcc679-2b0e-4f29-a41b-cc3bbce42e6e/page/d0VBF"
-          title="Sales Performance"
-          height="700px"
-        />
+        <CallAnalyticsPanel />
       ) : (
         isAdmin && <FormsResults />
       )}
