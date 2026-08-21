@@ -4,6 +4,45 @@
 > status report, not a design document: for how the AI layer is built read
 > [AI-ARCHITECTURE.md](AI-ARCHITECTURE.md), and for what it replaced,
 > [MIGRATION.md](MIGRATION.md).
+>
+> ---
+>
+> **SUPERSEDED IN PART — 2026-08-21.** Most of what the tables below call
+> Broken has since been fixed and verified against a running instance. The
+> narrative and the tables are left as written, because they record what the
+> product did on 13 August and the evidence behind each claim; read them as
+> history, and this list as the delta.
+>
+> **Fixed on 2026-08-21** — dates (API now emits ISO-8601; the logs table no
+> longer renders every date a day early), durations (seconds no longer printed
+> as minutes in the table, the details modal, Client Insight or the coaching
+> prompt), the 0-10 satisfaction scale on both Feedback Manager charts, the
+> report's "Calificación de Satisfacción" mislabel, the Logs stat cards
+> (`Math.random()` sparklines and hardcoded deltas replaced with real
+> 30-day series), risk words never rendering, the same-day call overwrite,
+> "Test Connection", the provider-switch model reset, the Transcription Engine
+> selector, company editing, the "Todas las empresas" filter, the /profile and
+> sign-out redirects, error states that were indistinguishable from loading
+> (Client Insight, the AI coaching summary), the dead "Guardar llamadas en
+> log" button, the transcript's single-colour speakers, the analysis failure
+> that surfaced as one generic alert, the Whisper/OpenAI transport, the
+> Dashboard's Looker embed (replaced with real analytics), the unauthenticated
+> `POST /api/importData` (deleted), `/api/supervision` trusting a URL
+> parameter, `/clients` and `/SCD` having no gate, company/client mutations
+> being reachable by any signed-in user, and the missing last-administrator
+> guard. Self-registered accounts now say they are awaiting activation instead
+> of showing a raw Spanish error.
+>
+> **Still open** — the ~4,000-token output ceiling that caps transcription at
+> roughly 7-10 minutes; promoting a brand-new user straight to Supervisor
+> (and the "Gestionar Supervisados" modal behind it); "No Asignado" not
+> sticking; the workspace's below-the-fold layout; the tab-scoped call history
+> sidebar; recorder system-audio detection and the mic leak on a cancelled
+> picker; 3+ speakers and monologue handling; emotions produced but never
+> stored; client/company deletion against the `SET NULL` / `NOT NULL` FK
+> conflict; and Client Insight's "coming soon" card. Whisper can now reach
+> OpenAI, but it still infers speakers from text with no audio, so it is not
+> the equal of the Gemini path the settings page implies.
 
 ## The short answer
 

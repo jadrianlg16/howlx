@@ -258,3 +258,52 @@ class TestGoogleRetries:
             google_module.asyncio.sleep = original_sleep
 
         assert calls["n"] == 3  # initial attempt + 2 retries
+
+
+class TestMultipartTransport:
+    """Audio upload must go out as multipart, not as the client's JSON type.
+
+    `_build_headers` used to set ``Content-Type: application/json`` on the
+    SHARED httpx client. httpx merges client headers before encoding the body
+    and `Request._prepare()` applies the body's own headers with `setdefault`,
+    so the pre-existing value won and the multipart boundary was discarded:
+    OpenAI received a JSON content type wrapped around a form body, answered
+    400, and 400 is not retryable — so Whisper transcription failed on every
+    single upload while the settings UI advertised `supports_audio: true`.
+    """
+
+    def _provider(self):
+        return OpenAICompatibleProvider(cfg())
+
+    def test_client_headers_do_not_pin_a_content_type(self):
+        client = self._provider()._transport._client
+        assert "content-type" not in {k.lower() for k in client.headers}
+        # The auth header still has to survive.
+        assert client.headers.get("authorization") == "Bearer k"
+
+    async def test_file_upload_sends_a_matching_boundary(self):
+        import httpx
+
+        seen: dict[str, object] = {}
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            seen["content_type"] = request.headers.get("content-type")
+            seen["body"] = request.content
+            return httpx.Response(200, json={"text": "ok"})
+
+        transport = self._provider()._transport
+        transport._client._transport = httpx.MockTransport(handler)
+
+        await transport.post_files(
+            "/audio/transcriptions",
+            {
+                "file": ("call.wav", b"RIFFDATA", "audio/wav"),
+                "model": (None, "whisper-1"),
+            },
+        )
+
+        content_type = str(seen["content_type"])
+        assert content_type.startswith("multipart/form-data; boundary=")
+
+        boundary = content_type.split("boundary=", 1)[1]
+        assert bytes(seen["body"]).startswith(f"--{boundary}".encode())

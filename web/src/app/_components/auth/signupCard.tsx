@@ -19,7 +19,14 @@ const SignUpCard = () => {
  
     const signupMutation = api.signup.signup.useMutation({
         onSuccess: () => {
-            toast.success("Registro exitoso");
+            // signup creates the User row only. Access to Logs, saving a call
+            // and every AI tool needs a `consultant` row, which only an
+            // administrator can create — so "Registro exitoso" alone left the
+            // new user staring at raw Spanish errors with no explanation.
+            toast.success(
+                "Cuenta creada. Un administrador debe activarla antes de que puedas registrar llamadas.",
+                { duration: 8000 },
+            );
             router.push("/auth?mode=login");
         },
         onError: (error) => {

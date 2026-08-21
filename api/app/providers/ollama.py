@@ -43,7 +43,9 @@ class OllamaProvider(AIProvider):
             provider=self.name,
             model=self.model,
             base_url=config.base_url or self.default_base_url,
-            headers={"Content-Type": "application/json", **config.extra_headers},
+            # No Content-Type here either — httpx sets it per request, and a
+            # client-level value overrides the multipart type on file uploads.
+            headers={**config.extra_headers},
             # Local models on CPU are slow; a shared 60s default times out on
             # anything beyond a trivial prompt.
             timeout_seconds=max(config.timeout_seconds, 120.0),

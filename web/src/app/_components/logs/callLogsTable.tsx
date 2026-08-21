@@ -165,6 +165,20 @@ const CallLogsTable: React.FC = () => {
   }
 
   if (error) {
+    // A missing role is not a failure, it is an unprovisioned account: the
+    // user signed up, no administrator has given them a consultant row yet,
+    // and a red "Error:" prefix told them nothing they could act on.
+    if (/no se pudo determinar el rol/i.test(error)) {
+      return (
+        <div className="w-full p-20 text-center">
+          <p className="text-gray-800 font-medium mb-1">Tu cuenta todavía no está activada</p>
+          <p className="text-gray-500 text-sm max-w-md mx-auto">
+            Un administrador tiene que asignarte un rol de consultor antes de que
+            puedas ver o registrar llamadas.
+          </p>
+        </div>
+      );
+    }
     return <div className="w-full p-20 text-center text-red-500">Error: {error}</div>;
   }
 

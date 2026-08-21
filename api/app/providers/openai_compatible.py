@@ -59,7 +59,14 @@ class OpenAICompatibleProvider(AIProvider):
     # -- wire format ---------------------------------------------------------
 
     def _build_headers(self) -> dict[str, str]:
-        headers = {"Content-Type": "application/json", **self.config.extra_headers}
+        # Deliberately no Content-Type. These headers are installed on the
+        # SHARED httpx client, and httpx merges client headers before
+        # encoding a request body: a pre-set application/json wins over the
+        # multipart type post_files() needs, so the boundary is discarded and
+        # the audio upload goes out as JSON. Whisper transcription could never
+        # succeed. httpx sets the right Content-Type per request for both
+        # json= and files= when we leave it alone.
+        headers = {**self.config.extra_headers}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
         return headers

@@ -57,7 +57,7 @@ class ClaudeProvider(AIProvider):
             headers={
                 "x-api-key": config.api_key,
                 "anthropic-version": ANTHROPIC_API_VERSION,
-                "Content-Type": "application/json",
+                # Set per request by httpx; see openai_compatible._build_headers.
                 **config.extra_headers,
             },
             timeout_seconds=config.timeout_seconds,

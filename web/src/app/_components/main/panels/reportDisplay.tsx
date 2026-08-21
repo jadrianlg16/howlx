@@ -123,7 +123,7 @@ export const ReportDisplay: React.FC<Props> = ({
       return;
     }
     if (!consultant_id || consultant_id === -1) {
-      setError('Error: usuario no identificado como consultor');
+      setError('Tu cuenta todavía no está activada: un administrador debe asignarte un rol de consultor para poder guardar llamadas.');
       return;
     }
 

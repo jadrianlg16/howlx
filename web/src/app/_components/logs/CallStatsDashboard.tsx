@@ -65,6 +65,8 @@ function percentChange(current: number, previous: number): number | null {
 const CallStatsDashboard: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  /** 404 from /api/callLogs means "no consultant row", not a failure. */
+  const [unprovisioned, setUnprovisioned] = useState(false);
 
   const [clientCallsData, setClientCallsData] = useState<TrendData[]>([]);
   const [avgTimeData, setAvgTimeData] = useState<TrendData[]>([]);
@@ -78,6 +80,14 @@ const CallStatsDashboard: React.FC = () => {
       try {
         setIsLoading(true);
         const response = await fetch('/api/callLogs');
+
+        if (response.status === 404) {
+          // The account exists but no administrator has linked it to a
+          // consultant yet. The table below explains that; a red "Error:"
+          // banner above it just adds noise.
+          setUnprovisioned(true);
+          return;
+        }
 
         if (!response.ok) {
           throw new Error('Failed to fetch call logs');
@@ -137,6 +147,10 @@ const CallStatsDashboard: React.FC = () => {
 
   if (isLoading) {
     return <div className="w-full p-10 text-center">Cargando estadísticas...</div>;
+  }
+
+  if (unprovisioned) {
+    return null;
   }
 
   if (error) {

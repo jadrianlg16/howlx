@@ -12,6 +12,7 @@ import RestrictedAccess from "@/app/_components/auth/restrictedAccess";
 import { useSession } from "next-auth/react";
 import { RecordModal } from "@/app/_components/main/recordModal";
 import NewCallModal from "@/app/_components/main/newCallModal";
+import toast from "react-hot-toast";
 // import { generateDummyFiles } from "howl/app/_components/main/dummyData/dummyFiles"; // We can remove or keep
 
 export default function MainPage() {
@@ -89,9 +90,17 @@ export default function MainPage() {
         method: "POST",
         body: formData
       });
-      console.log("Response from server:", response);
       if (!response.ok) {
-        throw new Error(`Failed to upload file: ${response.status} ${response.statusText}`);
+        // The API fails a stage loudly rather than storing a placeholder, and
+        // says which stage in `detail` — "transcription failed: …", the quota
+        // message, the switch-provider directive. All of that used to be
+        // thrown away and replaced with one identical alert telling the user
+        // to open the console.
+        const detail = await response
+          .json()
+          .then((body: { detail?: string; error?: string }) => body?.detail ?? body?.error)
+          .catch(() => null);
+        throw new Error(detail ?? `Error ${response.status} ${response.statusText}`);
       }
 
       // The backend already sends JSON shaped like our FileData interface
@@ -108,8 +117,9 @@ export default function MainPage() {
         return trimmed;
       });
     } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
       console.error("Error uploading file:", error);
-      alert("Error uploading file. Check console for details.");
+      toast.error(`No se pudo analizar la llamada: ${detail}`, { duration: 8000 });
     } finally {
       closeUploadModal(); // Hide the modal even if there's an error
       closeRecordingModal();
