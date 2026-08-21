@@ -38,6 +38,45 @@ export async function PUT(request: Request) {
       );
     }
     
+    // Last-administrator guard.
+    //
+    // Nothing stopped an administrator selecting "Consultor" on their own row.
+    // On the seeded database the only administration row is the caller's own,
+    // so one click revoked /roles, /clients and /ai for everybody, and the only
+    // way back was psql. Demotion is refused whenever it would leave the
+    // organisation with no administrator at all.
+    if (updateData.accessLevel !== 'administrator') {
+      const targetConsultant = await query(
+        'SELECT id FROM consultant WHERE user_id = $1',
+        [updateData.userId]
+      );
+      const targetConsultantId = targetConsultant[0]?.id as number | undefined;
+
+      if (targetConsultantId !== undefined) {
+        const isAdmin = await query(
+          'SELECT 1 FROM administration WHERE administrator_id = $1 LIMIT 1',
+          [targetConsultantId]
+        );
+
+        if (isAdmin.length > 0) {
+          const remaining = await query(
+            'SELECT COUNT(DISTINCT administrator_id)::int AS n FROM administration WHERE administrator_id <> $1',
+            [targetConsultantId]
+          );
+
+          if ((remaining[0]?.n ?? 0) === 0) {
+            return NextResponse.json(
+              {
+                error:
+                  "No se puede quitar el rol de administrador: es el último administrador. Asigna otro administrador primero.",
+              },
+              { status: 409 }
+            );
+          }
+        }
+      }
+    }
+
     // Comenzar transacción para actualizar roles
     await query('BEGIN');
     

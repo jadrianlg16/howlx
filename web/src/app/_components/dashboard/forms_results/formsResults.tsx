@@ -29,16 +29,9 @@ export default function FormsResults() {
   const [consultantPages, setConsultantPages] = useState<Record<number, number>>({});
 
   const { data: consultantList, isLoading: loadingConsultants } = api.consultant.getAll.useQuery();
-  const { data: results, isLoading, error, refetch } = api.feedback.getAll.useQuery(
+  const { data: results, isLoading, error } = api.feedback.getAll.useQuery(
     selectedConsultantId ? { consultantId: selectedConsultantId } : {}
   );
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      refetch();
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [refetch]);
 
   useEffect(() => {
     setConsultantPages({});
@@ -92,6 +85,26 @@ export default function FormsResults() {
           ))}
         </select>
       </div>
+
+      {/*
+        client_feedback has no ingest path in this deployment — the only writer
+        was a Google Sheets importer behind an unauthenticated endpoint, now
+        deleted. With nothing to render this component previously showed a
+        heading, a dropdown and permanent blank space, re-querying every ten
+        seconds. Say so instead.
+      */}
+      {(!groupedByConsultant || Object.keys(groupedByConsultant).length === 0) && (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-8 text-center">
+          <p className="text-gray-700 font-medium mb-1">
+            Todavía no hay comentarios de encuestas
+          </p>
+          <p className="text-sm text-gray-500">
+            Esta vista lee la tabla <code>client_feedback</code>, que se llena
+            desde una encuesta post-llamada. No hay ninguna integración de
+            encuestas configurada en esta instalación.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-6">
         {groupedByConsultant &&

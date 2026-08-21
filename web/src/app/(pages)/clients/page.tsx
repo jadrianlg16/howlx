@@ -11,7 +11,8 @@ import { ResizablePanel } from "@/app/_components/main/panels/resizablePanel";
 import ToggleButton from "@/app/_components/toggleButton";
 import { X } from "lucide-react";
 import { useSession } from "next-auth/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getUserRole, type UserRoleData } from "@/app/utils/services/userService";
 
 const ClientsPage = () => {
 
@@ -47,44 +48,43 @@ const ClientsPage = () => {
         setpanelWidth(0);
     }
 
-    const { data: session } = useSession();
-    if (!session?.user) {
+    const { data: session, status } = useSession();
+
+    // The role check used to exist here only as commented-out code — it called
+    // a server-side helper from a client component, so it could not run — and
+    // the nav entry for this page is administrator-only while the page itself
+    // was reachable by anyone signed in. /api/roles is the same endpoint the
+    // dashboard already uses; the tRPC mutations behind the buttons are
+    // separately gated by adminProcedure, so this is presentation, not the
+    // security boundary.
+    const [userRole, setUserRole] = useState<UserRoleData | null>(null);
+    const [roleResolved, setRoleResolved] = useState(false);
+
+    useEffect(() => {
+        if (status !== "authenticated") return;
+        let cancelled = false;
+        getUserRole()
+            .then((role) => { if (!cancelled) setUserRole(role); })
+            .catch((err) => { console.error("No se pudo resolver el rol:", err); })
+            .finally(() => { if (!cancelled) setRoleResolved(true); });
+        return () => { cancelled = true; };
+    }, [status]);
+
+    // `status` was discarded, so a hard load flashed "Acceso Denegado" before
+    // the session arrived.
+    if (status === "loading" || (status === "authenticated" && !roleResolved)) {
+        return (
+            <div className="min-h-screen flex items-center justify-center text-gray-500">
+                Cargando…
+            </div>
+        );
+    }
+
+    if (!session?.user || userRole?.role !== "administrator") {
         return (
             <RestrictedAccess />
         )
     }
-
-    //     // Obtener el rol del usuario
-    // try {
-
-    //     const userRole = await getUserRoleFromDb(session.user.id);
-
-    //     if (!userRole || userRole.role !== 'administrator') {
-    //         // Solo los administradores pueden acceder a esta página
-    //         return (
-    //             <RestrictedAccess />
-    //         )
-    //     }
-    // } catch (error) {
-    //     console.error('Error al verificar rol del usuario:', error);
-
-    //     return (
-    //         <div className="container mx-auto py-8 px-4">
-    //             <div className="p-4 bg-red-100 text-red-700 rounded">
-    //                 Error al verificar permisos. Por favor, intenta de nuevo más tarde.
-    //             </div>
-    //         </div>
-    //     );
-    // }
-
-
-
-    // Testing
-    // TODO (@alecoeto): Show page for admins only?
-    // TODO (@alecoeto): Add tests to client and company table
-    // TODO (@alecoeto): Add tests to client and company column
-    // TODO (@alecoeto): Add tests to client and company modals
-    // TODO (@alecoeto): Add tests to page setup
 
     return (
         <>

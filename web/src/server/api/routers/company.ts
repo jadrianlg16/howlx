@@ -3,11 +3,12 @@ import { z } from 'zod';
 import {
   createTRPCRouter,
   protectedProcedure,
+  adminProcedure,
 } from 'howl/server/api/trpc';
 import { companySchema } from '@/app/utils/schemas/companySchemas';
 
 export const companyRouter = createTRPCRouter({
-    createCompany: protectedProcedure
+    createCompany: adminProcedure
         .input(companySchema)
         .mutation(async ({ ctx, input }) => {
             const { address, ...companyData } = input;
@@ -59,7 +60,7 @@ export const companyRouter = createTRPCRouter({
         });
     }),
 
-    editCompany: protectedProcedure
+    editCompany: adminProcedure
         .input(companySchema.extend({ id: z.number() }))
         .mutation(async ({ ctx, input }) => {
             const { address, ...companyData } = input;
@@ -86,7 +87,7 @@ export const companyRouter = createTRPCRouter({
             });
     }),
 
-    deleteCompany: protectedProcedure
+    deleteCompany: adminProcedure
         .input(z.number())
         .mutation(async ({ ctx, input }) => {
             return ctx.db.company.delete({

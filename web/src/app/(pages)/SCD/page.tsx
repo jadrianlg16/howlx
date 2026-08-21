@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import RestrictedAccess from '@/app/_components/auth/restrictedAccess';
 
 // Feature panels (keep your own relative paths)
 import DAContainer from '../../_components/SCD/DeepAnalisis/DAContainer';
@@ -10,6 +12,13 @@ import FeedbackManagerPage from '../testFM/page';
 
 
 const SCD = () => {
+  /**
+   * This page had no gate of its own. A signed-out visitor reached the hub and
+   * got a bare red "Error: Usuario no autenticado o ID no disponible" from a
+   * child panel instead of the app's own restricted-access screen.
+   */
+  const { status } = useSession();
+
   /** Which panel is currently displayed, or `null` for none. */
   const [activePanel, setActivePanel] = useState<string | null>(null);
   /** If `true`, the menu is collapsed into the floating button. */
@@ -78,6 +87,18 @@ const SCD = () => {
   const toggleMenu = () => setMenuCollapsed((v) => !v);
 
   /* --------------------------------------------------------------------- */
+  if (status === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-gray-500">
+        Cargando…
+      </div>
+    );
+  }
+
+  if (status !== 'authenticated') {
+    return <RestrictedAccess />;
+  }
+
   return (
     <div className="flex flex-col w-full  h-[calc(100vh-4rem)] bg-gray-50 relative">
       {/* ───────── Floating *expand* icon (visible only when menuCollapsed) ───────── */}

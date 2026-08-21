@@ -13,6 +13,7 @@ import { ZodError } from "zod";
 
 import { auth } from "howl/server/auth";
 import { db } from "howl/server/db";
+import { requireConsultantId, roleForConsultant } from "./authz";
 
 /**
  * 1. CONTEXT
@@ -131,3 +132,27 @@ export const protectedProcedure = t.procedure
       },
     });
   });
+
+/**
+ * Administrator-only procedure
+ *
+ * `protectedProcedure` asserts a session exists, which is authentication, not
+ * authorization. Company and client management is an administrator function —
+ * the nav entry for it is already admin-only — but every mutation behind it
+ * was a bare `protectedProcedure`, so any signed-in user could rename or
+ * delete any company or client. The role is derived from the same
+ * administration/supervision tables the REST handlers use, never from input.
+ */
+export const adminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  const consultantId = await requireConsultantId(ctx.db, ctx.session.user.id);
+  const role = await roleForConsultant(ctx.db, consultantId);
+
+  if (role !== "administrator") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Esta acción requiere permisos de administrador.",
+    });
+  }
+
+  return next({ ctx: { ...ctx, consultantId } });
+});

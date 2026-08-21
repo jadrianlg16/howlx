@@ -1,11 +1,11 @@
 import { z } from "zod";
 import {
   createTRPCRouter,
-  protectedProcedure,
+  adminProcedure,
 } from "howl/server/api/trpc";
 
 export const feedbackRouter = createTRPCRouter({
-  getAll: protectedProcedure
+  getAll: adminProcedure
     .input(z.object({
       consultantId: z.number().optional(),
     }))

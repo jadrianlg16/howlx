@@ -17,29 +17,33 @@ export async function GET(request: Request) {
       );
     }
 
-    // Obtener parámetros de la URL
-    const { searchParams } = new URL(request.url);
-    const supervisorId = searchParams.get('supervisor_id');
-    console.log("supervisor_id solicitado:", supervisorId);
+    // The `supervisor_id` query parameter used to be both the subject of the
+    // role check AND the subject of the lookup, so the check only ever proved
+    // that the id in the URL belongs to *some* supervisor — never that it
+    // belongs to the caller. Any signed-in user could read any supervisor's
+    // roster by incrementing it. The roster is the caller's own, resolved
+    // from the session; the parameter is ignored.
+    const consultantRow = await query(
+      `SELECT id FROM consultant WHERE user_id = $1`,
+      [session.user.id]
+    );
+    const supervisorId = consultantRow[0]?.id as number | undefined;
 
-    if (!supervisorId) {
+    if (supervisorId === undefined) {
       return NextResponse.json(
-        { error: "supervisor_id es requerido" },
-        { status: 400 }
+        { error: "Tu cuenta no está vinculada a un perfil de consultor" },
+        { status: 403 }
       );
     }
 
-    // Verificar que el usuario sea supervisor o administrador
     const roleResult = await query(
       `SELECT 1 FROM supervision WHERE supervisor_id = $1 
        UNION 
        SELECT 1 FROM administration WHERE administrator_id = $1`,
       [supervisorId]
     );
-    console.log("Resultado verificación de rol:", roleResult);
 
     if (roleResult.length === 0) {
-      console.log("No autorizado para ver esta información");
       return NextResponse.json(
         { error: "No autorizado para ver esta información" },
         { status: 403 }

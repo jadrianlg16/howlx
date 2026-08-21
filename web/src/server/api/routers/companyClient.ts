@@ -1,9 +1,9 @@
 import { clientSchema } from "@/app/utils/schemas/clientSchema";
-import { createTRPCRouter, protectedProcedure } from "../trpc";
+import { createTRPCRouter, protectedProcedure, adminProcedure } from "../trpc";
 import { z } from "zod";
 
 export const clientRouter = createTRPCRouter({
-    createClient: protectedProcedure
+    createClient: adminProcedure
         .input(clientSchema)
         .mutation(async ({ctx, input}) => {
             return ctx.db.client.create({
@@ -67,7 +67,7 @@ export const clientRouter = createTRPCRouter({
         }
     ),
 
-    editClient: protectedProcedure
+    editClient: adminProcedure
         .input(clientSchema.extend({ id: z.number() }))
         .mutation(async ({ ctx, input }) => {
             return ctx.db.client.update({
@@ -80,7 +80,7 @@ export const clientRouter = createTRPCRouter({
             })
         }),
 
-    deleteClient: protectedProcedure
+    deleteClient: adminProcedure
         .input(z.number())
         .mutation(async ({ ctx, input }) => {
             return ctx.db.client.delete({
