@@ -5,13 +5,19 @@ import { Suspense } from 'react';
 import SignUpCard from "@/app/_components/auth/signupCard";
 import LoginCard from "@/app/_components/auth/loginCard";
 
+/**
+ * The layout was `h-screen flex flex-row ... gap-20` around a card fixed at
+ * `w-1/3` with `px-20`. On a 390px phone that is a 130px card carrying 160px of
+ * horizontal padding — the content box computes negative, and the form was
+ * unusable on the device this product treats as primary. The card sizes itself
+ * now and the page scrolls rather than clipping when the keyboard is up.
+ */
 function AuthContent() {
   const searchParams = useSearchParams();
-  const mode = searchParams.get('mode') || '';
-  const login = mode === "login";
+  const login = searchParams.get('mode') === "login";
 
   return (
-    <div className="h-screen bg-bg-dark flex flex-row justify-center items-center gap-20">
+    <div className="min-h-screen bg-bg-dark flex justify-center items-center p-4 py-10">
       {login ? <LoginCard /> : <SignUpCard />}
     </div>
   );
@@ -19,7 +25,13 @@ function AuthContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="h-screen bg-bg-dark flex justify-center items-center">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-bg-dark flex justify-center items-center">
+          Loading...
+        </div>
+      }
+    >
       <AuthContent />
     </Suspense>
   );

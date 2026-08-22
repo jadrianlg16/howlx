@@ -32,6 +32,12 @@ declare module "next-auth" {
  *
  * @see https://next-auth.js.org/configuration/options
  */
+/**
+ * A real bcrypt hash of a value nothing can supply, so the comparison for an
+ * unknown address does the same work as one for a known address.
+ */
+const NO_SUCH_USER_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
 export const authConfig = {
   // Behind Docker / any reverse proxy the request host isn't one next-auth v5
   // recognises, and it throws UntrustedHost on every auth call without this.
@@ -62,8 +68,6 @@ export const authConfig = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        
-       
         if (!credentials?.email || !credentials?.password) {
           throw new Error("Email o contraseña vacíos");
         }
@@ -72,21 +76,28 @@ export const authConfig = {
           where: { email: credentials.email as string },
         });
 
-        if (!user) {
-          throw new Error("Usuario no encontrado");
-        }
+        /**
+         * One answer for every way of being wrong.
+         *
+         * This used to throw "Usuario no encontrado" for an unknown address and
+         * "Credenciales inválidas" for a bad password. next-auth collapses both
+         * into a generic CredentialsSignin before the browser sees them, so the
+         * distinction bought nothing — but it is written into the server log,
+         * and any future change that surfaced the message would turn the login
+         * form into a way to ask which email addresses have accounts.
+         *
+         * The compare runs even when there is no user, against a fixed hash, so
+         * an unknown address costs the same time as a wrong password. Skipping
+         * it returned noticeably faster and answered the same question.
+         */
+        const hash = user?.hashedPassword ?? NO_SUCH_USER_HASH;
+        const isValid = await bcrypt.compare(credentials.password as string, hash);
 
-        if (!user.hashedPassword) {
-          throw new Error("Contraseña incorrecta");
-        }
-
-        const isValid = await bcrypt.compare(credentials.password as string, user.hashedPassword);
-        if (!isValid) {
+        if (!user?.hashedPassword || !isValid) {
           throw new Error("Credenciales inválidas");
         }
 
         return user;
-      
       },
     }),
 

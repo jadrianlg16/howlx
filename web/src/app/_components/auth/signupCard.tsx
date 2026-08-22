@@ -1,119 +1,137 @@
 "use client";
 
 import { useState } from "react";
-import FormField from "./formField";
-import LoginWith from "./loginWith";
-import { api } from "howl/trpc/react";
-import Button from "../button";
-import { emailSchema, passwordSchema } from "@/app/utils/schemas/authSchemas";
-import ErrorMessage from "./errorMessage";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { api } from "howl/trpc/react";
+import FormField from "./formField";
+import LoginWith from "./loginWith";
+import Button from "../button";
+import ErrorMessage from "./errorMessage";
+import { PASSWORD_RULES, validateSignup } from "@/app/utils/schemas/authSchemas";
 
 const SignUpCard = () => {
-    const [name, setName] = useState("");
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
-    const router = useRouter();
- 
-    const signupMutation = api.signup.signup.useMutation({
-        onSuccess: () => {
-            // signup creates the User row only. Access to Logs, saving a call
-            // and every AI tool needs a `consultant` row, which only an
-            // administrator can create — so "Registro exitoso" alone left the
-            // new user staring at raw Spanish errors with no explanation.
-            toast.success(
-                "Cuenta creada. Un administrador debe activarla antes de que puedas registrar llamadas.",
-                { duration: 8000 },
-            );
-            router.push("/auth?mode=login");
-        },
-        onError: (error) => {
-            setError(error.message);
-            toast.error("Error al registrar");
-        },
-    });
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [problems, setProblems] = useState<string[]>([]);
+  const router = useRouter();
 
-    const resetValues = () => {
-        setName("");
-        setEmail("");
-        setPassword("");
-        setError("");
-    }
+  const signupMutation = api.signup.signup.useMutation({
+    onSuccess: () => {
+      // signup creates the User row only. Access to Logs, saving a call and
+      // every AI tool needs a `consultant` row, which only an administrator can
+      // create — so "Registro exitoso" alone left the new user staring at raw
+      // Spanish errors with no explanation.
+      toast.success(
+        "Cuenta creada. Un administrador debe activarla antes de que puedas registrar llamadas.",
+        { duration: 8000 },
+      );
+      // Hand the address over so the login form is already filled in.
+      router.push(`/auth?mode=login&email=${encodeURIComponent(email.trim())}`);
+    },
+    onError: (error) => {
+      // The form is NOT cleared here. It used to be reset synchronously right
+      // after `mutate()`, before the request resolved, so the commonest failure
+      // — an address already registered — wiped the name and email the person
+      // had just typed and made them start over.
+      setProblems([
+        error.message === "User already exists"
+          ? "Ese correo ya está registrado. Inicia sesión."
+          : error.message,
+      ]);
+      toast.error("Error al registrar");
+    },
+  });
 
-    const handleSignup = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (validName() && validEmail() && validPassword()) {
-            signupMutation.mutate({ name, email, password });
-            resetValues();
-        }
-    };
+  const handleSignup = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (signupMutation.isPending) return;
 
-    const validEmail = () => {
-        if (email === "") {
-            setError("Email vacío")
-            return false
-        }
-        const result = emailSchema.safeParse(email);
+    // Every problem at once. The old form validated with `a() && b() && c()`,
+    // so three mistakes took three submits to discover.
+    const found = validateSignup({ name, email, password });
+    setProblems(found);
+    if (found.length > 0) return;
 
-        if (result.success) {
-            return true;
-        } else {
-            const errorMessage = result.error.errors
-                .map((error) => error.message)
-                .join(". ");
+    signupMutation.mutate({ name: name.trim(), email: email.trim(), password });
+  };
 
-            setError(errorMessage)
-        }
-    }
+  const unmet = PASSWORD_RULES.filter((rule) => !rule.test(password));
 
-    const validPassword = () => {
-        const result = passwordSchema.safeParse(password);
+  return (
+    <div
+      data-testid="signup-card"
+      className="bg-white w-full max-w-md p-6 sm:p-10 rounded-lg flex flex-col"
+    >
+      <h1 className="text-center font-normal text-2xl pb-6">Registro</h1>
 
-        if (result.success) {
-            return true
-        } else {
-            const errorMessage = result.error.errors[0]?.message ?? "An unknown error occurred";
-            setError(errorMessage);
-        }
-    }
+      <form onSubmit={handleSignup} className="flex flex-col items-center w-full">
+        {problems.length > 0 && <ErrorMessage message={problems.join(". ")} />}
 
-    const validName = () => {
-        if (name === "") {
-            setError("Nombre vacío")
-            return false
-        }
-        if (name.length < 3) {
-            setError("Nombre muy corto. (Al menos 3 caracteres)")
-            return false
-        }
-        if (name.length > 50) {
-            setError("Nombre muy largo")
-            return false
-        }
-        return true
-    }
+        <div className="flex flex-col gap-3 w-full">
+          <FormField
+            testId="signup-name"
+            label="Name"
+            xl
+            type="text"
+            name="name"
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <FormField
+            testId="signup-email"
+            label="Email"
+            xl
+            type="email"
+            name="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <FormField
+            testId="signup-password"
+            label="Password"
+            xl
+            type="password"
+            name="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
 
-    return (
-        <div data-testid="signup-card" className="bg-white w-1/3 p-8 rounded-lg flex flex-col px-20">
-            <h1 className="text-center font-normal text-2xl pb-6">
-                Registro
-            </h1>
-            <form onSubmit={handleSignup} className="flex flex-col items-center w-full">
-                {error && <ErrorMessage message={error} />}
-                <div className="flex flex-col gap-2 w-full pb-10">
-                    <FormField testId="signup-name" label="Name" xl type="text" value={name} onChange={(e) => setName(e.target.value)} />
-                    <FormField testId="signup-email" label="Email" xl type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-                    <FormField testId="signup-password" label="Password" xl type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                </div>
-                <div className="flex flex-row justify-center pb-10 w-full">
-                    <Button label="Registrar" xl type="submit" />
-                </div>
-                <LoginWith />
-            </form>
+          {/* The rules, visible before they are broken rather than one per
+              failed submit. */}
+          <ul data-testid="password-rules" className="text-xs space-y-0.5 mt-1">
+            {PASSWORD_RULES.map((rule) => {
+              const met = rule.test(password);
+              return (
+                <li
+                  key={rule.label}
+                  className={met ? "text-green-600" : "text-text-light"}
+                >
+                  <span aria-hidden className="pr-1.5">{met ? "✓" : "•"}</span>
+                  {rule.label}
+                </li>
+              );
+            })}
+          </ul>
         </div>
-    )
-}
+
+        <div className="flex flex-row justify-center py-8 w-full">
+          <Button
+            label={signupMutation.isPending ? "Registrando…" : "Registrar"}
+            xl
+            type="submit"
+            disabled={signupMutation.isPending || (password.length > 0 && unmet.length > 0)}
+          />
+        </div>
+
+        <LoginWith />
+      </form>
+    </div>
+  );
+};
 
 export default SignUpCard;

@@ -2,9 +2,14 @@ import type { Config } from 'jest';
 
 const config: Config = {
   preset: 'ts-jest',
-  testEnvironment: 'node', // Use 'jsdom' if testing code that runs in the browser
+  // Node by default; a component test opts into jsdom with an
+  // `@jest-environment jsdom` docblock, so the pure tests keep the faster one.
+  testEnvironment: 'node',
   transform: {
-    '^.+\\.ts$': 'ts-jest', // Handles TypeScript files
+    // tsx as well as ts. React Testing Library and jsdom were both installed
+    // and unreachable, which is why the two files in tests/unit-jest/auth
+    // asserted that true is true and rendered nothing.
+    '^.+\\.tsx?$': ['ts-jest', { tsconfig: { jsx: 'react-jsx' } }],
   },
   moduleFileExtensions: ['js', 'ts', 'tsx'], // Extensions Jest will recognize
   // The two tsconfig path aliases. Without these, anything under src/ that
@@ -14,7 +19,7 @@ const config: Config = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^howl/(.*)$': '<rootDir>/src/$1',
   },
-  testMatch: ['**/unit-jest/**/*.test.ts'], // Pattern to find test files (adjust as necessary)
+  testMatch: ['**/unit-jest/**/*.test.ts', '**/unit-jest/**/*.test.tsx'],
 };
 
 export default config;

@@ -10,9 +10,11 @@ interface ButtonProps {
     href?: string
     xl?: boolean
     type?: "button" | "submit" | "reset"
+    /** Without this a submit handler could be re-entered by a double click. */
+    disabled?: boolean
 }
 
-const Button = ({ label, onClick, secondary, white, href, xl, type }: ButtonProps) => {
+const Button = ({ label, onClick, secondary, white, href, xl, type, disabled }: ButtonProps) => {
     const btnType = type ?? "button";
     
     // Determine button styles based on variant
@@ -27,7 +29,8 @@ const Button = ({ label, onClick, secondary, white, href, xl, type }: ButtonProp
     };
 
     const baseStyles = `${xl ? "rounded-md w-full" : "rounded-full"} text-center px-4 py-1 min-w-28 font-semibold`;
-    const buttonStyles = `${getButtonStyles()} ${baseStyles}`;
+    const disabledStyles = disabled ? " opacity-50 cursor-not-allowed" : "";
+    const buttonStyles = `${getButtonStyles()} ${baseStyles}${disabledStyles}`;
 
     return (
         <>
@@ -36,7 +39,7 @@ const Button = ({ label, onClick, secondary, white, href, xl, type }: ButtonProp
                     {label}
                 </Link>
             ) : (
-                <button type={btnType} onClick={onClick} className={buttonStyles}>
+                <button type={btnType} onClick={onClick} disabled={disabled} className={buttonStyles}>
                     {label}
                 </button>
             )}
