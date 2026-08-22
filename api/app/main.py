@@ -23,7 +23,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import environment, settings_store
-from .routers import analysis, chat, generate, health, pages, rag, rubric, settings
+from .routers import analysis, chat, generate, guide, health, pages, rag, rubric, settings
 from .services import embeddings
 from .storage import db, transcripts
 
@@ -96,7 +96,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    for router in (health, settings, rubric, analysis, chat, generate, rag, pages):
+    for router in (health, settings, rubric, analysis, chat, generate, rag, guide, pages):
         app.include_router(router.router)
 
     return app

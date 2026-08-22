@@ -7,6 +7,7 @@ import { type Metadata } from "next";
 import { TRPCReactProvider } from "howl/trpc/react";
 import NavBar from "./_components/nav/navBar";
 import { Toaster } from "react-hot-toast";
+import HelpBot from "./_components/help/helpBot";
 
 export const metadata: Metadata = {
   title: "HowlX",
@@ -26,6 +27,10 @@ export default function RootLayout({
           <main className="">
             <TRPCReactProvider>{children}</TRPCReactProvider>
           </main>
+          {/* Available on every screen, because "how do I do this" is asked
+              wherever the person happens to be stuck. Renders nothing when
+              signed out. */}
+          <HelpBot />
         </SessionProvider>
       </body>
     </html>
