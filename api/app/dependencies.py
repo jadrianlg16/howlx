@@ -21,6 +21,7 @@ from fastapi import Depends, Header, HTTPException, status
 from .config import RuntimeSettings, environment, settings_store
 from .providers import AIProvider, ProviderError, create_provider
 from .services import CallAnalyzer
+from .storage import rubrics
 
 logger = logging.getLogger(__name__)
 
@@ -83,8 +84,13 @@ async def get_analyzer(
     provider: Annotated[AIProvider, Depends(get_provider)],
     transcriber: Annotated[AIProvider | None, Depends(get_transcriber)],
 ) -> CallAnalyzer:
-    """The call-analysis pipeline, bound to this request's providers."""
-    return CallAnalyzer(provider, transcriber)
+    """The call-analysis pipeline, bound to this request's providers and rubric.
+
+    The rubric is resolved here, once per request, rather than inside the
+    report stage — so an activation landing mid-analysis cannot change the
+    policy the call in flight is being scored against.
+    """
+    return CallAnalyzer(provider, transcriber, rubric=await rubrics.active_body())
 
 
 async def require_admin(

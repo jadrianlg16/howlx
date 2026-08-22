@@ -1,5 +1,5 @@
-"""Persistence: Postgres, and the on-disk transcript cache."""
+"""Persistence: Postgres, the rubric versions, and the on-disk transcript cache."""
 
-from . import db, transcripts
+from . import db, rubrics, transcripts
 
-__all__ = ["db", "transcripts"]
+__all__ = ["db", "rubrics", "transcripts"]

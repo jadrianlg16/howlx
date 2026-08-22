@@ -88,6 +88,50 @@ async def fetch_value(sql: str, *args: Any) -> Any:
         return await connection.fetchval(sql, *args)
 
 
+async def execute(sql: str, *args: Any) -> str:
+    """Run a statement that returns no rows. Bound parameters, as above."""
+    pool = await get_pool()
+    async with pool.acquire() as connection:
+        return await connection.execute(sql, *args)
+
+
+def transaction():
+    """A connection with an open transaction, for multi-statement writes.
+
+    Used where two statements have to land together or not at all — flipping
+    which rubric version is active, for instance, where a half-applied change
+    would leave the analysis pipeline with no rubric at all.
+
+        async with db.transaction() as connection:
+            await connection.execute(...)
+    """
+    return _Transaction()
+
+
+class _Transaction:
+    def __init__(self) -> None:
+        self._pool_context: Any = None
+        self._transaction: Any = None
+        self._connection: Any = None
+
+    async def __aenter__(self) -> Any:
+        pool = await get_pool()
+        self._pool_context = pool.acquire()
+        self._connection = await self._pool_context.__aenter__()
+        self._transaction = self._connection.transaction()
+        await self._transaction.start()
+        return self._connection
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        try:
+            if exc_type is None:
+                await self._transaction.commit()
+            else:
+                await self._transaction.rollback()
+        finally:
+            await self._pool_context.__aexit__(exc_type, exc, tb)
+
+
 async def healthy() -> bool:
     """Cheap connectivity probe for the health endpoint."""
     try:

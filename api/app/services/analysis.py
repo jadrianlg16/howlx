@@ -99,9 +99,19 @@ class CallAnalyzer:
     halfway through a pipeline.
     """
 
-    def __init__(self, provider: AIProvider, transcriber: AIProvider | None = None) -> None:
+    def __init__(
+        self,
+        provider: AIProvider,
+        transcriber: AIProvider | None = None,
+        rubric: str | None = None,
+    ) -> None:
         self.provider = provider
         self.transcriber = transcriber or provider
+        #: The operator's scoring policy, or None for the built-in default.
+        #: Held per-analyzer rather than read at the point of use, so a rubric
+        #: activated halfway through an analysis cannot change how the call
+        #: currently being scored is judged.
+        self.rubric = rubric
 
     async def transcribe(self, audio_data: bytes, mime_type: str) -> Transcript:
         """Turn audio into a diarized transcript.
@@ -178,7 +188,7 @@ class CallAnalyzer:
         try:
             raw = await self.provider.generate_text(
                 templates.report_prompt(transcript),
-                system_prompt=templates.REPORT_SYSTEM_PROMPT,
+                system_prompt=templates.report_system_prompt(self.rubric),
                 json_mode=True,
             )
         except ProviderError as exc:

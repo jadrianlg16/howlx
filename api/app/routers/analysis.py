@@ -31,7 +31,7 @@ from ..providers import ProviderConfig, ProviderError, create_provider
 from ..services import AnalysisError, CallAnalyzer, NoAudioTrack, apply_speaker_mappings
 from ..services import audio as audio_service
 from ..services import media as media_service
-from ..storage import transcripts
+from ..storage import rubrics, transcripts
 from ..tracking import request_tracker
 
 logger = logging.getLogger(__name__)
@@ -287,7 +287,10 @@ async def _analyse_in_background(
             request_tracker.mark_failed(request_id, f"Provider is not configured: {exc}")
             return
 
-        analyzer = CallAnalyzer(provider, transcriber)
+        # The rubric is read here rather than passed in, because the request
+        # that scheduled this task has already returned; reading it now is the
+        # closest thing to "the policy in force when the analysis runs".
+        analyzer = CallAnalyzer(provider, transcriber, rubric=await rubrics.active_body())
 
         envelope = await run_analysis(
             analyzer,

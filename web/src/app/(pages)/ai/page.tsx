@@ -22,6 +22,7 @@ import { useRouter } from 'next/navigation';
 import { getUserRole } from '@/app/utils/services/userService';
 import type { UserRoleData } from '@/app/utils/services/userService';
 import AIProviderSettings from '../../_components/settings/AIProviderSettings';
+import ScoringRubric from '../../_components/settings/ScoringRubric';
 import Spinner from '@/app/_components/spinner';
 
 export default function AI() {
@@ -101,6 +102,7 @@ export default function AI() {
       <div className="mb-6">
         <h1 className="text-3xl font-bold mb-8 text-center">System Settings</h1>
         <AIProviderSettings />
+        <ScoringRubric />
       </div>
 
       {/* Botón de navegación adicional si lo necesitas */}
