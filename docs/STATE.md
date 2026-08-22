@@ -67,6 +67,59 @@
 > Whisper infers speakers from text rather than hearing them. Three-party
 > calls keep their third speaker instead of collapsing into two.
 >
+> ---
+>
+> **SUPERSEDED AGAIN IN PART — 2026-08-22.** Six further commits. Everything
+> above still holds; this is the delta.
+>
+> **A data-exposure hole, found by reviewing the retrieval path and closed.**
+> `/backend/*` had authentication and no authorization. A brand-new account
+> with no consultant profile — one every screen refuses, with
+> `calls.getWorkspaceFile(4)` answering "Your account is not linked to a
+> consultant profile" — could `POST /backend/rag_chat` with `call_ids: ["4"]`
+> and receive that call's verbatim transcript. Call ids are sequential and
+> signup is public, so that was every transcript in the database to anyone who
+> could reach the app. The same account got a 200 from `POST /backend/settings`,
+> whose `base_url` decides where recordings are sent, and a 201 from
+> `POST /rubric`. The middleware is an allowlist now: only `help/*`,
+> `providers` and `chat` reach the service through the rewrite. Retrieval goes
+> through `/api/rag`, which resolves every call id through
+> `authorizeConsultantAccess` before anything reaches the pipeline;
+> configuration goes through `/api/admin`, which requires an administrator.
+> Both re-driven with two accounts: the administrator gets 200s, the
+> profile-less account 403s on every path.
+>
+> **Retrieval bugs.** One malformed segment used to fail an entire question —
+> `float(seg["start"])` raised out of `fetch_transcripts`, so a single
+> non-numeric timing turned every question spanning that call into a 500, while
+> the function's own docstring promised such calls were skipped. An
+> out-of-range call id was a 500 rather than a 400. The request had no bounds
+> at all: 5,000 ids and a 20,000-character question were accepted. Citations
+> pointed at the wrong excerpt, because excerpts were numbered over the
+> retrieved set while the panel rendered a filtered one — dormant only because
+> `MIN_SOURCE_SCORE = 0.3` never fired once, measured e5 similarities for this
+> corpus spanning 0.730-0.840.
+>
+> **New.** Notes on a call, pinned to the moment they are about. Markdown
+> rendering (replacing three hand-rolled parsers, two of which pushed
+> unescaped model output through `dangerouslySetInnerHTML`) and a Markdown
+> export carrying the transcript timings and the notes. The scoring rubric as
+> versioned configuration, where a version must produce a parseable,
+> non-empty report before it can be activated. An in-app guide bot that
+> answers from a written guide and offers to navigate. An MCP server, in front
+> of tRPC rather than the Python API, so it inherits the existing
+> authorization rather than reimplementing it.
+>
+> **Still open from the list below**, unchanged: dependency hygiene,
+> `02-seed-demo.sql` idempotency, `npm run db:migrate` P3005, the hardcoded
+> `localhost:8000` in `api/app/static`, `/testtt2`, the CI workflow paths, the
+> monologue gate counting time slices rather than distinct speakers, and the
+> seeded calls carrying no emotions. Deep Analysis still re-embeds every chunk
+> per question (measured: 0.8s per 120 chunks). `HOWLX_ADMIN_TOKEN` still
+> cannot reach the api container — it appears nowhere in `docker-compose.yml`
+> — but it is no longer the only thing standing between a signed-in stranger
+> and the settings endpoint.
+
 > **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
 > Python service's `/settings` and `/test_provider` remain unauthenticated
 > behind the Next middleware. Dependency hygiene: `httpx` and `numpy` are
