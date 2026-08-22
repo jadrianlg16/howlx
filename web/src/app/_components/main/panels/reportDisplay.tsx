@@ -13,7 +13,8 @@ import {
   AlertTriangle,
   Edit2,
   Check,
-  Download
+  Download,
+  StickyNote
 } from 'lucide-react';
 import type { Report, TranscriptEntry, FileData } from '@/app/utils/types/main';
 import {
@@ -23,6 +24,7 @@ import {
 } from '@/app/utils/dates';
 import { ReportSection } from '../reportSection';
 import TranscriptSection from '../transcriptSection';
+import { NotesPanel } from '../notesPanel';
 import { api } from '@/trpc/react';
 import toast from 'react-hot-toast';
 
@@ -37,6 +39,13 @@ interface Props {
 
 
 
+/** What each tab is called, for export filenames and headers. */
+const TAB_LABELS = {
+  report: 'Reporte de Llamada',
+  transcript: 'Transcripción Completa',
+  notes: 'Notas',
+} as const;
+
 /* -------------------------------------------------------------------------- */
 /*                               Component                                    */
 /* -------------------------------------------------------------------------- */
@@ -49,7 +58,20 @@ export const ReportDisplay: React.FC<Props> = ({
   onTitleChange,
   type
 }) => {
-  const [activeTab, setActiveTab] = useState<'report' | 'transcript'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'transcript' | 'notes'>('report');
+
+  /**
+   * Which call the notes belong to.
+   *
+   * A workspace file is either a fresh analysis, whose id is the API's uuid
+   * hex, or a call opened from the database, whose id is `saved-<n>`. Only the
+   * second kind has a row to hang notes on — until this session saves one, in
+   * which case `justSavedCallId` carries the new id so the reviewer can
+   * annotate what they just filed without reopening it.
+   */
+  const [justSavedCallId, setJustSavedCallId] = useState<number | null>(null);
+  const [draftAnchor, setDraftAnchor] = useState<number | null>(null);
+  const [highlightSeconds, setHighlightSeconds] = useState<number | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [reportTitle, setReportTitle] = useState(title);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -57,6 +79,11 @@ export const ReportDisplay: React.FC<Props> = ({
 
   const [selectedClient, setSelectedClient] = useState<string>('');
   const [selectedCompany, setSelectedCompany] = useState<string>('');
+
+  const savedCallId = file.id.startsWith('saved-')
+    ? Number(file.id.slice('saved-'.length))
+    : justSavedCallId;
+  const callId = Number.isFinite(savedCallId) && savedCallId ? savedCallId : null;
 
   /* Queries ---------------------------------------------------------------- */
   const { data: clients } = api.companyClient.getAll.useQuery();
@@ -72,6 +99,10 @@ export const ReportDisplay: React.FC<Props> = ({
   const createCall = api.calls.createCall.useMutation({
     onSuccess: async (data) => {
       const callResult = await data.result;
+      // Remember the row we just wrote so the Notas tab becomes usable
+      // immediately, instead of only after the call is reopened from the
+      // sidebar.
+      setJustSavedCallId(callResult.id);
       toast.success(
         `Llamada ${callResult.name || 'sin nombre'} ${data.message}`
       );
@@ -181,7 +212,7 @@ export const ReportDisplay: React.FC<Props> = ({
           ${reportTitle}
         </h1>
         <p style="font-size:14px;color:#6b7280;margin-bottom:12px;">
-          ${activeTab === 'report' ? 'Reporte de Llamada' : 'Transcripción Completa'}
+          ${TAB_LABELS[activeTab]}
           &nbsp;–&nbsp;Generado el ${new Date().toLocaleDateString('es-MX')}
         </p>
         <div style="font-size:12px;color:#6b7280;margin-bottom:24px;">
@@ -231,10 +262,10 @@ export const ReportDisplay: React.FC<Props> = ({
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className="flex-1 p-6 bg-gray-50 border border-t">
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+    <div className="flex-1 p-3 md:p-6 bg-gray-50 border border-t">
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 md:p-6">
         {/* ------------------------------------------------ Title + Pills -- */}
-        <div className="flex justify-between items-start mb-4">
+        <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
           <div className="flex items-center">
             {isEditingTitle ? (
               <>
@@ -277,7 +308,7 @@ export const ReportDisplay: React.FC<Props> = ({
         </div>
 
         {/* ------------------------------------------------ Form + Actions -- */}
-        <div className="flex flex-row justify-between">
+        <div className="flex flex-col gap-4 md:flex-row md:justify-between">
           <div>
             {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
 
@@ -327,7 +358,7 @@ export const ReportDisplay: React.FC<Props> = ({
             </div>
 
             {/* ----------------------------- Buttons ----------------------- */}
-            <div className="flex items-center gap-3 mb-10">
+            <div className="flex flex-wrap items-center gap-3 mb-6 md:mb-10">
               {/* Saving now always inserts, so the button has to stop a
                   double click from filing the same call twice. */}
               <button
@@ -341,9 +372,7 @@ export const ReportDisplay: React.FC<Props> = ({
               <button
                 onClick={handleDownloadPDF}
                 disabled={isDownloading}
-                title={`Descargar ${
-                  activeTab === 'report' ? 'reporte' : 'transcripción'
-                } como PDF`}
+                title={`Descargar ${TAB_LABELS[activeTab]} como PDF`}
                 className={`
                   flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium
                   bg-purple-600 text-white rounded-lg transition-all
@@ -392,7 +421,7 @@ export const ReportDisplay: React.FC<Props> = ({
 
         {/* ------------------------------------------------ Tabs ------------ */}
         <div className="border-b border-gray-200 mb-6">
-          <div className="flex space-x-6">
+          <div className="flex space-x-6 overflow-x-auto">
             <button
               onClick={() => setActiveTab('report')}
               className={`
@@ -418,6 +447,20 @@ export const ReportDisplay: React.FC<Props> = ({
               `}
             >
               Full Transcript
+            </button>
+            <button
+              onClick={() => setActiveTab('notes')}
+              className={`
+                py-3 px-1 text-sm font-medium relative inline-flex items-center gap-1.5
+                ${
+                  activeTab === 'notes'
+                    ? 'text-primary border-b-2 border-primary'
+                    : 'text-gray-500 hover:text-gray-700'
+                }
+              `}
+            >
+              <StickyNote size={14} />
+              Notas
             </button>
           </div>
         </div>
@@ -462,8 +505,31 @@ export const ReportDisplay: React.FC<Props> = ({
                 content={report.summary}
               />
             </div>
+          ) : activeTab === 'transcript' ? (
+            <TranscriptSection
+              transcript={transcript}
+              highlightSeconds={highlightSeconds}
+              // Pinning is only offered where the note can actually be
+              // stored; an unsaved analysis has no row to attach it to.
+              onAddNote={
+                callId === null
+                  ? undefined
+                  : (seconds) => {
+                      setDraftAnchor(seconds);
+                      setActiveTab('notes');
+                    }
+              }
+            />
           ) : (
-            <TranscriptSection transcript={transcript} />
+            <NotesPanel
+              callId={callId}
+              draftAnchor={draftAnchor}
+              onDraftAnchorChange={setDraftAnchor}
+              onJumpTo={(seconds) => {
+                setHighlightSeconds(seconds);
+                setActiveTab('transcript');
+              }}
+            />
           )}
         </div>
       </div>

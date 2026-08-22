@@ -115,8 +115,29 @@ model calls {
   diarized_transcript Json?           @db.Json
   name                String?
   call_emotions       call_emotions[]
+  call_note           call_note[]
   client              client          @relation(fields: [client_id], references: [id], onUpdate: NoAction, map: "call_client_id_fkey")
   consultant          consultant      @relation(fields: [consultant_id], references: [id], onUpdate: NoAction, map: "call_consultant_id_fkey")
+}
+
+/// A note a human wrote about a call.
+///
+/// `anchor_seconds` is the offset into the recording the note is pinned to;
+/// NULL means the note is about the call as a whole. See
+/// `db/init/06-call-notes.sql` for why this is a table rather than a column
+/// of prose on `calls`.
+model call_note {
+  id             Int        @id @default(autoincrement())
+  call_id        Int
+  consultant_id  Int
+  body           String
+  anchor_seconds Int?
+  created_at     DateTime   @default(now()) @db.Timestamp(6)
+  updated_at     DateTime   @default(now()) @db.Timestamp(6)
+  calls          calls      @relation(fields: [call_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "call_note_call_id_fkey")
+  consultant     consultant @relation(fields: [consultant_id], references: [id], onUpdate: NoAction, map: "call_note_consultant_id_fkey")
+
+  @@index([call_id, anchor_seconds, id], map: "call_note_call_id_anchor_idx")
 }
 
 model client {
@@ -163,6 +184,7 @@ model consultant {
   user_id                                                    String?
   administration_administration_administrated_idToconsultant administration[]  @relation("administration_administrated_idToconsultant")
   administration_administration_administrator_idToconsultant administration[]  @relation("administration_administrator_idToconsultant")
+  call_note                                                  call_note[]
   calls                                                      calls[]
   client_feedback                                            client_feedback[]
   User                                                       User?             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_id")
