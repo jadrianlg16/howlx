@@ -54,9 +54,27 @@ model User {
   microsoftId    String?
   hashedPassword String?
   accounts       Account[]
+  api_token      api_token[]
   posts          Post[]
   sessions       Session[]
   consultant     consultant[]
+}
+
+/// A personal API token, so something outside a browser can act as one person
+/// and see exactly what that person can see. The token itself is never stored;
+/// `token_hash` is its SHA-256. See `db/init/08-api-tokens.sql`.
+model api_token {
+  id           Int       @id @default(autoincrement())
+  user_id      String
+  name         String    @default("")
+  token_hash   String    @unique
+  prefix       String
+  created_at   DateTime  @default(now()) @db.Timestamp(6)
+  last_used_at DateTime? @db.Timestamp(6)
+  revoked_at   DateTime? @db.Timestamp(6)
+  User         User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "api_token_user_id_fkey")
+
+  @@index([user_id], map: "api_token_user_id_idx")
 }
 
 model VerificationToken {

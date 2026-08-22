@@ -10,6 +10,7 @@ import { clientInsightRouter } from "@/app/smartRecom/routers/clientInsight";
 import { clientResolverRouter } from "@/app/smartRecom/routers/clientResolver";
 import { callRouter } from "./routers/calls";
 import { notesRouter } from "./routers/notes";
+import { apiTokenRouter } from "./routers/apiTokens";
 import { userRouter } from "./routers/user";
 import { consultantRouter } from "./routers/consultant";
 import { feedbackManagerRouter } from "@/app/smartRecom/routers/feedbackManager";
@@ -30,6 +31,7 @@ export const appRouter = createTRPCRouter({
   clientResolver: clientResolverRouter,
   calls: callRouter,
   notes: notesRouter,
+  apiTokens: apiTokenRouter,
   user: userRouter,
   consultant: consultantRouter,
   feedbackManager: feedbackManagerRouter, 

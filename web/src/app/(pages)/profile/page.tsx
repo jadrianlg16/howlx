@@ -9,6 +9,7 @@ import { ProfileHeader } from "src/app/(pages)/profile/profileHeader.tsx";
 import { PersonalInfo } from "src/app/(pages)/profile/personalInfo.tsx";
 import { RecentActivity } from "src/app/(pages)/profile/recentActivity.tsx";
 import { ProfileActions } from "src/app/(pages)/profile/profileActions.tsx";
+import ApiTokens from "@/app/_components/settings/ApiTokens";
 
 export default function ProfilePage() {
   const { data: session, status } = useSession();
@@ -47,6 +48,11 @@ export default function ProfilePage() {
             <ProfileActions />
           </div>
         </div>
+
+        {/* Connecting an assistant is a personal setting, not an
+            administrative one: a token acts as this user and can see only what
+            they can. */}
+        <ApiTokens />
       </div>
     </div>
   );
