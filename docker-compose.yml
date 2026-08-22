@@ -79,7 +79,10 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "5029:3000"
+      # Both launch paths (this file directly, and the Project Dashboard's
+      # `-p sidetool-howlx`) hardcoded 5029, so whichever started second could
+      # not bind. Override with WEB_PORT to run the two side by side.
+      - "${WEB_PORT:-5029}:3000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-howlx}:${POSTGRES_PASSWORD:-howlx_local_dev}@db:5432/${POSTGRES_DB:-howlx}
       # The raw `pg` pool in src/lib/database.ts reads these separately from

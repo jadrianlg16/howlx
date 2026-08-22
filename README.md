@@ -127,6 +127,25 @@ the spec directly.
 First build takes a while: it installs the CPU-only PyTorch wheel and bakes the
 embedding model into the image so the first RAG query isn't a 90-second stall.
 
+### If the demo login fails, you have a stale database volume
+
+Postgres runs `db/init` **only on an empty data directory**. A volume left
+behind by an earlier run — including one created before the seed and the three
+reconstructed functions existed — is silently reused, so the login fails, Logs
+is empty and `get_calls_by_range_v3` does not exist, with nothing on screen
+explaining why.
+
+Volumes are namespaced by compose project, so running this repo directly and
+running it from the Project Dashboard (`-p sidetool-howlx`) build two separate
+databases. To start clean:
+
+```bash
+docker compose down -v && docker compose up --build
+```
+
+`down -v` deletes that project's database volume. Both launch paths also
+published 5029; set `WEB_PORT` in `.env` to run them side by side.
+
 ### Signing in
 
 The database seeds a demo administrator:

@@ -89,7 +89,11 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         kind=ProviderKind.OPENAI,
         implementation=OpenAIProvider,
         label="OpenAI",
-        description="GPT models for analysis, Whisper for transcription. Paid.",
+        description=(
+            "GPT models for analysis, Whisper for transcription. Paid. Whisper "
+            "returns no speaker information, so turns are attributed from the "
+            "text afterwards — weaker than the Gemini path on multi-speaker calls."
+        ),
         default_model="gpt-4o-mini",
         models=("gpt-4o-mini", "gpt-4o", "gpt-4.1", "gpt-4.1-mini"),
         requires_api_key=True,
@@ -178,6 +182,9 @@ def describe_providers() -> list[dict[str, object]]:
             "requires_api_key": spec.requires_api_key,
             "accepts_base_url": spec.accepts_base_url,
             "supports_audio": spec.capabilities.audio_transcription,
+            # Reported separately because they are different answers: the
+            # OpenAI path transcribes but cannot hear who is speaking.
+            "supports_diarization": spec.capabilities.audio_diarization,
             "supports_json_mode": spec.capabilities.native_json_mode,
         }
         for spec in _REGISTRY.values()

@@ -100,6 +100,56 @@ class TestSpeakerMapping:
         transcript = Transcript(segments=[{"speaker": "A", "text": "a", "start": 0, "end": 1}])
         assert apply_speaker_mappings(transcript, []) is transcript
 
+    def test_two_speakers_sharing_a_role_stay_separate(self):
+        """A three-party call must not collapse into two identities.
+
+        The relabelling model is asked for roles, so on a call with two people
+        on the customer side it answers "Customer" twice. Applying that
+        verbatim merged two voices diarization had correctly separated, and the
+        report then reasoned about a conversation that never happened.
+        """
+        transcript = Transcript(
+            segments=[
+                {"speaker": "SPEAKER_01", "text": "we have a problem", "start": 0, "end": 1},
+                {"speaker": "SPEAKER_00", "text": "let me help", "start": 1, "end": 2},
+                {"speaker": "SPEAKER_02", "text": "and it started monday", "start": 2, "end": 3},
+            ]
+        )
+
+        out = apply_speaker_mappings(
+            transcript,
+            [
+                SpeakerMapping(old="SPEAKER_00", new="Agent"),
+                SpeakerMapping(old="SPEAKER_01", new="Customer"),
+                SpeakerMapping(old="SPEAKER_02", new="Customer"),
+            ],
+        )
+
+        # Numbered by first appearance in the conversation, not dict order.
+        assert [seg.speaker for seg in out.segments] == [
+            "Customer 1",
+            "Agent",
+            "Customer 2",
+        ]
+
+    def test_a_single_claimant_keeps_the_plain_role_name(self):
+        transcript = Transcript(
+            segments=[
+                {"speaker": "SPEAKER_00", "text": "hello", "start": 0, "end": 1},
+                {"speaker": "SPEAKER_01", "text": "hi", "start": 1, "end": 2},
+            ]
+        )
+
+        out = apply_speaker_mappings(
+            transcript,
+            [
+                SpeakerMapping(old="SPEAKER_00", new="Agent"),
+                SpeakerMapping(old="SPEAKER_01", new="Customer"),
+            ],
+        )
+
+        assert [seg.speaker for seg in out.segments] == ["Agent", "Customer"]
+
 
 class TestRagInputHandling:
     @pytest.mark.parametrize("raw,expected", [("7", 7), ("call-7", 7), (7, 7), ("  7 ", 7)])

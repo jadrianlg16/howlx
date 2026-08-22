@@ -115,8 +115,19 @@ class Capabilities:
     than an exception.
     """
 
-    #: Can turn audio bytes into a diarized transcript.
+    #: Can turn audio bytes into a transcript.
     audio_transcription: bool = False
+    #: Whether that transcription separates speakers FROM THE AUDIO.
+    #:
+    #: Not the same question as audio_transcription, and the difference is not
+    #: cosmetic. Gemini hears the call and attributes turns to the voices in
+    #: it. Whisper returns text with no speaker information at all, so the
+    #: OpenAI path guesses attribution from the words afterwards — it cannot
+    #: tell two people apart when the transcript alone does not, and it has no
+    #: confidence signal to say so. Both used to report the same
+    #: `audio_transcription: true` to the settings page, which presented them
+    #: as interchangeable.
+    audio_diarization: bool = False
     #: Honours a request for a JSON-only response at the API level. Providers
     #: without it fall back to asking in the prompt, which is weaker.
     native_json_mode: bool = False

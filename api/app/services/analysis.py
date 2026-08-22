@@ -154,14 +154,44 @@ def apply_speaker_mappings(
 
     Unmapped labels are left untouched, so a partial mapping degrades to
     partially-labelled rather than losing attribution entirely.
+
+    Distinct speakers are kept distinct. The relabelling model is asked for
+    roles, and on a call with three or more participants it will happily answer
+    "Customer" twice — at which point two people who were correctly separated
+    by diarization collapse into one identity, and the report reasons about a
+    two-party conversation that did not happen. Colliding roles are numbered in
+    order of first appearance instead: Customer 1, Customer 2.
     """
     if not mappings:
         return transcript
 
     lookup = {m.old: m.new for m in mappings}
+
+    # How many *distinct* source labels each role name claims.
+    claimants: dict[str, list[str]] = {}
+    for old_label, new_label in lookup.items():
+        claimants.setdefault(new_label, []).append(old_label)
+
+    # Order by first appearance in the transcript so the numbering follows the
+    # conversation rather than dictionary order.
+    order = {}
+    for index, seg in enumerate(transcript.segments):
+        order.setdefault(seg.speaker, index)
+
+    resolved: dict[str, str] = {}
+    for new_label, olds in claimants.items():
+        if len(olds) == 1:
+            resolved[olds[0]] = new_label
+            continue
+
+        for position, old_label in enumerate(
+            sorted(olds, key=lambda label: order.get(label, len(order))), start=1
+        ):
+            resolved[old_label] = f"{new_label} {position}"
+
     return Transcript(
         segments=[
-            seg.model_copy(update={"speaker": lookup.get(seg.speaker, seg.speaker)})
+            seg.model_copy(update={"speaker": resolved.get(seg.speaker, seg.speaker)})
             for seg in transcript.segments
         ]
     )

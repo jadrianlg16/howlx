@@ -123,6 +123,7 @@ class GoogleProvider(AIProvider):
 
     capabilities = Capabilities(
         audio_transcription=True,
+        audio_diarization=True,
         native_json_mode=True,
         system_instructions=True,
     )

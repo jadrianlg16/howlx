@@ -16,6 +16,7 @@ interface ProviderInfo {
   info: string;
   models: string[];
   supportsAudio: boolean;
+  supportsDiarization: boolean;
   needsApiKey: boolean;
   needsBaseUrl: boolean;
   defaultBaseUrl?: string;
@@ -90,6 +91,7 @@ const AIProviderSettings: React.FC = () => {
       info: 'Google Gemini. Get a free key from Google AI Studio.',
       models: ['gemini-2.5-flash'],
       supportsAudio: true,
+      supportsDiarization: true,
       needsApiKey: true,
       needsBaseUrl: false
     }
@@ -115,6 +117,7 @@ const AIProviderSettings: React.FC = () => {
             requires_api_key: boolean;
             accepts_base_url: boolean;
             supports_audio: boolean;
+            supports_diarization?: boolean;
           }>;
         };
 
@@ -130,6 +133,7 @@ const AIProviderSettings: React.FC = () => {
               ? provider.models
               : [provider.default_model].filter(Boolean),
             supportsAudio: provider.supports_audio,
+            supportsDiarization: provider.supports_diarization ?? false,
             needsApiKey: provider.requires_api_key,
             needsBaseUrl: provider.accepts_base_url
           };
@@ -340,7 +344,19 @@ const AIProviderSettings: React.FC = () => {
                 <div>
                   <p className="text-blue-800 text-sm">{currentProviderInfo?.info}</p>
                   <div className="mt-2 text-xs text-blue-600">
+                    {/* Two facts, not one. Presenting only "Audio Support"
+                        made Whisper look like the equal of the Gemini path;
+                        it transcribes, but it hears no speakers and attributes
+                        turns from the text afterwards. */}
                     <span className="font-medium">Audio Support:</span> {currentProviderInfo?.supportsAudio ? '✅' : '❌'}
+                    {currentProviderInfo?.supportsAudio && (
+                      <span className="ml-3">
+                        <span className="font-medium">Diarización desde el audio:</span>{' '}
+                        {currentProviderInfo?.supportsDiarization
+                          ? '✅'
+                          : '❌ (los turnos se infieren del texto)'}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

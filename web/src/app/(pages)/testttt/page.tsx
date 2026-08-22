@@ -61,6 +61,59 @@ export default function SmartRecommendationsPage() {
   const chatMutation = api.clientResolver.conversationalResolve.useMutation();
   const insightMutation = api.clientInsight.getClientInsight.useMutation();
 
+  /** Every client the caller can see, for the picker below. */
+  const { data: pickerClients } = api.companyClient.getAll.useQuery();
+
+  /**
+   * Run the insight for one client id.
+   *
+   * Extracted so the chat resolver and the client picker share one code path
+   * rather than the picker growing a second, subtly different copy.
+   */
+  const runInsight = (id: number) => {
+    setClientId(String(id));
+    setClientInsight(null);
+    setInsightError(null);
+
+    insightMutation.mutate(
+      { id },
+      {
+        onError: (err) => {
+          setClientInsight(null);
+          setInsightError(
+            /No calls found/i.test(err.message)
+              ? 'Este cliente todavía no tiene llamadas analizadas, así que no hay nada que resumir.'
+              : `No se pudo generar el análisis: ${err.message}`
+          );
+        },
+        onSuccess: (insight) => {
+          const transformedInsight: ClientInsight = {
+            ...insight,
+            reports: insight.reports.map((report) => ({
+              id: report.id.toString(),
+              name: report.name,
+              date: report.date,
+              duration: report.duration,
+              report: {
+                sentiment: report.report.sentiment,
+                rating: report.report.rating,
+                summary: report.report.summary,
+                feedback: report.report.feedback,
+                keyTopics: report.report.keyTopics,
+                emotions: report.report.emotions,
+              },
+              transcript: report.transcript?.map((t) => ({
+                speaker: t.speaker,
+                text: t.text,
+              })),
+            })),
+          };
+          setClientInsight(transformedInsight);
+        },
+      }
+    );
+  };
+
   const handleChatMessage = async () => {
     if (!chatInput.trim()) return;
 
@@ -87,42 +140,7 @@ export default function SmartRecommendationsPage() {
             setChatHistory((prev) => [...prev, `AI: ${message}`]);
             
             if (parsed?.type === "client" && parsed?.id) {
-              setClientId(parsed.id);
-              setClientInsight(null);
-              insightMutation.mutate({ id: parsed.id }, {
-                onError: (err) => {
-                  setClientInsight(null);
-                  setInsightError(
-                    /No calls found/i.test(err.message)
-                      ? 'Este cliente todavía no tiene llamadas analizadas, así que no hay nada que resumir.'
-                      : `No se pudo generar el análisis: ${err.message}`
-                  );
-                },
-                onSuccess: (insight) => {
-                  const transformedInsight: ClientInsight = {
-                    ...insight,
-                    reports: insight.reports.map((report) => ({
-                      id: report.id.toString(),
-                      name: report.name,
-                      date: report.date,
-                      duration: report.duration,
-                      report: {
-                        sentiment: report.report.sentiment,
-                        rating: report.report.rating,
-                        summary: report.report.summary,
-                        feedback: report.report.feedback,
-                        keyTopics: report.report.keyTopics,
-                        emotions: report.report.emotions,
-                      },
-                      transcript: report.transcript?.map((t) => ({
-                        speaker: t.speaker,
-                        text: t.text,
-                      })),
-                    })),
-                  };
-                  setClientInsight(transformedInsight);
-                },
-              });
+              runInsight(parsed.id);
             }
           } catch {
             setChatHistory((prev) => [...prev, `AI: ${String(res.response)}`]);
@@ -193,7 +211,7 @@ export default function SmartRecommendationsPage() {
                   Client Insight Dashboard
                 </h2>
                 <p className="text-gray-600">
-                  Click to explore upcoming smart recommendation features
+                  Elige un cliente y genera su resumen previo a la llamada
                 </p>
                 <div className="flex items-center gap-2 mt-2">
                   <div className="w-2 h-2 bg-[#B351FF] rounded-full animate-pulse" />
@@ -354,46 +372,51 @@ export default function SmartRecommendationsPage() {
             onClick={() => setShowPopup(false)}
           />
           
-          {/* Modal */}
+          {/*
+            This was the largest element on the page and it opened a "coming
+            soon" modal listing three features that do not exist — while the
+            working tool sat in the chat box beside it. The card now opens the
+            most direct path into the real feature: pick a client, get their
+            briefing. Same code path as the chat resolver.
+          */}
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white/95 backdrop-blur-md p-8 rounded-3xl shadow-2xl z-50 border border-gray-200 animate-scaleIn max-w-md w-full mx-4">
-            <div className="text-center">
-              {/* Header */}
-              <div className="w-20 h-20 bg-gradient-to-br from-[#B351FF] to-[#9d44e8] rounded-3xl flex items-center justify-center mx-auto mb-6">
-                <Sparkles className="w-10 h-10 text-white" />
-              </div>
-              
-              <h3 className="text-2xl font-bold text-gray-900 mb-3">Smart Recommendations</h3>
-              <p className="text-gray-600 mb-6 leading-relaxed">
-                Advanced AI-powered client insights and personalized recommendations are coming soon. 
-                Get ready for the future of client relationship management!
-              </p>
-              
-              {/* Features Preview */}
-              <div className="space-y-3 mb-8">
-                <div className="flex items-center gap-3 text-left">
-                  <div className="w-2 h-2 bg-[#B351FF] rounded-full" />
-                  <span className="text-sm text-gray-700">Predictive client behavior analysis</span>
-                </div>
-                <div className="flex items-center gap-3 text-left">
-                  <div className="w-2 h-2 bg-[#B351FF] rounded-full" />
-                  <span className="text-sm text-gray-700">Automated recommendation engine</span>
-                </div>
-                <div className="flex items-center gap-3 text-left">
-                  <div className="w-2 h-2 bg-[#B351FF] rounded-full" />
-                  <span className="text-sm text-gray-700">Real-time sentiment tracking</span>
-                </div>
-              </div>
-              
-              {/* Actions */}
-              <button 
-                className="w-full px-6 py-3 bg-gradient-to-r from-[#B351FF] to-[#9d44e8] text-white rounded-xl hover:from-[#9d44e8] hover:to-[#8b3dd9] transition-all duration-200 font-medium hover:shadow-lg hover:scale-105"
-                onClick={() => setShowPopup(false)}
-              >
-                Got it!
-              </button>
+            <div className="w-14 h-14 bg-gradient-to-br from-[#B351FF] to-[#9d44e8] rounded-2xl flex items-center justify-center mb-5">
+              <Sparkles className="w-7 h-7 text-white" />
             </div>
+
+            <h3 className="text-xl font-bold text-gray-900 mb-1">Elige un cliente</h3>
+            <p className="text-sm text-gray-600 mb-5">
+              Genera su resumen previo a la llamada a partir de las llamadas ya analizadas.
+            </p>
+
+            <div className="max-h-72 overflow-y-auto -mx-2">
+              {pickerClients?.length ? (
+                pickerClients.map((client) => (
+                  <button
+                    key={client.id}
+                    onClick={() => {
+                      runInsight(client.id);
+                      setShowPopup(false);
+                    }}
+                    className="w-full text-left px-4 py-3 rounded-xl hover:bg-purple-50 transition-colors"
+                  >
+                    <div className="text-sm font-medium text-gray-900">
+                      {client.firstname} {client.lastname}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      {client.company?.name ?? 'Sin empresa'}
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <p className="px-4 py-6 text-sm text-gray-500 text-center">
+                  Todavía no hay clientes registrados.
+                </p>
+              )}
+            </div>
+
             {/* Close button for popup */}
-            <button 
+            <button
               className="absolute top-4 right-4 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition-colors"
               onClick={() => setShowPopup(false)}
             >
