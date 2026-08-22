@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { PiRecordFill } from "react-icons/pi";
 import { FaRegStopCircle } from "react-icons/fa";
 import ToggleButton from "../toggleButton";
@@ -20,6 +20,26 @@ const Recording = ({ onUpload, setUploading }: Props) => {
     const [file, setFile] = useState<File | null>(null);
     /** Set when the share picker handed back a stream carrying no audio track. */
     const [micOnlyWarning, setMicOnlyWarning] = useState(false);
+
+    /**
+     * Whether this device can share a screen at all.
+     *
+     * getDisplayMedia does not exist on iOS Safari or Android Chrome. Offering
+     * "Micrófono y Dispositivo" there is offering a button that throws — and
+     * on the primary device for this product, capturing an in-person call from
+     * the microphone is the normal case, not the fallback. Resolved after
+     * mount so the server and the first client render agree.
+     */
+    const [canShareScreen, setCanShareScreen] = useState(true);
+
+    useEffect(() => {
+        const supported =
+            typeof navigator !== "undefined" &&
+            typeof navigator.mediaDevices?.getDisplayMedia === "function";
+
+        setCanShareScreen(supported);
+        if (!supported) setSelected(2);
+    }, []);
 
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
@@ -171,10 +191,17 @@ const Recording = ({ onUpload, setUploading }: Props) => {
                 </div>
             )}
 
-            <div className="bg-bg-dark w-full flex flex-row items-center rounded-md p-1 mb-4">
-                <ToggleButton id={1} selected={selected === 1} setSelected={setSelected} label="Micrófono y Dispositivo"/>
-                <ToggleButton id={2} selected={selected === 2} setSelected={setSelected} label="Solo micrófono" />
-            </div>
+            {canShareScreen ? (
+                <div className="bg-bg-dark w-full flex flex-row items-center rounded-md p-1 mb-4">
+                    <ToggleButton id={1} selected={selected === 1} setSelected={setSelected} label="Micrófono y Dispositivo"/>
+                    <ToggleButton id={2} selected={selected === 2} setSelected={setSelected} label="Solo micrófono" />
+                </div>
+            ) : (
+                <div className="w-full rounded-md bg-gray-50 border border-gray-200 p-3 mb-4 text-sm text-gray-600 text-center">
+                    Grabando desde el micrófono. Este dispositivo no permite
+                    compartir el audio del sistema.
+                </div>
+            )}
 
             {selected === 1 ? (
                 <div className="flex flex-col gap-2 px-6">

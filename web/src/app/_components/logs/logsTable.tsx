@@ -25,7 +25,47 @@ const LogsTable: React.FC<LogsTableProps> = ({ logs }) => {
   return (
 
     <>
-      <div className="overflow-x-auto">
+      {/*
+        Card list on phones. Eight columns cannot be read on a 375px screen,
+        and letting the table scroll sideways inside the page is how you end up
+        with the whole body scrolling horizontally. Same rows, same click
+        target, one column.
+      */}
+      <div className="md:hidden space-y-3">
+        {logs.map((log) => (
+          <button
+            key={log.id}
+            onClick={() => handleViewDetails(log)}
+            className="w-full text-left bg-white border border-gray-200 rounded-lg p-4 active:bg-purple-50"
+          >
+            <div className="flex items-start justify-between gap-3 mb-1">
+              <span className="font-medium text-gray-900">
+                {log.tittle || 'Sin título'}
+              </span>
+              <span
+                className={`shrink-0 px-2 py-1 rounded-full text-xs font-semibold ${
+                  log.rating === 'Positive'
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-red-100 text-red-800'
+                }`}
+              >
+                {log.rating}
+              </span>
+            </div>
+            <div className="text-sm text-gray-600">
+              {log.clientFirstName && log.clientLastName
+                ? `${log.clientFirstName} ${log.clientLastName}`
+                : log.client}
+              {log.clientCompany ? ` · ${log.clientCompany}` : ''}
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              {formatCallDate(log.callDate)} · {formatDurationFromSeconds(log.time)} · {log.category}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      <div className="hidden md:block overflow-x-auto">
         <table className="min-w-full bg-white border border-gray-200">
           <thead className="bg-gray-100">
             <tr>

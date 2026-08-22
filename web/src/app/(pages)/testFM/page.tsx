@@ -29,31 +29,31 @@ const MarkdownText = ({ text }: { text: string }) => {
     content = content.replace(/^### (.*$)/gim, '<h3 class="text-lg font-semibold text-gray-900 mt-4 mb-2 first:mt-0">$1</h3>');
     content = content.replace(/^## (.*$)/gim, '<h2 class="text-xl font-semibold text-gray-900 mt-6 mb-3 first:mt-0">$1</h2>');
     content = content.replace(/^# (.*$)/gim, '<h1 class="text-2xl font-bold text-gray-900 mt-6 mb-4 first:mt-0">$1</h1>');
-    
+
     // Handle bold text
     content = content.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-gray-900">$1</strong>');
-    
+
     // Handle italic text
     content = content.replace(/\*(.*?)\*/g, '<em class="italic text-gray-800">$1</em>');
-    
+
     // Handle bullet points
     content = content.replace(/^[\-\*] (.*$)/gim, '<li class="ml-4 text-gray-700">• $1</li>');
-    
+
     // Wrap consecutive list items in ul
     content = content.replace(/(<li.*<\/li>)/gs, '<ul class="space-y-1 my-3">$1</ul>');
-    
+
     // Handle line breaks
     content = content.replace(/\n\n/g, '</p><p class="text-gray-700 leading-relaxed mb-3">');
     content = '<p class="text-gray-700 leading-relaxed mb-3">' + content + '</p>';
-    
+
     // Handle numbered lists
     content = content.replace(/^(\d+)\. (.*$)/gim, '<li class="ml-4 text-gray-700">$1. $2</li>');
-    
+
     return content;
   };
 
   return (
-    <div 
+    <div
       className="prose prose-sm max-w-none"
       dangerouslySetInnerHTML={{ __html: parseMarkdown(text) }}
     />
@@ -139,11 +139,17 @@ export default function SmartFeedbackPage() {
   console.log("🔍 Top Clients:", metrics?.topClients);
 
   return (
-    <div className="flex px-[5%] pt-4 pb-4 w-full h-[calc(100vh-var(--navbar-height,0px))] bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
+    // Two side-by-side panels put a 208px metrics column next to a 139px AI
+    // panel on a phone — no overflow, and unreadable. They stack below md and
+    // the page scrolls as one column.
+    <div
+      className="flex flex-col md:flex-row px-4 md:px-[5%] pt-4 pb-4 w-full h-auto md:h-[calc(100vh-var(--navbar-height,0px))] overflow-y-auto md:overflow-visible bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
       {/* LEFT PANEL - Resizable */}
-      <div 
-        className="p-6 bg-white/60 backdrop-blur-sm overflow-y-auto border-r border-gray-200/50"
-        style={{ width: `${leftPanelWidth}%` }}
+      <div
+        // Percentage width through a variable: an inline style beats any
+        // class, so a breakpoint cannot widen this pane otherwise.
+        className="w-full md:w-[var(--left-pane)] p-4 md:p-6 bg-white/60 backdrop-blur-sm md:overflow-y-auto md:border-r border-gray-200/50"
+        style={{ '--left-pane': `${leftPanelWidth}%` } as React.CSSProperties}
       >
         {/* Header */}
         <div className="mb-6">
@@ -162,7 +168,7 @@ export default function SmartFeedbackPage() {
 
         {/* Stats Cards Row */}
         {metrics && (
-          <div className="grid grid-cols-3 gap-4 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
             <StatCard
               label="Llamadas Totales"
               value={metrics.current.total_calls}
@@ -206,7 +212,7 @@ export default function SmartFeedbackPage() {
         </div>
 
         {/* Charts Grid - Histogram and Pie Chart side by side */}
-        <div className="grid grid-cols-2 gap-8 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-8 mb-8">
           {/* Satisfaction Histogram */}
           <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-gray-200/50 shadow-sm">
             <SatisfactionHistogram ratings={metrics?.current?.ratings || []} />
@@ -240,9 +246,9 @@ export default function SmartFeedbackPage() {
           <div className="flex items-center justify-center h-64">
             <div className="text-center">
               <div className="mb-4">
-                <img 
-                  src="/images/loading.gif" 
-                  alt="Loading metrics..." 
+                <img
+                  src="/images/loading.gif"
+                  alt="Loading metrics..."
                   className="w-16 h-16 mx-auto"
                 />
               </div>
@@ -253,8 +259,8 @@ export default function SmartFeedbackPage() {
       </div>
 
       {/* RESIZER */}
-      <div 
-        className={`w-1 bg-gray-300/50 hover:bg-[#B351FF] cursor-col-resize flex items-center justify-center transition-all duration-200 ${
+      <div
+        className={`hidden md:flex w-1 bg-gray-300/50 hover:bg-[#B351FF] cursor-col-resize items-center justify-center transition-all duration-200 ${
           isDragging ? 'bg-[#B351FF]' : ''
         }`}
         onMouseDown={handleMouseDown}
@@ -263,9 +269,9 @@ export default function SmartFeedbackPage() {
       </div>
 
       {/* RIGHT PANEL - Modern Design */}
-      <div 
-        className="overflow-hidden bg-white/80 backdrop-blur-sm"
-        style={{ width: `${100 - leftPanelWidth}%` }}
+      <div
+        className="w-full md:w-[var(--right-pane)] mt-4 md:mt-0 rounded-xl md:rounded-none overflow-hidden bg-white/80 backdrop-blur-sm"
+        style={{ '--right-pane': `${100 - leftPanelWidth}%` } as React.CSSProperties}
       >
         {/* Header */}
         <div className="px-6 py-5 bg-gradient-to-r from-[#B351FF] to-[#9d44e8] text-white">
@@ -285,12 +291,12 @@ export default function SmartFeedbackPage() {
               <CalendarDays className="w-5 h-5 text-[#B351FF]" />
               Período de Análisis
             </h3>
-            
+
             <div className="grid grid-cols-3 gap-4">
               {intervalOptions.map((option) => {
                 const IconComponent = option.icon;
                 const isSelected = interval === option.key;
-                
+
                 return (
                   <button
                     key={option.key}
@@ -303,8 +309,8 @@ export default function SmartFeedbackPage() {
                   >
                     <div className="flex items-center gap-3">
                       <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                        isSelected 
-                          ? 'bg-[#B351FF] text-white' 
+                        isSelected
+                          ? 'bg-[#B351FF] text-white'
                           : 'bg-gray-100 text-gray-600'
                       }`}>
                         <IconComponent className="w-5 h-5" />
@@ -340,9 +346,9 @@ export default function SmartFeedbackPage() {
                   <p className="text-sm text-gray-600">Análisis generado por IA</p>
                 </div>
                 {summaryMutation.isPending && (
-                  <img 
-                    src="/images/loading.gif" 
-                    alt="Processing..." 
+                  <img
+                    src="/images/loading.gif"
+                    alt="Processing..."
                     className="w-6 h-6"
                   />
                 )}
@@ -377,9 +383,9 @@ export default function SmartFeedbackPage() {
               ) : (summaryMutation.isPending || !aiSummary) ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <div className="mb-6">
-                    <img 
-                      src="/images/loading.gif" 
-                      alt="Generating AI analysis..." 
+                    <img
+                      src="/images/loading.gif"
+                      alt="Generating AI analysis..."
                       className="w-20 h-20 mx-auto"
                     />
                   </div>
@@ -403,11 +409,11 @@ export default function SmartFeedbackPage() {
                     </span>
                     <div className="flex-1 h-px bg-gradient-to-r from-[#B351FF]/20 to-transparent"></div>
                   </div>
-                  
+
                   <div className="bg-gradient-to-br from-gray-50 to-white rounded-xl p-6 border border-gray-100">
                     <MarkdownText text={aiSummary} />
                   </div>
-                  
+
                   <div className="pt-4 border-t border-gray-200/50">
                     <div className="flex items-center justify-between text-xs text-gray-500">
                       <div className="flex items-center gap-2">
@@ -432,7 +438,7 @@ export default function SmartFeedbackPage() {
           from { transform: rotate(360deg); }
           to { transform: rotate(0deg); }
         }
-        
+
         .animate-reverse {
           animation-direction: reverse;
         }

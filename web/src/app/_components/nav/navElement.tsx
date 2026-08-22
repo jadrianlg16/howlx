@@ -17,7 +17,13 @@ interface NavElementProps {
 
 const NavElement = ({ label, isSelected, href, setSelected, id, icon: Icon, isLandingPage = false, isScrolled = false }: NavElementProps) => {
     const getButtonClasses = () => {
-        const baseClasses = "group flex items-center justify-center gap-2 px-8 py-4 rounded-full text-sm font-medium transition-all duration-300 ease-out hover:scale-105 min-w-36";
+        // Icon-only below md. Four routes at min-w-36 plus the logo and the
+        // avatar overflow a 375px screen several times over; the labels are
+        // what costs the width, and every route has an icon.
+        const baseClasses =
+            "group flex items-center justify-center gap-0 md:gap-2 px-3 py-2 md:px-8 md:py-4 " +
+            "rounded-full text-sm font-medium transition-all duration-300 ease-out " +
+            "md:hover:scale-105 min-w-0 md:min-w-36";
         
         if (isLandingPage && !isScrolled) {
             // Transparent navbar on landing page
@@ -42,8 +48,9 @@ const NavElement = ({ label, isSelected, href, setSelected, id, icon: Icon, isLa
             onClick={() => setSelected(id)} 
             className={getButtonClasses()}
         >
-            {Icon && <Icon className="w-4 h-4" />}
-            <span>{label}</span>
+            {Icon && <Icon className="w-5 h-5 md:w-4 md:h-4" />}
+            {/* The label still exists for screen readers on mobile. */}
+            <span className="sr-only md:not-sr-only">{label}</span>
         </Link>
     );
 };

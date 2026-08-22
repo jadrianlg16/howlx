@@ -26,7 +26,7 @@ const StatsCard: React.FC<StatsCardProps> = ({
   gradientEnd
 }) => {
   return (
-    <div className="bg-white rounded-lg shadow-md p-6 flex flex-row h-full">
+    <div className="bg-white rounded-lg shadow-md p-4 md:p-6 flex flex-row h-full">
       <div className="flex flex-col justify-between mr-5">
         <div className="mb-2">
           <h3 className="text-lg font-semibold text-gray-800">{title}</h3>
@@ -34,7 +34,7 @@ const StatsCard: React.FC<StatsCardProps> = ({
         </div>
 
         <div className="flex flex-col items-baseline mb-4">
-          <span className="text-5xl font-bold text-gray-900">{value}</span>
+          <span className="text-3xl md:text-5xl font-bold text-gray-900">{value}</span>
           {percentChange === null ? (
             <span className="ml-2 px-2 py-1 text-sm rounded bg-gray-100 text-gray-600">
               Sin periodo previo

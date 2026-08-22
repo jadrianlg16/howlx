@@ -160,7 +160,9 @@ const CallStatsDashboard: React.FC = () => {
   const subtitle = `Últimos ${WINDOW_DAYS} días`;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-20 mb-0 w-5/6">
+    // gap-20 between three cards is 160px of dead space that a phone does
+    // not have, and w-5/6 leaves the column narrower than the content.
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-20 mb-0 w-full md:w-5/6">
       <StatsCard
         title="Client Calls"
         subtitle={subtitle}

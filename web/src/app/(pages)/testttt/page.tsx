@@ -13,33 +13,33 @@ const MarkdownText = ({ text }: { text: string }) => {
     content = content.replace(/^### (.*$)/gim, '<h3 class="text-lg font-semibold text-gray-900 mt-4 mb-2 first:mt-0">$1</h3>');
     content = content.replace(/^## (.*$)/gim, '<h2 class="text-xl font-semibold text-gray-900 mt-6 mb-3 first:mt-0">$1</h2>');
     content = content.replace(/^# (.*$)/gim, '<h1 class="text-2xl font-bold text-gray-900 mt-6 mb-4 first:mt-0">$1</h1>');
-    
+
     // Handle bold text
     content = content.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-gray-900">$1</strong>');
-    
+
     // Handle italic text
     content = content.replace(/\*(.*?)\*/g, '<em class="italic text-gray-800">$1</em>');
-    
+
     // Handle bullet points
     content = content.replace(/^[\-\*] (.*$)/gim, '<li class="ml-4 text-gray-700">• $1</li>');
-    
+
     // Wrap consecutive list items in ul
     // This regex is a bit simplistic and might wrap non-list items if they contain <li> tags.
     // For basic Markdown, it's usually sufficient.
     content = content.replace(/(<li.*<\/li>)/gs, '<ul class="space-y-1 my-3">$1</ul>');
-    
+
     // Handle line breaks by converting double newlines to new paragraphs
     content = content.replace(/\n\n/g, '</p><p class="text-gray-700 leading-relaxed mb-3">');
     content = '<p class="text-gray-700 leading-relaxed mb-3">' + content + '</p>';
-    
+
     // Handle numbered lists
     content = content.replace(/^(\d+)\. (.*$)/gim, '<li class="ml-4 text-gray-700">$1. $2</li>');
-    
+
     return content;
   };
 
   return (
-    <div 
+    <div
       // Apply prose styles for general typography
       // `prose-sm` makes the default text smaller to fit chat bubble better
       // `max-w-none` ensures it doesn't limit its width
@@ -138,7 +138,7 @@ export default function SmartRecommendationsPage() {
             const message = parsed.message ? String(parsed.message) : String(res.response);
 
             setChatHistory((prev) => [...prev, `AI: ${message}`]);
-            
+
             if (parsed?.type === "client" && parsed?.id) {
               runInsight(parsed.id);
             }
@@ -163,7 +163,10 @@ export default function SmartRecommendationsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
-      <div className="flex w-full pt-6 h-[calc(100vh-1.5rem)] max-w-7xl mx-auto px-6 gap-6">
+      {/* Stacks below md: a 96-unit chat column beside the insight panel leaves
+          neither usable on a phone. Also drops the hardcoded 1.5rem height
+          guess in favour of the measured navbar height. */}
+      <div className="flex flex-col md:flex-row w-full pt-6 h-auto md:h-[calc(100vh-var(--navbar-height,0px))] max-w-7xl mx-auto px-4 md:px-6 gap-4 md:gap-6">
         {/* LEFT PANEL - Client Insights */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Page Header */}
@@ -182,13 +185,13 @@ export default function SmartRecommendationsPage() {
           </div>
 
           {/* Animated Client Insight Card */}
-          <div 
+          <div
             className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-purple-200/50 p-6 mb-6 cursor-pointer group hover:shadow-2xl transition-all duration-300 hover:scale-[1.02] relative overflow-hidden"
             onClick={handleCardClick}
           >
             {/* Animated background gradient */}
             <div className="absolute inset-0 bg-gradient-to-r from-[#B351FF]/5 via-purple-100/30 to-[#B351FF]/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-            
+
             {/* Floating particles effect */}
             <div className="absolute inset-0 overflow-hidden">
               <div className="absolute w-2 h-2 bg-[#B351FF]/20 rounded-full animate-float-1" style={{ top: '20%', left: '10%' }} />
@@ -200,7 +203,7 @@ export default function SmartRecommendationsPage() {
             <div className="absolute inset-0 overflow-hidden rounded-2xl">
               <div className="absolute h-full w-1/3 bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12 -left-full group-hover:left-full transition-all duration-1000" />
             </div>
-            
+
             {/* Content */}
             <div className="relative z-10 flex items-center">
               <div className="w-16 h-16 bg-gradient-to-br from-[#B351FF]/20 to-purple-200/50 rounded-2xl flex items-center justify-center mr-4 group-hover:scale-110 transition-transform duration-300">
@@ -225,7 +228,7 @@ export default function SmartRecommendationsPage() {
               </div>
             </div>
           </div>
-          
+
           {/* Client ID Display */}
           {clientId && (
             <div className="bg-[#B351FF]/10 border border-[#B351FF]/20 rounded-xl p-4 mb-6">
@@ -235,14 +238,14 @@ export default function SmartRecommendationsPage() {
               </div>
             </div>
           )}
-          
+
           {/* Enhanced Client Insight Loading */}
           {insightMutation.isPending && (
             <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 p-8 flex flex-col items-center justify-center">
               <div className="mb-6"> {/* Changed this div */}
-                <img 
-                  src="/images/loading.gif" 
-                  alt="Generating client insights..." 
+                <img
+                  src="/images/loading.gif"
+                  alt="Generating client insights..."
                   className="w-20 h-20 mx-auto" // Use w-20 h-20 for larger visual impact
                 />
               </div>
@@ -255,7 +258,7 @@ export default function SmartRecommendationsPage() {
               </p>
             </div>
           )}
-          
+
           {insightError && !insightMutation.isPending && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-6">
               <h4 className="text-base font-semibold text-red-800 mb-1">
@@ -274,7 +277,7 @@ export default function SmartRecommendationsPage() {
         </div>
 
         {/* RIGHT PANEL - AI Chat */}
-        <div className="w-96 flex flex-col bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 overflow-hidden">
+        <div className="w-full md:w-96 shrink-0 flex flex-col bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 overflow-hidden min-h-[24rem]">
           {/* Chat Header */}
           <div className="px-6 py-5 bg-gradient-to-r from-[#B351FF] to-[#9d44e8] text-white">
             <div className="flex items-center gap-3">
@@ -300,12 +303,12 @@ export default function SmartRecommendationsPage() {
               chatHistory.map((msg, idx) => {
                 const isUser = msg.startsWith('Tú:');
                 const cleanMessage = msg.replace(/^(Tú:|AI:)\s*/, '');
-                
+
                 return (
                   <div key={idx} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[80%] p-4 rounded-2xl ${
-                      isUser 
-                        ? 'bg-gradient-to-r from-[#B351FF] to-[#9d44e8] text-white ml-4' 
+                      isUser
+                        ? 'bg-gradient-to-r from-[#B351FF] to-[#9d44e8] text-white ml-4'
                         : 'bg-white border border-gray-200 text-gray-800 mr-4 shadow-sm'
                     }`}>
                       {/* Conditional rendering for MarkdownText */}
@@ -319,7 +322,7 @@ export default function SmartRecommendationsPage() {
                 );
               })
             )}
-            
+
             {/* Typing indicator when loading */}
             {chatMutation.isPending && (
               <div className="flex justify-start">
@@ -367,11 +370,11 @@ export default function SmartRecommendationsPage() {
       {showPopup && (
         <>
           {/* Backdrop */}
-          <div 
+          <div
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 animate-fadeIn"
             onClick={() => setShowPopup(false)}
           />
-          
+
           {/*
             This was the largest element on the page and it opened a "coming
             soon" modal listing three features that do not exist — while the
@@ -425,50 +428,50 @@ export default function SmartRecommendationsPage() {
           </div>
         </>
       )}
-      
+
       {/* Enhanced CSS Animations */}
       <style jsx global>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
         }
-        
+
         @keyframes scaleIn {
           from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
           to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
         }
-        
+
         @keyframes float-1 {
           0%, 100% { transform: translateY(0px) rotate(0deg); }
           50% { transform: translateY(-10px) rotate(180deg); }
         }
-        
+
         @keyframes float-2 {
           0%, 100% { transform: translateY(0px) rotate(0deg); }
           50% { transform: translateY(-8px) rotate(-180deg); }
         }
-        
+
         @keyframes float-3 {
           0%, 100% { transform: translateY(0px) rotate(0deg); }
           50% { transform: translateY(-12px) rotate(90deg); }
         }
-        
+
         .animate-fadeIn {
           animation: fadeIn 0.3s ease-out;
         }
-        
+
         .animate-scaleIn {
           animation: scaleIn 0.3s ease-out;
         }
-        
+
         .animate-float-1 {
           animation: float-1 6s infinite ease-in-out;
         }
-        
+
         .animate-float-2 {
           animation: float-2 8s infinite ease-in-out;
         }
-        
+
         .animate-float-3 {
           animation: float-3 7s infinite ease-in-out;
         }

@@ -63,6 +63,17 @@ export default function MainPage() {
   // Declared with the other hooks, above the RestrictedAccess early return.
   // Sitting below it made them conditional, which React forbids: the hook
   // order would differ between a signed-out and a signed-in render.
+  /**
+   * Which pane the phone is showing.
+   *
+   * Below md the three panels stack instead of sitting side by side — 253px +
+   * content + 200px does not fit a 375px screen, and the drag handles between
+   * them have nothing to drag with on a touch screen. Only the container and
+   * the visibility classes change: there is still ONE AiAssistant and one
+   * report, so switching tabs never resets a conversation.
+   */
+  const [mobilePane, setMobilePane] = useState<'history' | 'report' | 'assistant'>('report');
+
   const utils = api.useUtils();
   const [loadingSavedCallId, setLoadingSavedCallId] = useState<number | null>(null);
 
@@ -236,7 +247,29 @@ export default function MainPage() {
   return (
     // h-screen under an in-flow navbar overflows the document by exactly
     // the navbar's height; --navbar-height is published by the navbar itself.
-    <div className="h-[calc(100vh-var(--navbar-height,0px))] flex justify-center items-stretch bg-gray-50 overflow-hidden">
+    <div className="h-[calc(100vh-var(--navbar-height,0px))] flex flex-col md:flex-row md:justify-center items-stretch bg-gray-50 overflow-hidden">
+      {/* Pane switcher — phones only. */}
+      <nav className="md:hidden flex shrink-0 border-b border-gray-200 bg-white">
+        {([
+          ['history', 'Llamadas'],
+          ['report', 'Reporte'],
+          ['assistant', 'Asistente'],
+        ] as const).map(([pane, label]) => (
+          <button
+            key={pane}
+            onClick={() => setMobilePane(pane)}
+            aria-current={mobilePane === pane}
+            className={`flex-1 py-3 text-sm font-medium transition-colors ${
+              mobilePane === pane
+                ? 'text-[#B351FF] border-b-2 border-[#B351FF]'
+                : 'text-gray-500 border-b-2 border-transparent'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
       {/* Historial de llamadas */}
       <ResizablePanel
         width={leftPanelWidth}
@@ -244,6 +277,7 @@ export default function MainPage() {
         maxWidth={300}
         side="left"
         onResize={setLeftPanelWidth}
+        className={`${mobilePane === 'history' ? 'flex-1' : 'hidden'} md:block md:flex-none`}
       >
         <CallSideBar
           files={files}
@@ -261,7 +295,9 @@ export default function MainPage() {
       </ResizablePanel>
 
       {/* Área principal */}
-      <main className="flex-1 overflow-y-auto">
+      <main
+        className={`${mobilePane === 'report' ? 'flex-1' : 'hidden'} md:block md:flex-1 min-h-0 overflow-y-auto`}
+      >
         {selectedFileIndex !== null && files.length > 0 ? (
           <ReportDisplay
             report={getDisplayedReport()!}
@@ -282,6 +318,7 @@ export default function MainPage() {
         maxWidth={400}
         side="right"
         onResize={setRightPanelWidth}
+        className={`${mobilePane === 'assistant' ? 'flex-1' : 'hidden'} md:block md:flex-none`}
       >
         <AiAssistant
           selectedFileId={
