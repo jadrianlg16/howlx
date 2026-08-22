@@ -7,42 +7,82 @@
 >
 > ---
 >
-> **SUPERSEDED IN PART — 2026-08-21.** Most of what the tables below call
-> Broken has since been fixed and verified against a running instance. The
+> **SUPERSEDED IN PART — 2026-08-21.** Everything the tables below call
+> Broken has since been fixed, and most of what they call Partly works. The
 > narrative and the tables are left as written, because they record what the
 > product did on 13 August and the evidence behind each claim; read them as
-> history, and this list as the delta.
+> history, and this list as the delta. Nine commits, each verified against a
+> running instance before and after.
 >
-> **Fixed on 2026-08-21** — dates (API now emits ISO-8601; the logs table no
-> longer renders every date a day early), durations (seconds no longer printed
-> as minutes in the table, the details modal, Client Insight or the coaching
-> prompt), the 0-10 satisfaction scale on both Feedback Manager charts, the
-> report's "Calificación de Satisfacción" mislabel, the Logs stat cards
-> (`Math.random()` sparklines and hardcoded deltas replaced with real
-> 30-day series), risk words never rendering, the same-day call overwrite,
-> "Test Connection", the provider-switch model reset, the Transcription Engine
-> selector, company editing, the "Todas las empresas" filter, the /profile and
-> sign-out redirects, error states that were indistinguishable from loading
-> (Client Insight, the AI coaching summary), the dead "Guardar llamadas en
-> log" button, the transcript's single-colour speakers, the analysis failure
-> that surfaced as one generic alert, the Whisper/OpenAI transport, the
-> Dashboard's Looker embed (replaced with real analytics), the unauthenticated
-> `POST /api/importData` (deleted), `/api/supervision` trusting a URL
-> parameter, `/clients` and `/SCD` having no gate, company/client mutations
-> being reachable by any signed-in user, and the missing last-administrator
-> guard. Self-registered accounts now say they are awaiting activation instead
-> of showing a raw Spanish error.
+> **Numbers and units.** The API emits ISO-8601 dates and the UI parses them
+> as local dates, so the logs table no longer renders every call a day early
+> and a saved call is no longer filed under a transposed month. `duration` is
+> seconds everywhere and is displayed as such — the table, the details modal,
+> Client Insight and the coaching prompt all printed it as minutes. Both
+> satisfaction charts use the 0-10 scale of the column they read. The report's
+> meta block shows the agent rating and the customer satisfaction separately,
+> each labelled with its own scale. The Logs stat cards derive a real 30-day
+> series and a real delta instead of `Math.random()` and three constants.
 >
-> **Still open** — the ~4,000-token output ceiling that caps transcription at
-> roughly 7-10 minutes; promoting a brand-new user straight to Supervisor
-> (and the "Gestionar Supervisados" modal behind it); "No Asignado" not
-> sticking; the workspace's below-the-fold layout; the tab-scoped call history
-> sidebar; recorder system-audio detection and the mic leak on a cancelled
-> picker; 3+ speakers and monologue handling; emotions produced but never
-> stored; client/company deletion against the `SET NULL` / `NOT NULL` FK
-> conflict; and Client Insight's "coming soon" card. Whisper can now reach
-> OpenAI, but it still infers speakers from text with no audio, so it is not
-> the equal of the Gemini path the settings page implies.
+> **Data the app was throwing away.** Emotions are stored and read back
+> (`emotions` + `call_emotions` had DDL and zero rows). Transcript `start`/`end`
+> survive the save — the zod schema was stripping them. Risk words render.
+> Saving a second call for the same client on the same day no longer destroys
+> the first.
+>
+> **Authorization.** Company and client mutations, and the survey comments,
+> are administrator-only; `/clients` and `/SCD` have gates; `/api/supervision`
+> resolves the caller from the session instead of trusting a URL parameter;
+> `calls.getAll` (unscoped, no callers, every transcript in the database) and
+> `POST /api/importData` (unauthenticated, always "success") are deleted; and
+> an administrator can no longer demote the last administrator.
+>
+> **Dead controls.** "Test Connection" works, switching provider resets the
+> model, the Transcription Engine option no longer 422s the whole form,
+> editing a company works, "Todas las empresas" no longer empties the table,
+> `/profile` and sign-out land on a page that exists, and the sidebar's dead
+> "Guardar llamadas en log" button is gone. Promoting a user to Supervisor
+> works — including a brand-new one — the "Gestionar Supervisados" modal is
+> reachable, and "No Asignado" sticks.
+>
+> **Failures that looked like loading.** Client Insight and the AI coaching
+> summary report errors instead of spinning forever; an analysis failure shows
+> the stage and reason the API already sent rather than "check the console";
+> deleting a client or company that still has dependents explains what is in
+> the way; and an account with no consultant row is told it is awaiting
+> activation rather than shown a raw Spanish error.
+>
+> **The Dashboard** no longer embeds someone else's retired Looker report. It
+> charts the call data — volume, satisfaction distribution, category mix,
+> sentiment, per-company breakdown — with company and period filters.
+>
+> **Capture and capabilities.** The recorder releases the microphone when the
+> share picker is cancelled and says so when the shared screen carries no
+> audio. The workspace no longer pushes the assistant's input below the fold.
+> The sidebar lists saved calls and opens them, which also makes the stored
+> diarized transcripts reachable for the first time. Transcription has its own
+> 32k output ceiling instead of sharing the 4k completion ceiling that capped
+> it at 7-10 minutes. The Whisper transport was dead at the multipart layer
+> and now works — and the settings page reports diarization separately, since
+> Whisper infers speakers from text rather than hearing them. Three-party
+> calls keep their third speaker instead of collapsing into two.
+>
+> **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
+> Python service's `/settings` and `/test_provider` remain unauthenticated
+> behind the Next middleware. Dependency hygiene: `httpx` and `numpy` are
+> imported but undeclared, `googleapis` is now unused, and eight declared
+> packages are imported by nothing. `02-seed-demo.sql` is not idempotent
+> despite saying it is. `npm run db:migrate` fails with P3005. The static
+> tooling pages under `api/app/static` hardcode `localhost:8000`. `/testtt2`
+> is an orphaned prototype, and `api/.github/workflows/cicd.yml` points at
+> paths that do not exist. Deep Analysis re-embeds every chunk on every
+> question. The seeded calls carry no emotions, since they predate the write
+> path.
+>
+> **Not verified end to end**, for want of a key or a long recording: OpenAI
+> transcription past the transport fix (covered by unit tests at the transport
+> layer only), transcription of a recording longer than ten minutes, and the
+> three-speaker path against real audio (unit-tested).
 
 ## The short answer
 
