@@ -1,5 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
-
 interface AIInput {
   systemPrompt: string;
   context: string;
@@ -7,15 +5,29 @@ interface AIInput {
 }
 
 /**
- * A moving alias, matching the Python service's default.
+ * The one way this application talks to a model.
  *
- * This was pinned to 'gemini-2.0-flash', which Google has since retired — the
- * API answers 404 "no longer available". Every smartRecom feature was calling
- * a dead model, and the catch below turned that into a friendly sentence, so
- * Client Insight, the Feedback Manager summary and the client resolver all
- * rendered an error message as though it were AI output.
+ * It used to be the second of two. This file constructed a Gemini client
+ * directly and called it, while the Python service kept a provider
+ * abstraction with retries, capability declarations and schema validation.
+ * Client Insight, the Feedback Manager's coaching summary and the client
+ * resolver all ran here — so choosing a provider in the admin settings page
+ * changed the analysis pipeline and nothing else, and every improvement to the
+ * provider layer reached half the product. Adding a local transcription
+ * backend made that split untenable: "run this on your own hardware" cannot be
+ * half true.
+ *
+ * So this is now a client for `POST /generate`, which runs on whatever
+ * provider the operator configured. It inherits the retry behaviour, the error
+ * shape and the provider choice for free, and the model configuration lives in
+ * exactly one place.
+ *
+ * Called from tRPC procedures on the Node server, so it talks to the API
+ * container directly rather than through the browser's `/backend/*` rewrite —
+ * same reason `/api/analyze` does.
  */
-const MODEL = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+
+const API_URL = process.env.HOWLX_API_URL ?? 'http://localhost:8000';
 
 /** Raised so callers can decide what to show; never swallowed into prose. */
 export class AIServiceError extends Error {
@@ -25,113 +37,68 @@ export class AIServiceError extends Error {
   }
 }
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY ?? '',
-});
-
-/**
- * Retry policy for this path.
- *
- * `api/app/providers/google.py` grew one of these after a free-tier quota trip
- * failed an upload mid-analysis; this second, independent Gemini path never
- * did. It matters more here, not less: Client Insight fires four askAI calls
- * inside a Promise.all plus the resolver, so one interaction spends five or
- * six requests in the same second and trips the free tier's PER-MINUTE limit
- * on its own. Observed live — the insight panel returned
- * "got status: 429 Too Many Requests" while a single request to the same key
- * succeeded seconds later.
- */
-const MAX_ATTEMPTS = 3;
-const MAX_BACKOFF_MS = 60_000;
-
-const RETRYABLE = [429, 500, 502, 503, 504];
-
-/** Read an HTTP status out of whatever shape the SDK threw. */
-function statusOf(error: unknown): number | null {
-  const candidate = error as { status?: unknown; code?: unknown } | null;
-  for (const value of [candidate?.status, candidate?.code]) {
-    if (typeof value === 'number') return value;
-  }
-
-  const message = error instanceof Error ? error.message : String(error);
-  const match = /\b(4\d{2}|5\d{2})\b/.exec(message);
-  return match ? Number(match[1]) : null;
-}
-
-/**
- * Honour the server's own retry hint when it gives one — Gemini answers
- * "Please retry in 31.5s", which beats guessing: a blind exponential either
- * gives up too early or sleeps far longer than needed.
- */
-function backoffMs(error: unknown, attempt: number): number {
-  const message = error instanceof Error ? error.message : String(error);
-  const hint = /retry in ([\d.]+)s/i.exec(message);
-
-  const base = hint?.[1]
-    ? Number(hint[1]) * 1000 + 1000
-    : 1000 * 2 ** attempt + Math.floor(Math.random() * 250);
-
-  // A daily-quota error can suggest hours; waiting that long is a hang.
-  return Math.min(base, MAX_BACKOFF_MS);
-}
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** A model call can legitimately take a while; a hung one should not. */
+const REQUEST_TIMEOUT_MS = 120_000;
 
 export async function askAI({ systemPrompt, context, question }: AIInput): Promise<string> {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new AIServiceError('GEMINI_API_KEY is not configured.');
+  let response: Response;
+
+  try {
+    response = await fetch(`${API_URL}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_prompt: systemPrompt,
+        // Trimmed at the same 5,000 characters as before: these prompts carry
+        // whole call summaries and the ceiling is what keeps one interaction
+        // from costing a fortune.
+        context: context.slice(0, 5000),
+        question,
+      }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error('Could not reach the analysis service:', detail);
+    throw new AIServiceError(`The analysis service is unreachable: ${detail}`, { cause: error });
   }
 
-  const prompt = `${systemPrompt}
-
-Contexto:
-${context.slice(0, 5000)}
-
-Pregunta:
-${question}`;
-
-  let response;
-  let lastError: unknown = null;
-
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    try {
-      response = await ai.models.generateContent({
-        model: MODEL,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      });
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-
-      const status = statusOf(error);
-      const isLastAttempt = attempt === MAX_ATTEMPTS - 1;
-
-      // 403 and other client errors will not fix themselves; a bad key stays
-      // a bad key however long you wait.
-      if (status === null || !RETRYABLE.includes(status) || isLastAttempt) {
-        break;
-      }
-
-      const delay = backoffMs(error, attempt);
-      console.warn(`Gemini returned ${status}; retrying in ${Math.round(delay)}ms`);
-      await sleep(delay);
-    }
-  }
-
-  if (lastError) {
+  if (!response.ok) {
     // Rethrown rather than returned as text. Returning a sentence here made
     // every failure — a retired model, a bad key, a rate limit — look like a
     // successful answer, so nothing upstream could tell them apart.
-    const detail = lastError instanceof Error ? lastError.message : String(lastError);
-    console.error('Gemini request failed:', detail);
-    throw new AIServiceError(`The AI provider rejected the request: ${detail}`, { cause: lastError });
+    //
+    // `detail` is a string for our own errors and an ARRAY of field problems
+    // for a 422 from FastAPI's validation. Passing the array straight to Error
+    // produces "[object Object]", which is how a schema mismatch turns into an
+    // unreadable bug report.
+    const detail = await response
+      .json()
+      .then((body: { detail?: unknown }) => body?.detail)
+      .catch(() => null);
+
+    const described =
+      typeof detail === 'string'
+        ? detail
+        : detail
+          ? JSON.stringify(detail)
+          : `The AI provider rejected the request (HTTP ${response.status})`;
+
+    console.error('askAI failed', {
+      status: response.status,
+      detail: described,
+      // Lengths, not contents: these prompts carry customer conversations.
+      systemPromptChars: systemPrompt?.length ?? 0,
+      contextChars: context?.length ?? 0,
+      questionChars: question?.length ?? 0,
+    });
+
+    throw new AIServiceError(described);
   }
 
-  const text = response?.candidates?.[0]?.content?.parts?.[0]?.text;
+  const { text } = (await response.json()) as { text?: string };
   if (!text) {
-    console.error('Gemini returned no content:', JSON.stringify(response)?.slice(0, 400));
-    throw new AIServiceError('The model returned no content (often a safety block).');
+    throw new AIServiceError('The model returned no content.');
   }
 
   return text;

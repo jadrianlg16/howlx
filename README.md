@@ -58,14 +58,15 @@ dashboards per company, and client/company management.
 | Tool | What it does | Runs on |
 |---|---|---|
 | Deep Analysis | RAG Q&A across selected calls, answering with per-source relevance and the exact quoted speaker lines | the provider abstraction |
-| Client Insight | Fuzzy-matches a client name in chat, returns a pre-call briefing — summary, dominant emotion, top-3 topics, recommendation | Gemini, directly |
-| Feedback Manager | Per-consultant metrics over day/week/month with period-over-period deltas, charts, top-5 clients, and an AI-written coaching summary | metrics: SQL · summary: Gemini, directly |
+| Client Insight | Fuzzy-matches a client name in chat, returns a pre-call briefing — summary, dominant emotion, top-3 topics, recommendation | the provider abstraction |
+| Feedback Manager | Per-consultant metrics over day/week/month with period-over-period deltas, charts, top-5 clients, and an AI-written coaching summary | metrics: SQL · summary: the provider abstraction |
 
-That third column is not decoration. **HowlX has two independent AI paths** —
-one through the Python provider abstraction, one calling Gemini directly from
-TypeScript. Switching provider in the admin settings page changes the first and
-has no effect on the second. The full comparison is in
-[docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md#the-one-thing-to-know-first-there-are-two-ai-paths).
+That third column used to matter: there were **two independent AI paths** — one
+through the Python provider abstraction, one constructing a Gemini client
+directly in TypeScript — so switching provider in the admin settings page
+changed the analysis pipeline and nothing else. There is one path now. Every
+feature above runs on whatever provider is configured, through `POST /generate`.
+See [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md).
 
 <img src="docs/media/devices.webp" alt="The AI Tools hub across desktop, laptop and phone">
 
