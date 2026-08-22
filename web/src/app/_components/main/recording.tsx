@@ -5,6 +5,7 @@ import { PiRecordFill } from "react-icons/pi";
 import { FaRegStopCircle } from "react-icons/fa";
 import ToggleButton from "../toggleButton";
 import { IoSparklesSharp } from "react-icons/io5";
+import toast from "react-hot-toast";
 
 interface Props {
     onUpload: (file: File) => void; // The parent will handle the actual POST request
@@ -17,11 +18,11 @@ const Recording = ({ onUpload, setUploading }: Props) => {
     const [selected, setSelected] = useState<number>(1);
     const [captureVideo, setCaptureVideo] = useState(false);
     const [file, setFile] = useState<File | null>(null);
+    /** Set when the share picker handed back a stream carrying no audio track. */
+    const [micOnlyWarning, setMicOnlyWarning] = useState(false);
 
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
-    const micChunksRef = useRef<Blob[]>([]);
-    const micRecorderRef = useRef<MediaRecorder | null>(null);
 
     const handleAnalize = () => {
         if (file) {
@@ -36,24 +37,28 @@ const Recording = ({ onUpload, setUploading }: Props) => {
     }
 
     const startRecording = async () => {
+        // Declared out here so the catch can release whatever was opened. The
+        // microphone used to be acquired first and never stopped when
+        // getDisplayMedia threw - which is precisely what happens when the
+        // user closes the share picker - leaving the browser's recording
+        // indicator lit with nothing recording.
+        let micStream: MediaStream | null = null;
+        let displayStream: MediaStream | null = null;
+        let audioContext: AudioContext | null = null;
+
+        setMicOnlyWarning(false);
+
         try {
-            const audioContext = new AudioContext();
+            audioContext = new AudioContext();
             const destination = audioContext.createMediaStreamDestination();
 
-            const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
             const micSource = audioContext.createMediaStreamSource(micStream);
             micSource.connect(destination);
 
-            const micRecorder = new MediaRecorder(micStream);
-            micRecorderRef.current = micRecorder;
-            micChunksRef.current = [];
+            // A second MediaRecorder used to run over the microphone stream
+            // here, filling micChunksRef, which nothing ever read. Removed.
 
-            micRecorder.ondataavailable = (e) => {
-                if (e.data.size > 0) micChunksRef.current.push(e.data);
-            };
-            micRecorder.start();
-
-            let displayStream: MediaStream | null = null;
             const combinedStream = new MediaStream();
 
             if (selected === 1) {
@@ -66,6 +71,16 @@ const Recording = ({ onUpload, setUploading }: Props) => {
                 if (systemAudioTracks.length > 0) {
                     const systemSource = audioContext.createMediaStreamSource(displayStream);
                     systemSource.connect(destination);
+                } else {
+                    // Chrome only attaches system audio when the user ticks the
+                    // share-audio box in the picker. Without it the recording
+                    // captures one side of the call and the report reads as
+                    // though the customer never spoke - and nothing said so.
+                    setMicOnlyWarning(true);
+                    toast(
+                        "Solo se grabara tu microfono: la pantalla compartida no incluye audio. Detén la grabación y vuelve a compartir marcando la casilla de compartir audio para capturar ambos lados.",
+                        { duration: 10000, icon: "\u26a0\ufe0f" },
+                    );
                 }
 
                 if (captureVideo) {
@@ -110,34 +125,51 @@ const Recording = ({ onUpload, setUploading }: Props) => {
 
                 setFile(file);
 
-                if (displayStream) {
-                    displayStream.getTracks().forEach((track) => track.stop());
-                }
-                micStream.getTracks().forEach((track) => track.stop());
-                audioContext.close();
+                displayStream?.getTracks().forEach((track) => track.stop());
+                micStream?.getTracks().forEach((track) => track.stop());
+                void audioContext?.close();
             };
 
             mediaRecorder.start();
             setRecording(true);
         } catch (error) {
+            // Release everything that did open before the failure, or the
+            // microphone stays live after a cancelled picker.
+            micStream?.getTracks().forEach((track) => track.stop());
+            displayStream?.getTracks().forEach((track) => track.stop());
+            void audioContext?.close();
+            setRecording(false);
+
             console.error("Error starting recording:", error);
-            alert("Failed to start recording: " + (error instanceof Error ? error.message : String(error)));
+
+            const cancelled =
+                error instanceof DOMException &&
+                (error.name === "NotAllowedError" || error.name === "AbortError");
+
+            toast.error(
+                cancelled
+                    ? "Grabación cancelada: no se concedió acceso al micrófono o a la pantalla."
+                    : `No se pudo iniciar la grabación: ${error instanceof Error ? error.message : String(error)}`,
+            );
         }
     };
 
 
     const stopRecording = () => {
-        if (mediaRecorderRef.current) {
-            mediaRecorderRef.current.stop();
-        }
-        if (micRecorderRef.current) {
-            micRecorderRef.current.stop();
-        }
+        mediaRecorderRef.current?.stop();
         setRecording(false);
     };
 
     return (
         <div className="flex flex-col items-center gap-4">
+
+            {micOnlyWarning && (
+                <div className="w-full rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                    La pantalla que compartiste no trae audio, así que esta grabación
+                    solo contiene tu micrófono. Vuelve a compartir marcando la casilla
+                    de compartir audio para capturar también al cliente.
+                </div>
+            )}
 
             <div className="bg-bg-dark w-full flex flex-row items-center rounded-md p-1 mb-4">
                 <ToggleButton id={1} selected={selected === 1} setSelected={setSelected} label="Micrófono y Dispositivo"/>

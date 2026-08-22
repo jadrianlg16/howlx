@@ -13,6 +13,7 @@ import { useSession } from "next-auth/react";
 import { RecordModal } from "@/app/_components/main/recordModal";
 import NewCallModal from "@/app/_components/main/newCallModal";
 import toast from "react-hot-toast";
+import { api } from "@/trpc/react";
 // import { generateDummyFiles } from "howl/app/_components/main/dummyData/dummyFiles"; // We can remove or keep
 
 export default function MainPage() {
@@ -58,6 +59,12 @@ export default function MainPage() {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showRecordModal, setShowRecordModal] = useState(false);
   const [showNewCallModal, setShowNewCallModal] = useState(false);
+
+  // Declared with the other hooks, above the RestrictedAccess early return.
+  // Sitting below it made them conditional, which React forbids: the hook
+  // order would differ between a signed-out and a signed-in render.
+  const utils = api.useUtils();
+  const [loadingSavedCallId, setLoadingSavedCallId] = useState<number | null>(null);
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(253);
   const [rightPanelWidth, setRightPanelWidth] = useState(300);
@@ -158,6 +165,43 @@ export default function MainPage() {
     });
   };
 
+  /**
+   * Open a call that is already saved in the database.
+   *
+   * The stored call is fetched in the workspace's own FileData shape and
+   * appended to the same list a fresh upload lands in, so the report panel,
+   * the transcript tab and the assistant all work on it unchanged — the
+   * transcript tab in particular was previously unreachable for any saved
+   * call, which meant the diarized transcripts the product exists to produce
+   * could only ever be seen once, before the tab was closed.
+   */
+  const handleOpenSavedCall = async (callId: number) => {
+    const existing = files.findIndex((f) => f.id === `saved-${callId}`);
+    if (existing !== -1) {
+      setSelectedFileIndex(existing);
+      return;
+    }
+
+    try {
+      setLoadingSavedCallId(callId);
+      const file = await utils.calls.getWorkspaceFile.fetch(callId);
+
+      setFiles((prev) => {
+        const updated = [...prev, file as unknown as FileData];
+        const trimmed =
+          updated.length > MAX_STORED_FILES ? updated.slice(-MAX_STORED_FILES) : updated;
+        setSelectedFileIndex(trimmed.length - 1);
+        return trimmed;
+      });
+    } catch (error) {
+      toast.error(
+        `No se pudo abrir la llamada: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setLoadingSavedCallId(null);
+    }
+  };
+
   const getMessagesForSelectedFile = () => {
     if (selectedFileIndex === null) return [];
     return files[selectedFileIndex]?.messages ?? [];
@@ -190,7 +234,9 @@ export default function MainPage() {
 
 
   return (
-    <div className="h-screen flex justify-center items-stretch bg-gray-50 overflow-hidden">
+    // h-screen under an in-flow navbar overflows the document by exactly
+    // the navbar's height; --navbar-height is published by the navbar itself.
+    <div className="h-[calc(100vh-var(--navbar-height,0px))] flex justify-center items-stretch bg-gray-50 overflow-hidden">
       {/* Historial de llamadas */}
       <ResizablePanel
         width={leftPanelWidth}
@@ -204,6 +250,13 @@ export default function MainPage() {
           selectedFileIndex={selectedFileIndex}
           onSelectFile={setSelectedFileIndex}
           onAddNewFile={handleNewCallModalOpen}
+          onOpenSavedCall={(id) => void handleOpenSavedCall(id)}
+          openSavedCallId={
+            selectedFileIndex !== null && files[selectedFileIndex]?.id.startsWith("saved-")
+              ? Number(files[selectedFileIndex]!.id.slice("saved-".length))
+              : null
+          }
+          loadingSavedCallId={loadingSavedCallId}
         />
       </ResizablePanel>
 

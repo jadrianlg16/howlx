@@ -307,3 +307,56 @@ class TestMultipartTransport:
 
         boundary = content_type.split("boundary=", 1)[1]
         assert bytes(seen["body"]).startswith(f"--{boundary}".encode())
+
+
+class TestTranscriptionOutputCeiling:
+    """A transcript's length comes from the recording, not from the prompt.
+
+    Transcription shared DEFAULT_MAX_TOKENS (4,000) with the report and chat
+    prompts, which capped it at roughly 7-10 minutes of audio. Past that Gemini
+    stopped mid-array, `response.text` still returned the truncated string, and
+    the failure surfaced as an opaque schema error at the end of a long wait.
+    """
+
+    def _provider(self):
+        from app.providers.google import GoogleProvider
+
+        return GoogleProvider(cfg(kind=ProviderKind.GOOGLE))
+
+    def test_transcription_ceiling_is_separate_and_larger(self):
+        from app.providers.base import DEFAULT_MAX_TOKENS, DEFAULT_TRANSCRIPTION_MAX_TOKENS
+
+        config = cfg(kind=ProviderKind.GOOGLE)
+        assert config.transcription_max_tokens == DEFAULT_TRANSCRIPTION_MAX_TOKENS
+        assert config.transcription_max_tokens > DEFAULT_MAX_TOKENS
+
+    def test_truncation_is_reported_as_truncation(self):
+        class Reason:
+            name = "MAX_TOKENS"
+
+        class Candidate:
+            finish_reason = Reason()
+
+        class Response:
+            candidates = [Candidate()]
+            # A truncated response still carries text, which is exactly why
+            # this used to sail through and die further down as a JSON error.
+            text = '[{"speaker": "Agent", "text": "half a transcr'
+
+        with pytest.raises(ProviderError) as excinfo:
+            self._provider()._text_of(Response())
+
+        assert "output limit" in str(excinfo.value)
+
+    def test_a_complete_response_still_passes_through(self):
+        class Reason:
+            name = "STOP"
+
+        class Candidate:
+            finish_reason = Reason()
+
+        class Response:
+            candidates = [Candidate()]
+            text = "done"
+
+        assert self._provider()._text_of(Response()) == "done"

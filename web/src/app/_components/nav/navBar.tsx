@@ -1,7 +1,7 @@
 // nav/navbar.tsx
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import NavElement from "./navElement";
 import { routes } from "@/app/utils/routes";
@@ -13,10 +13,41 @@ import Link from "next/link";
 const NavBar = () => {
     const [selected, setSelected] = useState(0);
     const [isScrolled, setIsScrolled] = useState(false);
+    const navRef = useRef<HTMLElement | null>(null);
     const { data: session, status } = useSession();
     const pathname = usePathname();
     const logged = status === "authenticated";
     const isLandingPage = pathname === "/";
+
+    /**
+     * Publish the navbar's real height as --navbar-height.
+     *
+     * The bar sits in normal flow, so a page sized `h-screen` under it makes
+     * the document exactly one navbar taller than the viewport: measured at
+     * 1280x720 the workspace overflowed by 129px and the AI assistant's input
+     * box sat below the fold at load, on every viewport size. Pages that tried
+     * to compensate guessed at the height and guessed differently - the
+     * workspace used h-screen, the Feedback Manager subtracted 4rem - while
+     * the bar's own classes contradict each other (`pt-16 pb-16` beside `py-6`
+     * and `h-24`) and it actually renders 129px. Measuring beats guessing.
+     */
+    useEffect(() => {
+        const node = navRef.current;
+        if (!node) return;
+
+        const publish = () => {
+            document.documentElement.style.setProperty(
+                "--navbar-height",
+                `${node.getBoundingClientRect().height}px`,
+            );
+        };
+
+        publish();
+
+        const observer = new ResizeObserver(publish);
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [isLandingPage, logged]);
 
     // Scroll detection for landing page
     useEffect(() => {
@@ -49,7 +80,7 @@ const NavBar = () => {
     };
 
     return (
-        <nav className={`pt-16 pb-16 ${getNavbarClasses()}`}>
+        <nav ref={navRef} className={`pt-16 pb-16 ${getNavbarClasses()}`}>
             {logged ? (
                 <>
                     <Link href="/">

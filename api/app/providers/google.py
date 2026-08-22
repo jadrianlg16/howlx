@@ -157,6 +157,7 @@ class GoogleProvider(AIProvider):
         system_prompt: str | None,
         json_mode: bool,
         temperature: float,
+        max_output_tokens: int | None = None,
     ) -> genai.GenerativeModel:
         """Build a model handle carrying this call's configuration.
 
@@ -170,10 +171,20 @@ class GoogleProvider(AIProvider):
             system_instruction=system_prompt or None,
             generation_config=GenerationConfig(
                 temperature=temperature,
-                max_output_tokens=self.config.max_tokens,
+                max_output_tokens=max_output_tokens or self.config.max_tokens,
                 response_mime_type="application/json" if json_mode else "text/plain",
             ),
         )
+
+    def _finish_reason(self, response: Any) -> str | None:
+        """Name of the first candidate's finish reason, if the SDK exposes one."""
+        candidates = getattr(response, "candidates", None) or []
+        if not candidates:
+            return None
+        reason = getattr(candidates[0], "finish_reason", None)
+        if reason is None:
+            return None
+        return getattr(reason, "name", None) or str(reason)
 
     def _text_of(self, response: Any) -> str:
         """Read the text out of a response, explaining refusals properly.
@@ -182,6 +193,18 @@ class GoogleProvider(AIProvider):
         candidate — most often a safety block. Surfacing that as "unexpected
         error" sent people hunting for bugs that weren't there.
         """
+        # A response truncated at the output ceiling still has `.text`, so it
+        # sails past this method and dies later as an unhelpful JSON/schema
+        # error. For transcription that is the single most likely failure on a
+        # long recording, and the cause is worth naming.
+        if (self._finish_reason(response) or "").upper().endswith("MAX_TOKENS"):
+            raise ProviderError(
+                "the model hit its output limit and the response was truncated "
+                "— the recording is likely too long for one pass",
+                provider=self.name,
+                model=self.model,
+            )
+
         try:
             return response.text or ""
         except ValueError as exc:
@@ -295,6 +318,8 @@ class GoogleProvider(AIProvider):
             system_prompt=system_prompt,
             json_mode=True,
             temperature=0.0,  # transcription is extraction, never invention
+            # A transcript's length comes from the recording, not the prompt.
+            max_output_tokens=self.config.transcription_max_tokens,
         )
         parts = [
             "Transcribe this audio to JSON.",

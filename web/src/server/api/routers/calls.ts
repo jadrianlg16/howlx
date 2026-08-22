@@ -1,24 +1,10 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { callSchema } from "@/app/utils/schemas/callSchema";
 import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
+import { authorizeConsultantAccess, consultantIdForUser } from "../authz";
 
 export const callRouter = createTRPCRouter({
-
-  getAll: protectedProcedure
-  .query(async ({ ctx }) => {
-    const calls = await ctx.db.calls.findMany({
-      include: {
-        client: {
-          select: {
-            id: true,
-            firstname: true,
-            lastname: true,
-          }
-        }
-      }
-    });
-
-    return calls;
-  }),
 
   getByConsultantId: protectedProcedure
   .query(async ({ ctx }) => {
@@ -54,6 +40,82 @@ export const callRouter = createTRPCRouter({
       }
     });
     return calls;
+  }),
+
+  /**
+   * The caller's own saved calls, newest first, for the workspace sidebar.
+   *
+   * That sidebar was fed only from sessionStorage: capped at ten, wiped when
+   * the tab closed, and completely blind to the database — a fresh login
+   * showed an empty state next to a Logs page listing real calls, and the
+   * stored diarized transcripts were unreachable from the one screen built to
+   * display them.
+   */
+  getRecentForWorkspace: protectedProcedure
+  .query(async ({ ctx }) => {
+    const consultantId = await consultantIdForUser(ctx.db, ctx.session.user.id);
+    if (consultantId === null) return [];
+
+    const calls = await ctx.db.calls.findMany({
+      where: { consultant_id: consultantId },
+      orderBy: [{ date: "desc" }, { id: "desc" }],
+      take: 20,
+      select: { id: true, name: true, date: true, type: true, duration: true },
+    });
+
+    // `date` is a DATE column, which Prisma hands back as a Date at UTC
+    // midnight. Rendered in any negative-offset zone that reads as the day
+    // before, which is exactly the off-by-one the logs table had. Every other
+    // boundary in the app hands dates over as ISO date-only strings; this one
+    // should too.
+    return calls.map((call) => ({
+      ...call,
+      date: call.date.toISOString().slice(0, 10),
+    }));
+  }),
+
+  /**
+   * One saved call, shaped like the analysis API's envelope so the workspace
+   * can render a stored call with the same components it uses for a fresh
+   * upload. Authorized against the caller rather than trusting the id.
+   */
+  getWorkspaceFile: protectedProcedure
+  .input(z.number())
+  .query(async ({ ctx, input }) => {
+    const call = await ctx.db.calls.findUnique({
+      where: { id: input },
+      include: { call_emotions: { include: { emotions: true } } },
+    });
+
+    if (!call) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Llamada no encontrada" });
+    }
+
+    await authorizeConsultantAccess(ctx.db, ctx.session.user.id, call.consultant_id);
+
+    const totalSeconds = call.duration ?? 0;
+    const pad = (n: number) => n.toString().padStart(2, "0");
+
+    return {
+      id: `saved-${call.id}`,
+      name: call.name ?? "Llamada guardada",
+      date: call.date.toISOString().slice(0, 10),
+      type: call.type ?? "",
+      duration: `${pad(Math.floor(totalSeconds / 3600))}:${pad(Math.floor((totalSeconds % 3600) / 60))}:${pad(totalSeconds % 60)}`,
+      rating: 0,
+      transcript: Array.isArray(call.diarized_transcript) ? call.diarized_transcript : [],
+      report: {
+        summary: call.summary ?? "",
+        feedback: call.feedback ?? "",
+        keyTopics: call.main_ideas ?? [],
+        emotions: call.call_emotions.map((link) => link.emotions.name),
+        sentiment: call.sentiment_analysis ?? "",
+        output: call.output ?? "",
+        riskWords: call.risk_words ?? [],
+        rating: 0,
+        satisfaction: call.satisfaction ?? 0,
+      },
+    };
   }),
 
   createCall: protectedProcedure

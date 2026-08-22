@@ -35,6 +35,18 @@ T = TypeVar("T")
 #: seven separate call sites, which made the configured value dead config.
 DEFAULT_MAX_TOKENS = 4000
 
+#: Transcription needs its own, far larger ceiling.
+#:
+#: A transcript is not a completion — its length is set by how long the
+#: recording is, not by how verbose the model feels. Sharing DEFAULT_MAX_TOKENS
+#: with the report and chat prompts capped transcription at roughly 7-10
+#: minutes of audio: past that the JSON was cut off mid-array, schema
+#: validation failed, and the upload came back as a generic 502 after a long
+#: wait. Sized for the models actually in use (Gemini 2.5 Flash allows 64k
+#: output) and kept separate so lowering the completion ceiling for cost does
+#: not silently shorten the longest call the product can handle.
+DEFAULT_TRANSCRIPTION_MAX_TOKENS = 32_000
+
 #: Low by design: every prompt in this app asks for structured extraction, not
 #: prose, so determinism matters more than variety.
 DEFAULT_TEMPERATURE = 0.1
@@ -126,6 +138,9 @@ class ProviderConfig:
     base_url: str | None = None
     temperature: float = DEFAULT_TEMPERATURE
     max_tokens: int = DEFAULT_MAX_TOKENS
+    #: Output ceiling for transcription only. See the constant for why it is
+    #: not the same number as ``max_tokens``.
+    transcription_max_tokens: int = DEFAULT_TRANSCRIPTION_MAX_TOKENS
     #: Per-request ceiling. Transcription overrides this — audio uploads are
     #: minutes long and legitimately slow.
     timeout_seconds: float = 60.0

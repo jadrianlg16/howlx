@@ -139,7 +139,7 @@ export default function SmartFeedbackPage() {
   console.log("🔍 Top Clients:", metrics?.topClients);
 
   return (
-    <div className="flex px-[5%] pt-4 pb-4 w-full h-[calc(100vh-4rem)] bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
+    <div className="flex px-[5%] pt-4 pb-4 w-full h-[calc(100vh-var(--navbar-height,0px))] bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
       {/* LEFT PANEL - Resizable */}
       <div 
         className="p-6 bg-white/60 backdrop-blur-sm overflow-y-auto border-r border-gray-200/50"
