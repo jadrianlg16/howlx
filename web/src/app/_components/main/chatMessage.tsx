@@ -1,3 +1,5 @@
+import { Markdown } from '@/app/_components/markdown';
+
 interface Props {
   role: "user" | "assistant";
   text: string;
@@ -9,13 +11,21 @@ export const ChatMessage: React.FC<Props> = ({ role, text }) => {
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-2`}>
       <div
-        className={`max-w-xs px-4 py-2 rounded-lg text-sm ${
+        className={`max-w-[85%] px-4 py-2 rounded-lg text-sm ${
           isUser
             ? "bg-purple-500 text-white rounded-br-none"
             : "bg-gray-100 text-gray-800 rounded-bl-none"
         }`}
       >
-        {text}
+        {/*
+          Only the assistant's side is parsed. A user who types `**` means the
+          asterisks, and rendering their own message as Markdown would silently
+          rewrite what they said back at them.
+
+          max-w-xs (320px) was also cutting every reply into a narrow ribbon
+          inside a panel that can be 400px wide.
+        */}
+        {isUser ? text : <Markdown>{text}</Markdown>}
       </div>
     </div>
   );

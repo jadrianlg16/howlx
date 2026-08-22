@@ -9,6 +9,7 @@ import { StatCard } from "@/app/smartRecom/components/charts/StatCard";
 import { PhoneCall, Clock, TimerReset, GripVertical, Calendar, CalendarDays, CalendarRange, Brain, Sparkles, TrendingUp } from "lucide-react";
 import { CategoryPieChart } from "@/app/smartRecom/components/charts/CallTypePieChart";
 import { TopClientsTable } from "@/app/smartRecom/components/charts/TopClientsTable";
+import { Markdown } from '@/app/_components/markdown';
 
 function safeDelta(current: number, previous: number): number | undefined {
   if (!previous || previous === 0) return undefined;
@@ -23,42 +24,16 @@ function formatMinutes(value: number): string {
 }
 
 // Markdown parser component
-const MarkdownText = ({ text }: { text: string }) => {
-  const parseMarkdown = (content: string) => {
-    // Handle headers
-    content = content.replace(/^### (.*$)/gim, '<h3 class="text-lg font-semibold text-gray-900 mt-4 mb-2 first:mt-0">$1</h3>');
-    content = content.replace(/^## (.*$)/gim, '<h2 class="text-xl font-semibold text-gray-900 mt-6 mb-3 first:mt-0">$1</h2>');
-    content = content.replace(/^# (.*$)/gim, '<h1 class="text-2xl font-bold text-gray-900 mt-6 mb-4 first:mt-0">$1</h1>');
-
-    // Handle bold text
-    content = content.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-gray-900">$1</strong>');
-
-    // Handle italic text
-    content = content.replace(/\*(.*?)\*/g, '<em class="italic text-gray-800">$1</em>');
-
-    // Handle bullet points
-    content = content.replace(/^[\-\*] (.*$)/gim, '<li class="ml-4 text-gray-700">• $1</li>');
-
-    // Wrap consecutive list items in ul
-    content = content.replace(/(<li.*<\/li>)/gs, '<ul class="space-y-1 my-3">$1</ul>');
-
-    // Handle line breaks
-    content = content.replace(/\n\n/g, '</p><p class="text-gray-700 leading-relaxed mb-3">');
-    content = '<p class="text-gray-700 leading-relaxed mb-3">' + content + '</p>';
-
-    // Handle numbered lists
-    content = content.replace(/^(\d+)\. (.*$)/gim, '<li class="ml-4 text-gray-700">$1. $2</li>');
-
-    return content;
-  };
-
-  return (
-    <div
-      className="prose prose-sm max-w-none"
-      dangerouslySetInnerHTML={{ __html: parseMarkdown(text) }}
-    />
-  );
-};
+/*
+  Was a regex-substituting Markdown-to-HTML string pushed through
+  `dangerouslySetInnerHTML` with no escaping step. Model output on this page is
+  derived from customer call transcripts, so a caller who says an HTML tag out
+  loud wrote into the DOM. react-markdown builds an element tree and never
+  parses HTML out of the source, which closes that by construction.
+*/
+const MarkdownText = ({ text }: { text: string }) => (
+  <Markdown className="text-gray-700">{text}</Markdown>
+);
 
 export default function SmartFeedbackPage() {
   const [interval, setInterval] = useState<"dia" | "semana" | "mes">("dia");

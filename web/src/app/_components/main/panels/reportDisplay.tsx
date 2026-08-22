@@ -14,7 +14,8 @@ import {
   Edit2,
   Check,
   Download,
-  StickyNote
+  StickyNote,
+  FileDown
 } from 'lucide-react';
 import type { Report, TranscriptEntry, FileData } from '@/app/utils/types/main';
 import {
@@ -25,6 +26,7 @@ import {
 import { ReportSection } from '../reportSection';
 import TranscriptSection from '../transcriptSection';
 import { NotesPanel } from '../notesPanel';
+import { callToMarkdown, markdownFilename } from '@/app/utils/reportMarkdown';
 import { api } from '@/trpc/react';
 import toast from 'react-hot-toast';
 
@@ -89,6 +91,9 @@ export const ReportDisplay: React.FC<Props> = ({
   const { data: clients } = api.companyClient.getAll.useQuery();
   const { data: companies } = api.company.getAll.useQuery();
   const { data: consultant_id } = api.user.getConsultantId.useQuery();
+  const { data: notes } = api.notes.listForCall.useQuery(callId ?? 0, {
+    enabled: callId !== null,
+  });
 
   /* State derived from queries -------------------------------------------- */
   const [filteredClients, setFilteredClients] = useState<
@@ -192,6 +197,36 @@ export const ReportDisplay: React.FC<Props> = ({
     /* Debug -------------------------------------------------------------- */
     // console.log('➜ payload.duration', payload.duration);
     createCall.mutate(payload);
+  };
+
+  /**
+   * Download the whole call as Markdown.
+   *
+   * Everything the screen knows, in a format something else can read — which
+   * the PDF, being a rasterised picture of the DOM, never was. It also carries
+   * the two things that export could not reach: the transcript's timings and
+   * the reviewer's notes.
+   */
+  const handleDownloadMarkdown = () => {
+    const text = callToMarkdown({
+      title: reportTitle,
+      date: file?.date ?? '',
+      duration: file?.duration ?? '',
+      type: reportType,
+      report,
+      transcript,
+      notes: notes ?? [],
+    });
+
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = markdownFilename(reportTitle);
+    link.click();
+    // Revoking immediately can race the download in some browsers; a tick is
+    // enough and the object is small.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success('Markdown descargado');
   };
 
   const handleDownloadPDF = async () => {
@@ -385,6 +420,15 @@ export const ReportDisplay: React.FC<Props> = ({
               >
                 <Download size={14} />
                 {isDownloading ? 'Generando…' : 'PDF'}
+              </button>
+
+              <button
+                onClick={handleDownloadMarkdown}
+                title="Descargar la llamada completa como Markdown"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-white text-purple-700 border border-purple-200 rounded-lg transition-all hover:bg-purple-50 hover:shadow-sm active:scale-95"
+              >
+                <FileDown size={14} />
+                Markdown
               </button>
             </div>
           </div>

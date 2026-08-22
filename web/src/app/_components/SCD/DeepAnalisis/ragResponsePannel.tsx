@@ -3,6 +3,7 @@
 
 import { useState, useMemo } from 'react';
 import { Copy, ChevronDown, ChevronUp, MessageSquare, Clock, CheckCircle, Sparkles, AlertCircle, Brain } from 'lucide-react';
+import { Markdown } from '@/app/_components/markdown';
 
 interface Source {
   call_id: string;
@@ -34,32 +35,13 @@ const RagResponsePanel = ({ responseData, isLoading, error }: RagResponsePanelPr
   const [expandedSources, setExpandedSources] = useState<Set<number>>(new Set([0]));
   const [copiedStates, setCopiedStates] = useState<Set<string>>(new Set());
 
-  const formatMarkdownText = (text: string) => {
-    if (!text) return null;
-
-    return text.split('\n').map((line, lineIndex) => {
-      if (!line.trim()) return <br key={lineIndex} />;
-
-      const parts = line.split(/(\*\*.*?\*\*)/g);
-      const formattedLine = parts.map((part, partIndex) => {
-        if (part.startsWith('**') && part.endsWith('**')) {
-          const boldText = part.slice(2, -2);
-          return (
-            <strong key={`${lineIndex}-${partIndex}`} className="font-semibold text-gray-900">
-              {boldText}
-            </strong>
-          );
-        }
-        return part;
-      });
-
-      return (
-        <div key={lineIndex} className="mb-1">
-          {formattedLine}
-        </div>
-      );
-    });
-  };
+  /*
+    Was a hand-rolled splitter that understood `**bold**` and nothing else, so
+    the headings, lists and tables the model actually emits arrived as literal
+    asterisks and hyphens. One renderer now, shared with the chat panel.
+  */
+  const formatMarkdownText = (text: string) =>
+    text ? <Markdown>{text}</Markdown> : null;
 
   const toggleSource = (index: number) => {
     const newExpanded = new Set(expandedSources);
