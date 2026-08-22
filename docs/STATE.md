@@ -77,7 +77,10 @@
 > is an orphaned prototype, and `api/.github/workflows/cicd.yml` points at
 > paths that do not exist. Deep Analysis re-embeds every chunk on every
 > question. The seeded calls carry no emotions, since they predate the write
-> path.
+> path. A single-speaker recording can still be presented as a fabricated
+> two-person dialogue: the gate that is supposed to catch it counts time
+> slices rather than distinct speakers, which the three-party fix does not
+> address. Uploads are still accepted up to 200MB with no size guidance.
 >
 > **Not verified end to end**, for want of a key or a long recording: OpenAI
 > transcription past the transport fix (covered by unit tests at the transport
