@@ -32,10 +32,22 @@ export const UploadModal: React.FC<Props> = ({ onClose, onUpload }) => {
           <>
             <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 flex flex-col items-center justify-center mb-6">
               <Upload className="w-8 h-8 text-purple-500 mb-4" />
-              <p className="text-gray-500 text-center mb-4">Selecciona un archivo de audio</p>
+              <p className="text-gray-500 text-center mb-1">
+                Selecciona una grabación de audio o video
+              </p>
+              <p className="text-gray-400 text-xs text-center mb-4">
+                Sirve una grabación de Zoom, Teams o Meet: el servidor extrae la
+                pista de audio.
+              </p>
+              {/*
+                Audio only until now, which excluded the format most calls
+                actually exist in — a Teams or Zoom export. Listing video also
+                opens the camera roll on iOS, where video is where recordings
+                live.
+              */}
               <input
                 type="file"
-                accept="audio/*"
+                accept="audio/*,video/*"
                 onChange={handleFileChange}
                 className="hidden"
                 id="fileInput"

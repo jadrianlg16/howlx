@@ -18,18 +18,28 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from ..config import TranscriptionEngine, settings_store
 from ..dependencies import AnalyzerDep
-from ..services import AnalysisError, apply_speaker_mappings
+from ..services import AnalysisError, NoAudioTrack, apply_speaker_mappings
 from ..services import audio as audio_service
+from ..services import media as media_service
 from ..storage import transcripts
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["analysis"])
 
-#: Uploads above this are rejected rather than buffered. Audio is read fully
-#: into memory to hand to the provider, so an unbounded upload is an
-#: out-of-memory waiting to happen.
-MAX_UPLOAD_BYTES = 200 * 1024 * 1024
+#: Uploads above this are refused.
+#:
+#: The old limit was 200MB and existed because the whole file was read into
+#: memory before anything else happened. It is streamed to disk now, so the
+#: ceiling is about what a video upload should reasonably cost rather than
+#: what the process can hold — an hour of 720p screen recording is comfortably
+#: several hundred megabytes, and only its audio track is ever sent onward.
+#:
+#: Configurable because the right number depends on the host, not the code.
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "500")) * 1024 * 1024
+
+#: Streamed in blocks so a large upload never sits in memory in full.
+UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 @router.post("/upload")
@@ -42,15 +52,6 @@ async def upload_audio(analyzer: AnalyzerDep, file: UploadFile = File(...)) -> d
             detail=f"Transcription engine '{settings.transcription_engine.value}' is not implemented",
         )
 
-    audio_bytes = await file.read()
-    if not audio_bytes:
-        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
-    if len(audio_bytes) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"File is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)}MB.",
-        )
-
     suffix = Path(file.filename or "").suffix
     mime_type = (
         file.content_type
@@ -58,17 +59,38 @@ async def upload_audio(analyzer: AnalyzerDep, file: UploadFile = File(...)) -> d
         or "application/octet-stream"
     )
 
-    # The temp file exists only so the metadata probes have a path to read.
+    # The temp file backs both the metadata probes and the audio extraction.
     # try/finally guarantees cleanup — the original only deleted it on the
     # success path, so every failed upload leaked a file until the container
     # was recreated.
     handle, temp_name = tempfile.mkstemp(suffix=suffix, prefix="upload-")
     temp_path = Path(temp_name)
     try:
+        # Streamed rather than read whole: a video upload is large by nature,
+        # and the ceiling should be about disk, not about RAM.
+        uploaded_bytes = 0
         with os.fdopen(handle, "wb") as sink:
-            sink.write(audio_bytes)
+            while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+                uploaded_bytes += len(chunk)
+                if uploaded_bytes > MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)}MB.",
+                    )
+                sink.write(chunk)
+
+        if uploaded_bytes == 0:
+            raise HTTPException(status_code=400, detail="The uploaded file is empty.")
 
         recorded_at, duration = await audio_service.probe(temp_path)
+
+        # Video in, speech audio out — and a known MIME type either way.
+        try:
+            audio_bytes, mime_type = await media_service.to_speech_audio(
+                temp_path, source_mime=mime_type
+            )
+        except NoAudioTrack as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
 
         try:
             transcript = await analyzer.transcribe(audio_bytes, mime_type)

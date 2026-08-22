@@ -28,9 +28,14 @@ actually doing, which in several cases turned out to be nothing.
 
 ## What it does
 
-**Capture** — upload an audio file or record in-browser. The recorder mixes
-microphone and system/tab audio through the Web Audio API, so both sides of a
-call are captured.
+**Capture** — upload an audio **or video** recording, or record in-browser. A
+Zoom, Teams or Meet export works directly: ffmpeg demuxes the audio track and
+re-encodes it to 16 kHz mono Opus before anything reaches a model, so an hour
+of speech travels as ~11MB instead of the size of the video it came from, and
+the MIME type a provider sees is never a guess. The recorder mixes microphone
+and system/tab audio through the Web Audio API, so both sides of a call are
+captured — and tells you when the shared screen carries no audio, which would
+otherwise record one side in silence.
 
 **Analyse** — the call is transcribed with speaker diarization, a second LLM
 pass renames `SPEAKER_00`/`SPEAKER_01` to Agent/Customer, and a third produces

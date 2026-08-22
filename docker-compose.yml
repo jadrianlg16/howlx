@@ -53,6 +53,9 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       PINECONE_KEY: ${PINECONE_KEY:-}
       OCI_SENTIMENT_ENABLED: ${OCI_SENTIMENT_ENABLED:-false}
+      # Video recordings are large; the upload is streamed to disk, so this is
+      # a disk-and-patience ceiling rather than a memory one.
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
       PYTHONPATH: /app
     volumes:
       # Analysis JSON lives here; without the volume every recreate 404s the
