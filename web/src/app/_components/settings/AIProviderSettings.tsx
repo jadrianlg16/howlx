@@ -114,7 +114,7 @@ const AIProviderSettings: React.FC = () => {
 
     const loadProviders = async () => {
       try {
-        const response = await fetch('/backend/providers');
+        const response = await fetch('/api/admin/providers');
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const payload = (await response.json()) as {
@@ -164,7 +164,7 @@ const AIProviderSettings: React.FC = () => {
   /* ---------- Funciones memoizadas ---------- */
   const loadCurrentSettings = useCallback(async () => {
     try {
-      const response = await fetch(`/backend/settings`);
+      const response = await fetch(`/api/admin/settings`);
       if (!response.ok) throw new Error('Failed to load settings');
 
       const loaded = (await response.json()) as Partial<AppSettings>;
@@ -224,7 +224,7 @@ const AIProviderSettings: React.FC = () => {
       setIsTestLoading(true);
       showStatus('Testing connection...', 'info');
 
-      const response = await fetch(`/backend/test_provider`, {
+      const response = await fetch(`/api/admin/test_provider`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -275,7 +275,7 @@ const AIProviderSettings: React.FC = () => {
       setIsSaveLoading(true);
       showStatus('Saving settings...', 'info');
 
-      const response = await fetch(`/backend/settings`, {
+      const response = await fetch(`/api/admin/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings)

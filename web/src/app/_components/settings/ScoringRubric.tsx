@@ -47,7 +47,7 @@ export default function ScoringRubric() {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/backend/rubric');
+      const response = await fetch('/api/admin/rubric');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as RubricState;
       setState(data);
@@ -74,7 +74,7 @@ export default function ScoringRubric() {
   };
 
   const post = async (path: string, payload?: unknown) => {
-    const response = await fetch(`/backend${path}`, {
+    const response = await fetch(`/api/admin${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -151,7 +151,7 @@ export default function ScoringRubric() {
 
   const showPreview = async () => {
     try {
-      const response = await fetch(`/backend/rubric/preview?body=${encodeURIComponent(draft)}`);
+      const response = await fetch(`/api/admin/rubric/preview?body=${encodeURIComponent(draft)}`);
       const { system_prompt } = (await response.json()) as { system_prompt: string };
       setPreview(system_prompt);
     } catch (error) {

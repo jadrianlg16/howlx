@@ -1,7 +1,7 @@
 // ragResponsePannel.tsx
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Copy, ChevronDown, ChevronUp, MessageSquare, Clock, CheckCircle, Sparkles, AlertCircle, Brain } from 'lucide-react';
 import { Markdown } from '@/app/_components/markdown';
 
@@ -33,6 +33,22 @@ interface RagResponsePanelProps {
 
 const RagResponsePanel = ({ responseData, isLoading, error }: RagResponsePanelProps) => {
   const [expandedSources, setExpandedSources] = useState<Set<number>>(new Set([0]));
+
+  /*
+    Open what the answer cited. It always opened source 1, which is the
+    highest-scoring chunk and not necessarily one the model used — so an answer
+    resting entirely on "[Excerpt 2]" showed a collapsed card there and an
+    expanded, irrelevant one above it.
+  */
+  useEffect(() => {
+    if (!responseData?.answer) return;
+    const cited = new Set(
+      [...responseData.answer.matchAll(/Excerpt\s+(\d+)/gi)]
+        .map((match) => Number(match[1]) - 1)
+        .filter((index) => index >= 0 && index < (responseData.sources?.length ?? 0)),
+    );
+    setExpandedSources(cited.size > 0 ? cited : new Set([0]));
+  }, [responseData]);
   const [copiedStates, setCopiedStates] = useState<Set<string>>(new Set());
 
   /*
@@ -194,8 +210,20 @@ const RagResponsePanel = ({ responseData, isLoading, error }: RagResponsePanelPr
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-3">
                           <div className="flex items-center space-x-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-[#B351FF] to-[#9d44e8] text-white rounded-xl flex items-center justify-center text-sm font-bold shadow-lg">
-                              {index + 1}
+                            {/*
+                              The number the ANSWER cites. It always matched
+                              this position, but nothing said so: the answer
+                              reads "[Excerpt 2]" and the card showed a bare
+                              purple 2, leaving the reader to infer they were
+                              the same thing. A citation you cannot follow is
+                              half a citation.
+                            */}
+                            <div
+                              title={`Excerpt ${index + 1}`}
+                              className="min-w-[3.25rem] px-2 h-10 bg-gradient-to-br from-[#B351FF] to-[#9d44e8] text-white rounded-xl flex flex-col items-center justify-center shadow-lg leading-none"
+                            >
+                              <span className="text-[9px] uppercase tracking-wide opacity-80">Excerpt</span>
+                              <span className="text-sm font-bold">{index + 1}</span>
                             </div>
                             <div>
                               <h4 className="font-semibold text-gray-900 text-lg">Call {source.call_id}</h4>

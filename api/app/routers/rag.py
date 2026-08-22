@@ -27,8 +27,17 @@ router = APIRouter(tags=["rag"])
 
 
 class RagChatRequest(BaseModel):
-    question: str
-    call_ids: list[str] = Field(default_factory=list)
+    """Bounded on both fields.
+
+    Neither had a limit, and 5,000 call ids with a 20,000-character question
+    was accepted with a 200. Every selected transcript is fetched, chunked and
+    embedded on CPU for each question, so an unbounded id list is unbounded
+    work — measured at 0.8s per 120 chunks. The picker offers five calls; the
+    ceiling here is four times that.
+    """
+
+    question: str = Field(min_length=1, max_length=2_000)
+    call_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class RagChatStartResponse(BaseModel):

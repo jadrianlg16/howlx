@@ -227,7 +227,7 @@ const DAContainer = () => {
       // and a request that sits there is indistinguishable from a hung page —
       // it can also outlive an intermediate proxy timeout. The start/status
       // pair existed for exactly this and had no caller until now.
-      const start = await fetch('/backend/rag_chat/start', {
+      const start = await fetch('/api/rag/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestData)
@@ -249,7 +249,7 @@ const DAContainer = () => {
       for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
 
-        const poll = await fetch(`/backend/rag_chat/status/${requestId}`);
+        const poll = await fetch(`/api/rag/status/${requestId}`);
         if (!poll.ok) {
           throw new Error(`Server responded with status: ${poll.status}`);
         }

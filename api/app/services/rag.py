@@ -42,9 +42,20 @@ CHUNK_OVERLAP = 1
 #: How many chunks to put in front of the model.
 TOP_K = 5
 
-#: Chunks below this similarity are dropped from the cited sources. Retrieval
-#: still ranks everything; this only governs what is shown as a citation.
-MIN_SOURCE_SCORE = 0.3
+#: A floor on what is worth putting in front of the model at all.
+#:
+#: Deliberately low, and the number is measured rather than chosen. Cosine
+#: similarities from an e5-family bi-encoder live in a narrow high band: across
+#: on-topic, off-topic and gibberish questions against this corpus the observed
+#: range was 0.730-0.840, so a threshold cannot separate relevant from
+#: irrelevant here. The previous value of 0.3 therefore never fired once, which
+#: made it worse than useless — it looked like a relevance control while being
+#: dead code, and it hid the numbering bug below.
+#:
+#: Judging relevance is the model's job; it is told to say when the excerpts do
+#: not answer. This only stops something with no relationship at all from being
+#: cited.
+MIN_SOURCE_SCORE = 0.5
 
 
 class RagError(RuntimeError):
@@ -115,22 +126,38 @@ class RagAnswer:
         return {"answer": self.answer, "sources": [s.to_dict() for s in self.sources]}
 
 
+#: `calls.id` is a Postgres SERIAL, so anything outside this cannot name a row.
+#: Passing a larger value through reached asyncpg and came back as a 500 rather
+#: than the 400 a malformed id deserves.
+MAX_CALL_ID = 2_147_483_647
+
+
 def parse_call_id(raw: str | int) -> int:
-    """Coerce a client-supplied call id to an integer.
+    """Coerce a client-supplied call id to a usable integer.
 
     Accepts the ``"call-123"`` form the UI sometimes sends. Anything that is not
-    a plain integer after that is rejected rather than passed along — this is
-    the boundary where the old SQL injection lived.
+    a plain positive integer within range after that is rejected rather than
+    passed along — this is the boundary where the old SQL injection lived, and
+    where an out-of-range value used to turn into an unhandled driver error.
     """
+    if isinstance(raw, bool):
+        # bool is a subclass of int, and `True` silently meant call 1.
+        raise InvalidRequest(f"Invalid call id: {raw!r}")
+
     if isinstance(raw, int):
-        return raw
-    text = str(raw).strip()
-    if text.startswith("call-"):
-        text = text[len("call-") :]
-    try:
-        return int(text)
-    except ValueError as exc:
-        raise InvalidRequest(f"Invalid call id: {raw!r}") from exc
+        value = raw
+    else:
+        text = str(raw).strip()
+        if text.startswith("call-"):
+            text = text[len("call-") :]
+        try:
+            value = int(text)
+        except ValueError as exc:
+            raise InvalidRequest(f"Invalid call id: {raw!r}") from exc
+
+    if not 1 <= value <= MAX_CALL_ID:
+        raise InvalidRequest(f"Call id out of range: {raw!r}")
+    return value
 
 
 async def fetch_transcripts(call_ids: Sequence[str | int]) -> dict[int, list[dict[str, Any]]]:
@@ -191,16 +218,35 @@ def _decode_transcript(raw: Any, call_id: int) -> list[dict[str, Any]]:
         logger.warning("Call %s transcript is not a list of segments; skipping", call_id)
         return []
 
-    return [
-        {
-            "speaker": seg.get("speaker", "UNKNOWN"),
-            "text": (seg.get("text") or "").strip(),
-            "start": float(seg.get("start") or 0.0),
-            "end": float(seg.get("end") or 0.0),
-        }
-        for seg in segments
-        if isinstance(seg, dict) and (seg.get("text") or "").strip()
-    ]
+    decoded: list[dict[str, Any]] = []
+    for seg in segments:
+        if not isinstance(seg, dict) or not (seg.get("text") or "").strip():
+            continue
+        decoded.append(
+            {
+                "speaker": seg.get("speaker", "UNKNOWN"),
+                "text": (seg.get("text") or "").strip(),
+                # A timing that is not a number loses the timestamp, not the
+                # words. `float(seg["start"])` used to raise straight out of
+                # fetch_transcripts, so ONE bad segment in ONE call turned every
+                # question spanning it into a 500 — while this function's own
+                # docstring promised such calls were logged and skipped.
+                "start": _as_seconds(seg.get("start"), call_id),
+                "end": _as_seconds(seg.get("end"), call_id),
+            }
+        )
+    return decoded
+
+
+def _as_seconds(value: Any, call_id: int) -> float:
+    """A segment timing, or 0.0 if it is not a number."""
+    if value is None or value == "":
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        logger.warning("Call %s has a non-numeric segment timing %r; using 0.0", call_id, value)
+        return 0.0
 
 
 def chunk_transcript(
@@ -303,9 +349,22 @@ async def answer_question(
             sources=[],
         )
 
-    sources = await retrieve(question, _chunk_all(transcripts), top_k=top_k)
-    if not sources:
+    ranked = await retrieve(question, _chunk_all(transcripts), top_k=top_k)
+    if not ranked:
         return RagAnswer(answer="I could not find anything relevant in these calls.")
+
+    # Filter BEFORE numbering, so one list serves both the prompt and the
+    # answer. It used to number every retrieved chunk for the model and then
+    # show the user a filtered subset, so the model citing "Excerpt 3" pointed
+    # at whatever the panel happened to render third — a different excerpt.
+    # Numbering the same list the user sees makes the two agree by
+    # construction rather than by the threshold never firing.
+    sources = [s for s in ranked if s.score >= MIN_SOURCE_SCORE]
+    if not sources:
+        # Everything was weak, but the model is a better judge of that than a
+        # cosine cutoff: give it the best chunk and let it say the excerpts do
+        # not answer, which the system prompt instructs it to do.
+        sources = ranked[:1]
 
     try:
         answer = await provider.generate_text(
@@ -316,7 +375,4 @@ async def answer_question(
         # Raised, not swallowed into a 200 with an apology in the answer field.
         raise RagError(f"Could not generate an answer: {exc}") from exc
 
-    return RagAnswer(
-        answer=answer.strip(),
-        sources=[s for s in sources if s.score >= MIN_SOURCE_SCORE],
-    )
+    return RagAnswer(answer=answer.strip(), sources=sources)
