@@ -113,6 +113,39 @@ services:
       SITE_URL: ${SITE_URL:-http://localhost:5029}
     restart: unless-stopped
 
+  # Optional local transcription backend.
+  #
+  # Not started by default — it is a 2GB image and downloads model weights on
+  # first use, which is not something a `docker compose up` for a demo should
+  # do without being asked. Bring it up explicitly:
+  #
+  #   docker compose --profile local-whisper up -d
+  #
+  # then point the transcription backend at it in AI settings:
+  #
+  #   Provider    OpenAI
+  #   Base URL    http://whisper:8000/v1
+  #   Model       Systran/faster-whisper-small   (or -medium, -large-v3)
+  #   API key     anything non-empty
+  #
+  # It speaks OpenAI's /v1/audio/transcriptions, so no provider code is
+  # involved: it is the existing OpenAI-compatible client pointed somewhere
+  # else. Note what you give up — Whisper returns no speaker information, so
+  # the diarization that makes the Gemini path good is replaced by attribution
+  # inferred from the text afterwards. The AI settings page reports the two
+  # capabilities separately for exactly this reason.
+  whisper:
+    profiles: ["local-whisper"]
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    environment:
+      # Keep a loaded model resident: reloading weights per request dominates
+      # the runtime of a short call.
+      WHISPER__TTL: "-1"
+    volumes:
+      - howlx_whisper_models:/home/ubuntu/.cache/huggingface/hub
+    restart: unless-stopped
+
 volumes:
   howlx_db:
   howlx_transcripts:
+  howlx_whisper_models:

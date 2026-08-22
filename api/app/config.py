@@ -72,6 +72,37 @@ class RuntimeSettings(BaseModel):
     temperature: float = Field(default=DEFAULT_TEMPERATURE, ge=0.0, le=2.0)
     max_tokens: int = Field(default=DEFAULT_MAX_TOKENS, gt=0, le=32_000)
 
+    # -- transcription backend ------------------------------------------------
+    #
+    # Transcription and analysis used to be welded to one provider, so the only
+    # expressible configurations were "everything on Gemini" or "everything on
+    # OpenAI". The two jobs have nothing in common: one turns audio into text
+    # and wants a speech model, the other reasons over that text and wants a
+    # good LLM. Splitting them makes "local Whisper for the audio, Gemini for
+    # the report" a setting rather than a rewrite — and any OpenAI-compatible
+    # speech endpoint, including a self-hosted one, is reachable by pointing
+    # `transcription_base_url` at it.
+    #
+    # Empty/None means "use the analysis provider", which is what every
+    # existing deployment already does, so this defaults to no change at all.
+
+    #: Provider id for transcription only. None = share the analysis provider.
+    transcription_provider: str | None = None
+    transcription_model: str | None = None
+    transcription_api_key: str = ""
+    transcription_base_url: str | None = None
+
+    @field_validator("transcription_provider")
+    @classmethod
+    def _known_transcription_provider(cls, value: str | None) -> str | None:
+        if value in (None, ""):
+            return None
+        try:
+            get_spec(value)
+        except ProviderError as exc:
+            raise ValueError(str(exc)) from exc
+        return value
+
     @field_validator("ai_provider")
     @classmethod
     def _known_provider(cls, value: str) -> str:
@@ -100,6 +131,33 @@ class RuntimeSettings(BaseModel):
             max_tokens=self.max_tokens,
         )
 
+    @property
+    def uses_separate_transcription_provider(self) -> bool:
+        return bool(self.transcription_provider)
+
+    def to_transcription_config(self, *, fallback_api_key: str = "") -> ProviderConfig:
+        """The config for the transcription backend.
+
+        Returns the analysis config unchanged when no separate backend is
+        configured, so one provider serving both stays the default.
+        """
+        if not self.transcription_provider:
+            return self.to_provider_config(fallback_api_key=fallback_api_key)
+
+        return ProviderConfig(
+            kind=ProviderKind(self.transcription_provider),
+            # A speech endpoint names its model too — whisper-1 against OpenAI,
+            # or whatever a self-hosted service has loaded.
+            model=self.transcription_model or self.llm_model,
+            # A local service usually needs no key, but OpenAI-compatible
+            # clients still send an Authorization header, so an empty string is
+            # not the same as "no key configured".
+            api_key=self.transcription_api_key or fallback_api_key or None,
+            base_url=self.transcription_base_url,
+            temperature=0.0,
+            max_tokens=self.max_tokens,
+        )
+
     def masked(self) -> "RuntimeSettings":
         """A copy safe to return over HTTP.
 
@@ -107,12 +165,22 @@ class RuntimeSettings(BaseModel):
         Anyone who could reach the service could read the credential straight
         out of the response.
         """
-        if not self.api_key:
-            return self
-        tail = self.api_key[-4:] if len(self.api_key) > 4 else ""
-        # ASCII, not a bullet: the masked value round-trips through the admin
-        # form and non-UTF-8 clients mangled the multi-byte character.
-        return self.model_copy(update={"api_key": f"{'*' * 8}{tail}"})
+        def mask(secret: str) -> str:
+            tail = secret[-4:] if len(secret) > 4 else ""
+            # ASCII, not a bullet: the masked value round-trips through the
+            # admin form and non-UTF-8 clients mangled the multi-byte character.
+            return f"{'*' * 8}{tail}"
+
+        updates: dict[str, str] = {}
+        if self.api_key:
+            updates["api_key"] = mask(self.api_key)
+        # The transcription key is a credential too; leaking it because it was
+        # added after the masking was written is precisely the kind of gap this
+        # method exists to close.
+        if self.transcription_api_key:
+            updates["transcription_api_key"] = mask(self.transcription_api_key)
+
+        return self.model_copy(update=updates) if updates else self
 
 
 class Environment:
@@ -168,6 +236,13 @@ class SettingsStore:
     def provider_config(self) -> ProviderConfig:
         return self._settings.to_provider_config(
             fallback_api_key=self._environment.default_api_key_for(self._settings.ai_provider)
+        )
+
+    def transcription_config(self) -> ProviderConfig:
+        """Config for the transcription backend, which may be a different one."""
+        provider = self._settings.transcription_provider or self._settings.ai_provider
+        return self._settings.to_transcription_config(
+            fallback_api_key=self._environment.default_api_key_for(provider)
         )
 
 

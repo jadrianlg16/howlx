@@ -69,16 +69,39 @@ def _validate[T: BaseModel](model: type[T], payload: Any, *, stage: str) -> T:
         raise AnalysisError(stage, f"response did not match the expected shape ({problems})") from exc
 
 
-class CallAnalyzer:
-    """Runs the analysis stages against one configured provider.
+def _attribution_is_consistent(original: list[dict[str, Any]], attributed: Any) -> bool:
+    """Guard against the model rewriting the words instead of labelling them.
 
-    Stateless apart from the provider, so it is safe to construct per request —
+    Only ``speaker`` may change. Anything else means the model paraphrased,
+    dropped or invented a segment, and the result is discarded — a verification
+    control on model output, which is a stronger defence than the prompt asking
+    nicely.
+    """
+    if not isinstance(attributed, list) or len(attributed) != len(original):
+        return False
+    return all(
+        isinstance(new, dict) and (new.get("text") or "").strip() == (old.get("text") or "").strip()
+        for old, new in zip(original, attributed)
+    )
+
+
+class CallAnalyzer:
+    """Runs the analysis stages against its configured providers.
+
+    Two of them, potentially. Turning audio into text and reasoning over that
+    text are different jobs wanting different models, and welding them to one
+    provider made "local Whisper for the audio, Gemini for the report"
+    inexpressible. ``transcriber`` defaults to ``provider``, so one provider
+    doing both remains the default and every existing deployment is unaffected.
+
+    Stateless apart from the providers, so it is safe to construct per request —
     which is what keeps a mid-request settings change from being applied
     halfway through a pipeline.
     """
 
-    def __init__(self, provider: AIProvider) -> None:
+    def __init__(self, provider: AIProvider, transcriber: AIProvider | None = None) -> None:
         self.provider = provider
+        self.transcriber = transcriber or provider
 
     async def transcribe(self, audio_data: bytes, mime_type: str) -> Transcript:
         """Turn audio into a diarized transcript.
@@ -87,15 +110,15 @@ class CallAnalyzer:
         would be analysed, scored and stored as though the conversation had
         actually happened.
         """
-        if not self.provider.capabilities.audio_transcription:
+        if not self.transcriber.capabilities.audio_transcription:
             raise AnalysisError(
                 "transcription",
-                f"provider '{self.provider.name}' cannot transcribe audio — "
+                f"provider '{self.transcriber.name}' cannot transcribe audio — "
                 "switch to Google Gemini or OpenAI in AI settings",
             )
 
         try:
-            raw = await self.provider.transcribe_audio(
+            raw = await self.transcriber.transcribe_audio(
                 audio_data,
                 mime_type,
                 system_prompt=templates.TRANSCRIPTION_SYSTEM_PROMPT,
@@ -104,7 +127,48 @@ class CallAnalyzer:
             raise AnalysisError("transcription", str(exc)) from exc
 
         payload = raw if isinstance(raw, (dict, list)) else _parse_json_object(raw, stage="transcription")
-        return _validate(Transcript, payload, stage="transcription")
+        transcript = _validate(Transcript, payload, stage="transcription")
+
+        # A backend that cannot hear who is speaking hands back one speaker for
+        # the whole call. Infer the turns from the words instead — on the
+        # ANALYSIS model, which is the one meant to reason.
+        if not self.transcriber.capabilities.audio_diarization:
+            transcript = await self._attribute_speakers(transcript)
+
+        return transcript
+
+    async def _attribute_speakers(self, transcript: Transcript) -> Transcript:
+        """Assign speaker labels to timed but unattributed segments.
+
+        Best-effort: an unusable answer leaves the single-speaker attribution
+        alone rather than failing the transcription, because the text and the
+        timings — the parts everything downstream depends on — are already
+        correct.
+        """
+        segments = [seg.model_dump() for seg in transcript.segments]
+        if len(segments) <= 1:
+            return transcript
+
+        try:
+            raw = await self.provider.generate_text(
+                templates.speaker_attribution_prompt(segments),
+                json_mode=True,
+                temperature=0.0,
+            )
+            attributed = json.loads(raw).get("segments")
+        except (ProviderError, json.JSONDecodeError, AttributeError, TypeError) as exc:
+            logger.warning("Speaker attribution failed, keeping raw segments: %s", exc)
+            return transcript
+
+        if not _attribution_is_consistent(segments, attributed):
+            logger.warning("Speaker attribution changed the transcript; discarding it")
+            return transcript
+
+        try:
+            return _validate(Transcript, {"segments": attributed}, stage="speakers")
+        except AnalysisError:
+            logger.warning("Attributed transcript failed validation; keeping raw segments")
+            return transcript
 
     async def generate_report(self, transcript: str) -> CallReport:
         """Produce the structured analysis of a call."""

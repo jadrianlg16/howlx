@@ -52,11 +52,39 @@ async def get_provider() -> AsyncIterator[AIProvider]:
         await provider.aclose()
 
 
+async def get_transcriber() -> AsyncIterator[AIProvider | None]:
+    """The transcription backend, when it is a different one.
+
+    Yields None when transcription shares the analysis provider — the default,
+    and the only thing that was possible before — so the common case builds and
+    closes exactly one provider, as it always did.
+    """
+    settings = settings_store.current
+    if not settings.uses_separate_transcription_provider:
+        yield None
+        return
+
+    try:
+        provider = create_provider(settings_store.transcription_config())
+    except ProviderError as exc:
+        logger.error("Cannot construct the transcription provider: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Transcription provider is not configured: {exc}",
+        ) from exc
+
+    try:
+        yield provider
+    finally:
+        await provider.aclose()
+
+
 async def get_analyzer(
     provider: Annotated[AIProvider, Depends(get_provider)],
+    transcriber: Annotated[AIProvider | None, Depends(get_transcriber)],
 ) -> CallAnalyzer:
-    """The call-analysis pipeline, bound to this request's provider."""
-    return CallAnalyzer(provider)
+    """The call-analysis pipeline, bound to this request's providers."""
+    return CallAnalyzer(provider, transcriber)
 
 
 async def require_admin(

@@ -177,17 +177,36 @@ class OpenAIProvider(OpenAICompatibleProvider):
             "/audio/transcriptions",
             files={
                 "file": ("audio", audio_data, mime_type),
-                "model": (None, "whisper-1"),
+                # The configured model, not a hardcoded "whisper-1".
+                #
+                # OpenAI's hosted endpoint only has whisper-1, so the literal
+                # was invisible there — but any self-hosted service on the same
+                # API names its models differently, and pointing this client at
+                # one is the entire reason the transcription backend is now
+                # configurable. Verified against a local speaches instance:
+                # "whisper-1" is remapped to that service's default and fails
+                # with "Model 'Systran/faster-whisper-large-v3' is not
+                # installed locally", while the configured id transcribes.
+                "model": (None, self.model),
                 "response_format": (None, "verbose_json"),
                 "timestamp_granularities[]": (None, "segment"),
             },
             timeout_seconds=self.transcription_timeout_seconds,
         )
 
-        segments = self._segments_from_whisper(whisper)
-        if len(segments) > 1:
-            segments = await self._attribute_speakers(segments)
-        return json.dumps({"segments": segments})
+        # Deliberately NOT attributed here.
+        #
+        # Whisper returns no speaker information, so somebody has to infer it
+        # from the words — but that is a reasoning task, and this object is the
+        # SPEECH backend. Doing it here meant posting /chat/completions to
+        # whatever served the audio: fine when that is OpenAI, and a 500 the
+        # moment it is a self-hosted speech-only service, which is the entire
+        # point of a configurable transcription backend. It also meant asking
+        # faster-whisper-small to reason about a conversation.
+        #
+        # The pipeline owns the attribution pass now, and runs it on the
+        # ANALYSIS provider. See CallAnalyzer.transcribe.
+        return json.dumps({"segments": self._segments_from_whisper(whisper)})
 
     @staticmethod
     def _segments_from_whisper(whisper: dict[str, Any]) -> list[dict[str, Any]]:
@@ -220,49 +239,6 @@ class OpenAIProvider(OpenAICompatibleProvider):
             }
         ]
 
-    async def _attribute_speakers(
-        self, segments: list[dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """Ask the chat model to assign speaker labels to timed segments.
-
-        Best-effort: if the model returns something unusable we keep the
-        single-speaker attribution rather than failing the whole transcription,
-        because the text and timings — the parts that matter downstream — are
-        already correct.
-        """
-        from ..prompts import templates  # local import avoids a package cycle
-
-        try:
-            raw = await self.generate_text(
-                templates.speaker_attribution_prompt(segments),
-                json_mode=True,
-                temperature=0.0,
-            )
-            attributed = json.loads(raw).get("segments")
-        except (ProviderError, json.JSONDecodeError, AttributeError, TypeError) as exc:
-            logger.warning("Speaker attribution failed, keeping raw segments: %s", exc)
-            return segments
-
-        if not self._attribution_is_consistent(segments, attributed):
-            logger.warning("Speaker attribution changed the transcript; discarding it")
-            return segments
-        return attributed
-
-    @staticmethod
-    def _attribution_is_consistent(
-        original: list[dict[str, Any]], attributed: Any
-    ) -> bool:
-        """Guard against the model rewriting the words instead of labelling them.
-
-        Only the ``speaker`` field may change. Anything else means the model
-        paraphrased, dropped or invented a segment, and the result is discarded.
-        """
-        if not isinstance(attributed, list) or len(attributed) != len(original):
-            return False
-        return all(
-            isinstance(new, dict) and (new.get("text") or "").strip() == old["text"]
-            for old, new in zip(original, attributed)
-        )
 
 
 class LMStudioProvider(OpenAICompatibleProvider):

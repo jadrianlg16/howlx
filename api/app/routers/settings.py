@@ -40,6 +40,10 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> RuntimeSetti
     current = settings_store.current
     if not incoming.api_key or incoming.api_key.startswith("*"):
         incoming.api_key = current.api_key
+    # The transcription backend has its own credential, and it round-trips
+    # through the same form in the same masked form.
+    if not incoming.transcription_api_key or incoming.transcription_api_key.startswith("*"):
+        incoming.transcription_api_key = current.transcription_api_key
 
     try:
         # Construct once up front so a bad combination is rejected here, with a
@@ -53,6 +57,35 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> RuntimeSetti
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     await provider.aclose()
+
+    # Same for the transcription backend when one is configured separately:
+    # finding out it is unusable at save time beats finding out on the next
+    # upload, which is minutes of the user's attention.
+    if incoming.uses_separate_transcription_provider:
+        try:
+            transcriber = create_provider(
+                incoming.to_transcription_config(
+                    fallback_api_key=environment.default_api_key_for(
+                        incoming.transcription_provider or incoming.ai_provider
+                    )
+                )
+            )
+        except ProviderError as exc:
+            raise HTTPException(
+                status_code=400, detail=f"Transcription backend: {exc}"
+            ) from exc
+
+        if not transcriber.capabilities.audio_transcription:
+            await transcriber.aclose()
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Transcription backend '{incoming.transcription_provider}' "
+                    "cannot transcribe audio."
+                ),
+            )
+
+        await transcriber.aclose()
     settings_store.replace(incoming)
     return settings_store.current.masked()
 

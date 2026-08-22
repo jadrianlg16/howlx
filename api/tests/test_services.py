@@ -248,3 +248,129 @@ class TestTranscriptStoragePaths:
 
     def test_normal_id_resolves_inside_the_storage_dir(self):
         assert transcripts._path_for("abc123DEF").parent == transcripts.STORAGE_DIR
+
+
+class TestSeparateTranscriptionBackend:
+    """Transcription and analysis can be different providers.
+
+    They were welded together, so the only expressible configurations were
+    "everything on Gemini" or "everything on OpenAI" — and a local speech
+    service, which is the whole point of running one, could not be reached
+    without also handing it the reasoning work.
+    """
+
+    TRANSCRIPT = '{"segments": [{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0}]}'
+
+    def test_one_provider_still_does_both_by_default(self, fake_provider):
+        provider = fake_provider()
+        analyzer = CallAnalyzer(provider)
+        assert analyzer.transcriber is provider
+
+    async def test_audio_goes_to_the_transcriber_and_not_the_analyst(self, fake_provider):
+        transcriber = fake_provider(transcript=self.TRANSCRIPT)
+        analyst = fake_provider()
+
+        analyzer = CallAnalyzer(analyst, transcriber)
+        transcript = await analyzer.transcribe(b"audio", "audio/ogg")
+
+        assert [seg.text for seg in transcript.segments] == ["hola"]
+        assert transcriber.transcribe_calls == 1
+        # The analysis provider must not have been asked to hear anything.
+        assert analyst.transcribe_calls == 0
+
+    async def test_the_capability_check_reads_the_transcriber(self, fake_provider):
+        # A Claude-shaped analyst paired with a Whisper-shaped transcriber is a
+        # legitimate setup; refusing it because the ANALYST cannot hear audio is
+        # the exact confusion this split removes.
+        deaf_analyst = fake_provider(capabilities=Capabilities(audio_transcription=False))
+        hearing_transcriber = fake_provider(
+            transcript=self.TRANSCRIPT,
+            capabilities=Capabilities(audio_transcription=True),
+        )
+
+        analyzer = CallAnalyzer(deaf_analyst, hearing_transcriber)
+        transcript = await analyzer.transcribe(b"audio", "audio/ogg")
+        assert len(transcript.segments) == 1
+
+    async def test_a_deaf_transcriber_is_refused_by_name(self, fake_provider):
+        analyzer = CallAnalyzer(
+            fake_provider(),
+            fake_provider(capabilities=Capabilities(audio_transcription=False)),
+        )
+
+        with pytest.raises(AnalysisError) as excinfo:
+            await analyzer.transcribe(b"audio", "audio/ogg")
+
+        assert excinfo.value.stage == "transcription"
+
+
+class TestUndiarizedTranscriptionIsAttributedByTheAnalyst:
+    """Whisper hands back one speaker; the ANALYSIS model works out the turns.
+
+    That pass used to live inside the OpenAI provider, which meant posting
+    /chat/completions to whatever served the audio. Against OpenAI that is the
+    same host and it worked; against a self-hosted speech-only service it is a
+    500, and it asked faster-whisper-small to reason about a conversation.
+    Reproduced live before the move: "POST /v1/chat/completions 500 Internal
+    Server Error" from the local speaches container.
+    """
+
+    UNDIARIZED = (
+        '{"segments": ['
+        '{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0},'
+        '{"speaker": "SPEAKER_00", "text": "buenas", "start": 1.0, "end": 2.0}'
+        ']}'
+    )
+    ATTRIBUTED = (
+        '{"segments": ['
+        '{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0},'
+        '{"speaker": "SPEAKER_01", "text": "buenas", "start": 1.0, "end": 2.0}'
+        ']}'
+    )
+
+    async def test_the_analyst_attributes_when_the_transcriber_cannot(self, fake_provider):
+        transcriber = fake_provider(
+            transcript=self.UNDIARIZED,
+            capabilities=Capabilities(audio_transcription=True, audio_diarization=False),
+        )
+        analyst = fake_provider(responses=[self.ATTRIBUTED])
+
+        transcript = await CallAnalyzer(analyst, transcriber).transcribe(b"a", "audio/ogg")
+
+        assert [seg.speaker for seg in transcript.segments] == ["SPEAKER_00", "SPEAKER_01"]
+        # The reasoning went to the analyst, not to the speech backend.
+        assert len(analyst.text_calls) == 1
+        assert transcriber.text_calls == []
+
+    async def test_a_diarizing_transcriber_is_trusted(self, fake_provider):
+        transcriber = fake_provider(
+            transcript=self.UNDIARIZED,
+            capabilities=Capabilities(audio_transcription=True, audio_diarization=True),
+        )
+        analyst = fake_provider(responses=[self.ATTRIBUTED])
+
+        transcript = await CallAnalyzer(analyst, transcriber).transcribe(b"a", "audio/ogg")
+
+        # Gemini heard the speakers; second-guessing it from the text would be
+        # strictly worse and costs a call.
+        assert [seg.speaker for seg in transcript.segments] == ["SPEAKER_00", "SPEAKER_00"]
+        assert analyst.text_calls == []
+
+    async def test_a_paraphrasing_attribution_is_discarded(self, fake_provider):
+        transcriber = fake_provider(
+            transcript=self.UNDIARIZED,
+            capabilities=Capabilities(audio_transcription=True, audio_diarization=False),
+        )
+        rewritten = (
+            '{"segments": ['
+            '{"speaker": "SPEAKER_00", "text": "hello", "start": 0.0, "end": 1.0},'
+            '{"speaker": "SPEAKER_01", "text": "hi", "start": 1.0, "end": 2.0}'
+            ']}'
+        )
+        analyst = fake_provider(responses=[rewritten])
+
+        transcript = await CallAnalyzer(analyst, transcriber).transcribe(b"a", "audio/ogg")
+
+        # Words changed, so the labels are not trustworthy either.
+        assert [seg.text for seg in transcript.segments] == ["hola", "buenas"]
+        assert [seg.speaker for seg in transcript.segments] == ["SPEAKER_00", "SPEAKER_00"]

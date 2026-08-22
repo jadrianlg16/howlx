@@ -27,6 +27,7 @@ from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 
 from ..config import TranscriptionEngine, settings_store
 from ..dependencies import AnalyzerDep
+from ..providers import ProviderConfig, ProviderError, create_provider
 from ..services import AnalysisError, CallAnalyzer, NoAudioTrack, apply_speaker_mappings
 from ..services import audio as audio_service
 from ..services import media as media_service
@@ -209,7 +210,6 @@ async def upload_audio(analyzer: AnalyzerDep, file: UploadFile = File(...)) -> d
 @router.post("/upload/start")
 async def start_upload(
     background: BackgroundTasks,
-    analyzer: AnalyzerDep,
     file: UploadFile = File(...),
 ) -> dict[str, str]:
     """Accept a recording and return immediately with an id to poll.
@@ -235,10 +235,29 @@ async def start_upload(
     request_id = request_tracker.create()
     request_tracker.mark_processing(request_id, STAGE_RECEIVING)
 
+    # Configs, not providers.
+    #
+    # A provider injected as a request dependency is closed when the REQUEST
+    # ends, and a background task by definition runs after that — so the task
+    # inherited an already-closed HTTP client and died with "Cannot send a
+    # request, as the client has been closed". It went unnoticed while
+    # everything ran on Gemini, whose SDK-backed aclose() is a no-op; the
+    # moment transcription pointed at an HTTP service it failed on the first
+    # upload. The task builds and closes its own providers.
+    #
+    # Snapshotting the config here also preserves the property the request
+    # dependency had: a settings change made mid-analysis cannot alter a
+    # pipeline that is already running.
+    settings = settings_store.current
     background.add_task(
         _analyse_in_background,
         request_id=request_id,
-        analyzer=analyzer,
+        analysis_config=settings_store.provider_config(),
+        transcription_config=(
+            settings_store.transcription_config()
+            if settings.uses_separate_transcription_provider
+            else None
+        ),
         temp_path=temp_path,
         filename=file.filename,
         mime_type=mime_type,
@@ -250,12 +269,26 @@ async def start_upload(
 async def _analyse_in_background(
     *,
     request_id: str,
-    analyzer: CallAnalyzer,
+    analysis_config: ProviderConfig,
+    transcription_config: ProviderConfig | None,
     temp_path: Path,
     filename: str | None,
     mime_type: str,
 ) -> None:
+    provider = None
+    transcriber = None
+
     try:
+        try:
+            provider = create_provider(analysis_config)
+            if transcription_config is not None:
+                transcriber = create_provider(transcription_config)
+        except ProviderError as exc:
+            request_tracker.mark_failed(request_id, f"Provider is not configured: {exc}")
+            return
+
+        analyzer = CallAnalyzer(provider, transcriber)
+
         envelope = await run_analysis(
             analyzer,
             temp_path,
@@ -273,6 +306,10 @@ async def _analyse_in_background(
         logger.exception("Unexpected failure analysing %s", filename)
         request_tracker.mark_failed(request_id, f"Unexpected error: {exc}")
     finally:
+        if transcriber is not None:
+            await transcriber.aclose()
+        if provider is not None:
+            await provider.aclose()
         temp_path.unlink(missing_ok=True)
 
 

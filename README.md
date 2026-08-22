@@ -165,6 +165,32 @@ just as stuck. The seed creates that whole chain, plus six companies, six
 clients and three analysed calls so Logs, Call Analysis and the Feedback
 Manager have something to render. See [db/init/README.md](db/init/README.md).
 
+### Running transcription locally
+
+Transcription and analysis are separate backends. Left alone, one provider does
+both — the default, and what every earlier version did. Point them apart and
+the audio never leaves the machine:
+
+```bash
+docker compose --profile local-whisper up -d
+```
+
+Then in **AI settings → Transcription backend**: provider `openai`, base URL
+`http://whisper:8000/v1`, model `Systran/faster-whisper-small`, and any
+non-empty API key. The service speaks OpenAI's `/v1/audio/transcriptions`, so
+no provider code is involved — it is the existing OpenAI-compatible client
+pointed somewhere else. Download a model into it once:
+
+```bash
+curl -X POST http://localhost:8000/v1/models/Systran/faster-whisper-small
+```
+
+Measured on this machine, CPU only: 2:06 of Spanish in 22s, no API cost and no
+quota. **What you give up is diarization.** Whisper returns no speaker
+information at all, so the turns are inferred from the words afterwards by the
+analysis model — weaker than Gemini, which hears the voices. The settings page
+reports the two capabilities separately for exactly this reason.
+
 ### Free-tier quota is the first thing you'll hit
 
 One upload spends three model calls, so a free key runs out faster than you'd

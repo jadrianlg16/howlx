@@ -38,14 +38,25 @@ class FakeProvider(AIProvider):
         audio_transcription=True, native_json_mode=True, system_instructions=True
     )
 
-    def __init__(self, *, responses: Sequence[str] = (), transcript: str = "") -> None:
+    def __init__(
+        self,
+        *,
+        responses: Sequence[str] = (),
+        transcript: str = "",
+        # Overridable so a test can build a provider that cannot hear — the
+        # analyst half of a split transcription/analysis setup.
+        capabilities: Capabilities | None = None,
+    ) -> None:
         super().__init__(
             ProviderConfig(kind=ProviderKind.GOOGLE, model="fake-model", api_key="k")
         )
         self._responses = list(responses)
         self._transcript = transcript
+        if capabilities is not None:
+            self.capabilities = capabilities
         self.text_calls: list[dict] = []
         self.chat_calls: list[list[Message]] = []
+        self.transcribe_calls = 0
 
     def _next(self) -> str:
         return self._responses.pop(0) if self._responses else ""
@@ -61,6 +72,7 @@ class FakeProvider(AIProvider):
         return self._next()
 
     async def transcribe_audio(self, audio_data, mime_type, *, system_prompt=None):
+        self.transcribe_calls += 1
         return self._transcript
 
 

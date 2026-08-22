@@ -149,15 +149,18 @@ class TestWhisperSegments:
         assert {s["speaker"] for s in segments} == {"SPEAKER_00"}
 
     def test_attribution_is_rejected_if_it_rewrites_the_text(self):
-        from app.providers.openai_compatible import OpenAIProvider
+        # The guard moved to the pipeline with the attribution pass it protects:
+        # inferring speakers from words is a reasoning task and belongs on the
+        # analysis model, not on whatever served the audio.
+        from app.services.analysis import _attribution_is_consistent
 
         original = [{"speaker": "SPEAKER_00", "text": "hello", "start": 0.0, "end": 1.0}]
         paraphrased = [{"speaker": "SPEAKER_01", "text": "hi there", "start": 0.0, "end": 1.0}]
         relabelled = [{"speaker": "SPEAKER_01", "text": "hello", "start": 0.0, "end": 1.0}]
 
-        assert not OpenAIProvider._attribution_is_consistent(original, paraphrased)
-        assert OpenAIProvider._attribution_is_consistent(original, relabelled)
-        assert not OpenAIProvider._attribution_is_consistent(original, original + original)
+        assert not _attribution_is_consistent(original, paraphrased)
+        assert _attribution_is_consistent(original, relabelled)
+        assert not _attribution_is_consistent(original, original + original)
 
 
 class TestGoogleRetries:
@@ -360,3 +363,46 @@ class TestTranscriptionOutputCeiling:
             text = "done"
 
         assert self._provider()._text_of(Response()) == "done"
+
+
+class TestTranscriptionModelId:
+    """The transcription request must name the CONFIGURED model.
+
+    It was hardcoded to "whisper-1", which is invisible against OpenAI's hosted
+    endpoint because that is the only model it has. Point the same client at a
+    self-hosted service on the same API — which is the entire reason the
+    transcription backend is configurable — and the literal is wrong. Verified
+    against a local speaches instance: "whisper-1" is remapped to that
+    service's default and fails with "Model 'Systran/faster-whisper-large-v3'
+    is not installed locally".
+    """
+
+    async def test_the_configured_model_is_sent(self):
+        import httpx
+
+        from app.providers.openai_compatible import OpenAIProvider
+
+        seen: dict[str, object] = {}
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            seen["body"] = request.content
+            return httpx.Response(
+                200,
+                json={"segments": [{"text": "hola", "start": 0.0, "end": 1.0}]},
+            )
+
+        provider = OpenAIProvider(
+            ProviderConfig(
+                kind=ProviderKind.OPENAI,
+                model="Systran/faster-whisper-small",
+                api_key="k",
+                base_url="http://whisper:8000/v1",
+            )
+        )
+        provider._transport._client._transport = httpx.MockTransport(handler)
+
+        await provider.transcribe_audio(b"RIFF", "audio/wav")
+
+        body = bytes(seen["body"])
+        assert b"Systran/faster-whisper-small" in body
+        assert b"whisper-1" not in body

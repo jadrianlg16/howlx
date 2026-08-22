@@ -30,6 +30,11 @@ interface AppSettings {
   transcription_engine: string;
   temperature: number;
   max_tokens: number;
+  /** Empty means "transcribe with the analysis provider", which is the default. */
+  transcription_provider: string;
+  transcription_model: string;
+  transcription_api_key: string;
+  transcription_base_url: string;
 }
 
 interface TestProviderResponse {
@@ -65,7 +70,11 @@ const AIProviderSettings: React.FC = () => {
     llm_model: 'gemini-2.5-flash',
     transcription_engine: 'ai_provider',
     temperature: 0.1,
-    max_tokens: 4000
+    max_tokens: 4000,
+    transcription_provider: '',
+    transcription_model: '',
+    transcription_api_key: '',
+    transcription_base_url: ''
   });
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -430,6 +439,96 @@ const AIProviderSettings: React.FC = () => {
                 />
               )}
             </div>
+          </div>
+        </div>
+
+        {/*
+          Transcription backend.
+
+          Turning audio into text and reasoning over that text are different
+          jobs wanting different models, and they used to be welded to one
+          provider — so "local Whisper for the audio, Gemini for the report"
+          was inexpressible. Left empty, one provider does both, exactly as
+          before.
+        */}
+        <div className="mb-8 p-6 bg-gradient-to-r from-sky-50 to-cyan-50 rounded-xl border border-sky-200">
+          <h2 className="text-xl font-semibold text-gray-800 mb-1">Transcription backend</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Opcional. Déjalo en “Same as the analysis provider” para que un solo
+            proveedor haga todo.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Provider
+              </label>
+              <select
+                value={settings.transcription_provider}
+                onChange={(e) => handleInputChange('transcription_provider', e.target.value)}
+                className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+              >
+                <option value="">Same as the analysis provider</option>
+                {Object.entries(providerInfo)
+                  .filter(([, info]) => info.supportsAudio)
+                  .map(([id, info]) => (
+                    <option key={id} value={id}>{id}</option>
+                  ))}
+              </select>
+            </div>
+
+            {settings.transcription_provider && (
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Model
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.transcription_model}
+                    onChange={(e) => handleInputChange('transcription_model', e.target.value)}
+                    placeholder="whisper-1 · Systran/faster-whisper-small"
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Base URL
+                  </label>
+                  <input
+                    type="text"
+                    value={settings.transcription_base_url}
+                    onChange={(e) => handleInputChange('transcription_base_url', e.target.value)}
+                    placeholder="http://whisper:8000/v1"
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Cualquier servicio compatible con la API de audio de OpenAI,
+                    incluido uno propio.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    API Key
+                  </label>
+                  <input
+                    type="password"
+                    value={settings.transcription_api_key}
+                    onChange={(e) => handleInputChange('transcription_api_key', e.target.value)}
+                    placeholder="Un servicio local acepta cualquier valor"
+                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                  />
+                </div>
+
+                <div className="md:col-span-2 text-sm text-gray-600 bg-white/70 rounded-lg p-3 border border-sky-100">
+                  {providerInfo[settings.transcription_provider]?.supportsDiarization
+                    ? 'Este backend separa a los hablantes desde el audio.'
+                    : 'Este backend no oye a los hablantes: los turnos se infieren del texto con el modelo de análisis, que es más débil en llamadas con varias voces.'}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
