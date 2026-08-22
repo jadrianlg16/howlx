@@ -46,6 +46,13 @@ class RequestStatus(str, Enum):
 class TrackedRequest:
     request_id: str
     status: RequestStatus = RequestStatus.PENDING
+    #: Which step of a multi-stage job is running.
+    #:
+    #: "processing" is true for the whole of an upload analysis and says
+    #: nothing useful for two minutes. An upload spends most of that time in
+    #: one of three named stages, and on a phone a silent spinner that long
+    #: reads as a crash rather than as work.
+    stage: str | None = None
     result: dict[str, Any] | None = None
     error: str | None = None
     created_at: float = field(default_factory=time.monotonic)
@@ -55,6 +62,7 @@ class TrackedRequest:
         return {
             "request_id": self.request_id,
             "status": self.status.value,
+            "stage": self.stage,
             "result": self.result,
             "error": self.error,
         }
@@ -85,8 +93,12 @@ class RequestTracker:
             tracked = self._requests.get(request_id)
             return tracked.to_dict() if tracked else None
 
-    def mark_processing(self, request_id: str) -> None:
-        self._update(request_id, status=RequestStatus.PROCESSING)
+    def mark_processing(self, request_id: str, stage: str | None = None) -> None:
+        self._update(request_id, status=RequestStatus.PROCESSING, stage=stage)
+
+    def mark_stage(self, request_id: str, stage: str) -> None:
+        """Move a running job to its next named step."""
+        self._update(request_id, status=RequestStatus.PROCESSING, stage=stage)
 
     def mark_completed(self, request_id: str, result: dict[str, Any]) -> None:
         self._update(request_id, status=RequestStatus.COMPLETED, result=result)
@@ -99,6 +111,7 @@ class RequestTracker:
         request_id: str,
         *,
         status: RequestStatus,
+        stage: str | None = None,
         result: dict[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
@@ -110,6 +123,8 @@ class RequestTracker:
                 logger.warning("Tracked request %s disappeared before it finished", request_id)
                 return
             tracked.status = status
+            if stage is not None:
+                tracked.stage = stage
             if result is not None:
                 tracked.result = result
             if error is not None:

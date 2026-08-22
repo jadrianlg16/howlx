@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Upload, X } from 'lucide-react';
+import { AnalysisProgress } from './analysisProgress';
 
 interface Props {
   onClose: () => void;
   onUpload: (file: File) => void; // The parent will handle the actual POST request
+  /** Stage reported by the running analysis, or null when nothing is running. */
+  stage?: string | null;
 }
 
-export const UploadModal: React.FC<Props> = ({ onClose, onUpload }) => {
+export const UploadModal: React.FC<Props> = ({ onClose, onUpload, stage = null }) => {
   const [uploading, setUploading] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -61,21 +64,10 @@ export const UploadModal: React.FC<Props> = ({ onClose, onUpload }) => {
             </div>
           </>
         ) : (
-          <div>
-            <p className="text-gray-700 mb-2">Cargando archivo...</p>
-            <div className="w-full bg-gray-200 rounded-full h-2.5">
-              {/* 
-                Real progress is trickier without XHR. If you want a real progress bar, 
-                you can implement it with onUploadProgress or a dedicated solution. 
-                Here, we’ll just show a simple “indeterminate” bar.
-              */}
-              <div
-                className="bg-purple-500 h-2.5 rounded-full transition-all duration-300"
-                style={{ width: `100%` }}
-              ></div>
-            </div>
-            <p className="text-right text-sm text-gray-500 mt-1">Procesando...</p>
-          </div>
+          // Was an indeterminate bar pinned at 100% under the word
+          // "Procesando…" — the same picture whether the model was working,
+          // rate-limited or dead. The API reports its stage now.
+          <AnalysisProgress stage={stage} />
         )}
       </div>
     </div>

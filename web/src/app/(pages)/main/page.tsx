@@ -13,6 +13,7 @@ import { useSession } from "next-auth/react";
 import { RecordModal } from "@/app/_components/main/recordModal";
 import NewCallModal from "@/app/_components/main/newCallModal";
 import toast from "react-hot-toast";
+import { ANALYSIS_STAGES } from "@/app/_components/main/analysisProgress";
 import { api } from "@/trpc/react";
 // import { generateDummyFiles } from "howl/app/_components/main/dummyData/dummyFiles"; // We can remove or keep
 
@@ -76,6 +77,8 @@ export default function MainPage() {
 
   const utils = api.useUtils();
   const [loadingSavedCallId, setLoadingSavedCallId] = useState<number | null>(null);
+  /** Which step the running analysis reported last, for the modals. */
+  const [analysisStage, setAnalysisStage] = useState<string | null>(null);
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(253);
   const [rightPanelWidth, setRightPanelWidth] = useState(300);
@@ -97,32 +100,73 @@ export default function MainPage() {
   /**
    * Actually performs the POST to the backend.
    */
+  /** How long to keep polling before deciding the job is not coming back. */
+  const ANALYSIS_TIMEOUT_MS = 15 * 60 * 1000;
+  const POLL_INTERVAL_MS = 1500;
+
+  const readDetail = async (response: Response) =>
+    response
+      .json()
+      .then((body: { detail?: string; error?: string }) => body?.detail ?? body?.error)
+      .catch(() => null);
+
   const completeUpload = async (file: File) => {
     try {
+      setAnalysisStage(ANALYSIS_STAGES[0]);
+
       const formData = new FormData();
       formData.append("file", file);
 
-      // http://localhost:443/upload
-      // Adjust the URL as needed: if backend is on another port or domain
-      const response = await fetch("/api/analyze", {
+      // Start-and-poll rather than one long request. The analysis takes
+      // minutes; holding a connection open for it meant the browser had
+      // nothing to show but an indeterminate bar, and no way to distinguish a
+      // slow model from a dead one.
+      const started = await fetch("/api/analyze/start", {
         method: "POST",
-        body: formData
+        body: formData,
       });
-      if (!response.ok) {
-        // The API fails a stage loudly rather than storing a placeholder, and
-        // says which stage in `detail` — "transcription failed: …", the quota
-        // message, the switch-provider directive. All of that used to be
-        // thrown away and replaced with one identical alert telling the user
-        // to open the console.
-        const detail = await response
-          .json()
-          .then((body: { detail?: string; error?: string }) => body?.detail ?? body?.error)
-          .catch(() => null);
-        throw new Error(detail ?? `Error ${response.status} ${response.statusText}`);
+
+      if (!started.ok) {
+        const detail = await readDetail(started);
+        throw new Error(detail ?? `Error ${started.status} ${started.statusText}`);
       }
 
-      // The backend already sends JSON shaped like our FileData interface
-      const data = await response.json() as FileData;
+      const { request_id: requestId } = (await started.json()) as { request_id: string };
+
+      const deadline = Date.now() + ANALYSIS_TIMEOUT_MS;
+      let data: FileData | null = null;
+
+      while (data === null) {
+        if (Date.now() > deadline) {
+          throw new Error(
+            "El análisis está tardando demasiado. Vuelve a intentarlo o revisa el estado del servicio.",
+          );
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+
+        const poll = await fetch(`/api/analyze/status/${requestId}`, { cache: "no-store" });
+        if (!poll.ok) {
+          const detail = await readDetail(poll);
+          throw new Error(detail ?? `Error ${poll.status} consultando el análisis`);
+        }
+
+        const status = (await poll.json()) as {
+          status: string;
+          stage: string | null;
+          result: FileData | null;
+          error: string | null;
+        };
+
+        setAnalysisStage(status.stage);
+
+        if (status.status === "failed") {
+          throw new Error(status.error ?? "El análisis falló");
+        }
+        if (status.status === "completed" && status.result) {
+          data = status.result;
+        }
+      }
 
       // Insert the newly returned FileData, keeping only the most recent MAX_STORED_FILES
       setFiles((prev) => {
@@ -139,6 +183,7 @@ export default function MainPage() {
       console.error("Error uploading file:", error);
       toast.error(`No se pudo analizar la llamada: ${detail}`, { duration: 8000 });
     } finally {
+      setAnalysisStage(null);
       closeUploadModal(); // Hide the modal even if there's an error
       closeRecordingModal();
     }
@@ -331,8 +376,8 @@ export default function MainPage() {
       </ResizablePanel>
 
       {/* Modal de carga */}
-      {showUploadModal && <UploadModal onClose={closeUploadModal} onUpload={completeUpload} />}
-      {showRecordModal && <RecordModal onClose={closeRecordingModal} onUpload={completeUpload} />}
+      {showUploadModal && <UploadModal onClose={closeUploadModal} onUpload={completeUpload} stage={analysisStage} />}
+      {showRecordModal && <RecordModal onClose={closeRecordingModal} onUpload={completeUpload} stage={analysisStage} />}
       {showNewCallModal && <NewCallModal onClose={closeNewCallModal} onUpload={handleUploadModalOpen} onRecord={handleRecordModalOpen} />}
     </div>
   );
