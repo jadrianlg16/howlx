@@ -18,7 +18,7 @@
 
 A call-intelligence platform for a consulting firm's customer-service org. A consultant uploads or records a customer call; the system transcribes it with speaker diarization, then generates a structured report — summary, coaching feedback, key topics, emotions, sentiment, risk words, a 0–5 rating and a category. Reports are saved against a client, company and consultant, so the platform accumulates a searchable history powering call logs, satisfaction dashboards and cross-call analytics. On top of that history sit three AI tools: a per-client pre-call briefing, a per-consultant performance coach with period-over-period deltas, and a RAG Q&A that answers free-form questions across selected calls with quoted, cited transcript segments. Access is role-scoped: consultants see their own calls, supervisors see their supervisees, administrators see everything.
 
-Built as a Tec de Monterrey capstone with NEORIS Digital Consulting as industry partner (`web/README.md:5`), against a formal requirements doc of 15 numbered functional requirements (`web/docs/requirements/Requirements.pdf`, RF001–RF015).
+Built as a Tec de Monterrey capstone with NEORIS Digital Consulting as industry partner (`web/README.md:5`), against a formal requirements doc of 15 numbered functional requirements (RF001–RF015). That document, and the rest of the course deliverables this file cited, are not published with the repository — they are the team's coursework and carry six people's names.
 
 ### Feature list
 
@@ -79,14 +79,14 @@ Persistence is split three ways: analysis results cached as JSON files in `trans
 ### What's genuinely good (portfolio material)
 
 - **Pluggable LLM provider layer** — six implementations behind a factory, swappable at runtime with no restart, plus a `/test_provider` probe and a 489-line admin UI (`ai_providers.py:27-662`, `main.py:131-208`, `AIProviderSettings.tsx`). Strongest engineering in the repo.
-- **Prompt-injection hardening** in `SecurePromptManager` — explicit SECURITY RULES in every system prompt, transcript scrubbing (`secure_prompts.py:189-209`), 50k cap, Pydantic-validated responses with deterministic fallbacks (`234-351`). There's a matching `web/docs/testing/PruebasSeguridad.pdf`.
+- **Prompt-injection hardening** in `SecurePromptManager` — explicit SECURITY RULES in every system prompt, transcript scrubbing (`secure_prompts.py:189-209`), 50k cap, Pydantic-validated responses with deterministic fallbacks (`234-351`). The team's security-testing deliverable covered it; that document is not published here.
 - **Async RAG with request tracking** — `/rag_chat/start` returns a UUID immediately, BackgroundTask runs the pipeline, `/rag_chat/status/{id}` reports state, tracker self-cleans at 24h (`request_tracker.py:35-171`, `main.py:523-554`).
 - **RAG answers carry real attribution** — each source keeps its original speaker-labeled segments and a score (`rag_chat.py:174-199, 347-365`).
 - **RBAC derived from graph tables** (`administration`, `supervision`) instead of a role column, so effective role is computed per request (`roles/utils.ts:4-46`, `schema.prisma:179-186`).
 - **Dual-source in-browser recorder** (`recording.tsx:38-60`).
 - **Three-tier metadata fallback** — mutagen → `wave` → `ffprobe` (`main.py:242-300`).
 - **Real test + CI presence** — 12 pytest modules (~2,000 lines) under `api/tests/`, Cypress e2e + Jest under `web/tests/`, wired into `web/.github/workflows/ci.yml` and `api/.github/workflows/cicd.yml`.
-- **Real documentation assets** — `web/docs/requirements/Requirements.pdf` (RF001–RF015 mapped to sprints, 6 non-functional, user stories, acceptance criteria), `web/docs/architecture/Diagram.png` (proper deployment diagram), plus Planning / LeccionesAprendidas / testing / security PDFs.
+- **Real documentation assets** — a requirements spec (RF001–RF015 mapped to sprints, 6 non-functional, user stories, acceptance criteria), planning, lessons-learned, acceptance-test and security-test deliverables, and `web/docs/architecture/Diagram.png` (proper deployment diagram). Only the diagram is published; the deliverables are unpublished coursework.
 
 ---
 
