@@ -221,16 +221,17 @@ class ProviderConfig:
     #: Output ceiling for transcription only. See the constant for why it is
     #: not the same number as ``max_tokens``.
     transcription_max_tokens: int = DEFAULT_TRANSCRIPTION_MAX_TOKENS
-    #: Input context window, in tokens. ``None`` means "whatever the backend
-    #: defaults to".
+    #: Ceiling on the input context window, in tokens. ``None`` means no
+    #: ceiling.
     #:
     #: Only local runtimes take this: a hosted model's context is fixed by the
     #: vendor, but Ollama defaults to a small window (4k unless the operator
     #: raised OLLAMA_CONTEXT_LENGTH) and **silently truncates** anything longer.
     #: A call transcript passes 4k tokens after a few minutes of speech, so the
-    #: report was being written from the tail of the conversation with no error
-    #: anywhere — the single most likely reason a local model produces a
-    #: plausible report about the wrong thing.
+    #: provider asks for the smallest window that holds each request (see
+    #: :mod:`app.prompt_budget`), and this ceiling is the most it will ask for.
+    #: Callers that can split their input use the same ceiling to decide when
+    #: to.
     context_window: int | None = None
     #: Per-request ceiling, honoured by every provider. Transcription uses a
     #: longer one of its own: audio uploads are minutes long and legitimately

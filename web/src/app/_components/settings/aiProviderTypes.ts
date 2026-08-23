@@ -179,6 +179,29 @@ export const humanContext = (tokens: number | null): string => {
   return tokens >= 1000 ? `${Math.round(tokens / 1000)}k ctx` : `${tokens} ctx`;
 };
 
+/** What the selected model says its own context window is, once discovery has run. */
+export function advertisedContext(
+  options: DiscoveredModel[],
+  modelId: string,
+): number | null {
+  return options.find((m) => m.id === modelId.trim())?.context_length ?? null;
+}
+
+/**
+ * The model's advertised context, when the chosen ceiling exceeds it.
+ *
+ * Worth saying, because the two numbers look interchangeable and are not: a
+ * ceiling above what the model was trained for is clamped by the runtime
+ * without a word, so the administrator believes they configured headroom they
+ * do not have, and long calls are split at a threshold they did not choose.
+ */
+export function contextOverModel(
+  ceiling: number,
+  advertised: number | null,
+): number | null {
+  return ceiling > 0 && advertised && ceiling > advertised ? advertised : null;
+}
+
 /**
  * One spelling per endpoint, the way the API keys its saved keys: lower-case
  * scheme and host, no trailing slash, no fragment. Mirrors `normalise_url` in

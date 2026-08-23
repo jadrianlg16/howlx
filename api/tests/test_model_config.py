@@ -166,11 +166,17 @@ class TestModelInfo:
 
 
 class TestContextWindow:
-    def test_num_ctx_is_sent_when_configured(self):
+    def test_the_setting_caps_the_window_rather_than_fixing_it(self):
+        # Changed from "num_ctx == the setting" once the cost of an oversized
+        # window was measured: the KV cache is allocated for the window
+        # declared, not the tokens used, so sending 32768 for every request
+        # halved throughput on short ones. The setting is now a ceiling and the
+        # window is derived per request — see tests/test_prompt_budget.py.
         provider = OllamaProvider(ollama_cfg(context_window=32768))
-        assert provider._options(None)["num_ctx"] == 32768
+        window = provider._options(None, "a short prompt")["num_ctx"]
+        assert window <= 32768
 
-    def test_num_ctx_is_omitted_when_unset(self):
+    def test_num_ctx_is_omitted_when_there_is_nothing_to_size_from(self):
         # Absent, not zero: Ollama must keep its own default rather than be
         # handed a number this application invented.
         assert "num_ctx" not in OllamaProvider(ollama_cfg())._options(None)

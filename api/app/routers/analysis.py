@@ -121,6 +121,7 @@ async def run_analysis(
 
     stage(STAGE_REPORT)
     report = await analyzer.generate_report(transcript.as_dialogue())
+    analysis_parts = analyzer.report_windows
 
     transcript_id = uuid.uuid4().hex
     segments = [segment.model_dump() for segment in transcript.segments]
@@ -146,7 +147,7 @@ async def run_analysis(
         # cost the user an analysis they already paid for.
         logger.warning("Could not cache analysis %s: %s", transcript_id, exc)
 
-    return {
+    envelope: dict[str, object] = {
         "id": transcript_id,
         "name": filename,
         "date": recorded_at,
@@ -156,6 +157,24 @@ async def run_analysis(
         "report": report.model_dump(),
         "transcript": segments,
     }
+
+    # Say so when the call was too long to read in one piece.
+    #
+    # A report assembled from parts is a weaker report than one written from the
+    # whole conversation — anything that only shows up by comparing minute five
+    # with minute fifty is not visible to it. That is a reasonable trade for
+    # being able to analyse a two-hour call at all, and an unreasonable one to
+    # make silently, because the report reads identically either way.
+    if analysis_parts > 1:
+        envelope["analysis_parts"] = analysis_parts
+        envelope["notice"] = (
+            f"This call was too long for the configured context window, so it "
+            f"was read in {analysis_parts} parts and scored from the notes of "
+            "each. Raise the context window in AI settings, or use a model with "
+            "a larger one, to have it read in one pass."
+        )
+
+    return envelope
 
 
 def _reject_unimplemented_engine() -> None:

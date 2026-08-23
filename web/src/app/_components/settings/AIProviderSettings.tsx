@@ -2,7 +2,9 @@ import React from "react";
 import { Settings, Save, TestTube, RefreshCw, Info } from "lucide-react";
 
 import { AdvancedSettingsSection } from "./advancedSettingsSection";
+import { advertisedContext } from "./aiProviderTypes";
 import { ApiKeyField } from "./apiKeyField";
+import { ContextWindowField } from "./contextWindowField";
 import { ModelField } from "./modelField";
 import { StatusMessage } from "./statusMessage";
 import { TranscriptionBackendSection } from "./transcriptionBackendSection";
@@ -152,35 +154,15 @@ const AIProviderSettings: React.FC = () => {
 
             {/* Context window: local runtimes only. See RuntimeSettings.context_window. */}
             {currentProviderInfo?.acceptsContextWindow && (
-              <div className="md:col-span-2">
-                <label
-                  htmlFor="context-window"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                  Ventana de contexto (tokens)
-                </label>
-                <input
-                  id="context-window"
-                  type="number"
-                  min={0}
-                  step={1024}
-                  value={settings.context_window}
-                  onChange={(e) =>
-                    ai.setNumberField("context_window", e.target.value, 0)
-                  }
-                  placeholder="0 = el valor por defecto del runtime"
-                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-green-500"
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  Ollama recorta un prompt más largo{" "}
-                  <strong>sin dar ningún error</strong>, así que con su ventana
-                  de 4k una llamada de más de unos minutos se analiza solo por
-                  su final y el reporte suena convincente aunque no lo sea. 0
-                  deja el valor por defecto de Ollama; súbela al menos a la
-                  longitud de tu transcripción más larga, dentro de lo que
-                  soporte el modelo.
-                </p>
-              </div>
+              <ContextWindowField
+                value={settings.context_window}
+                onChange={(raw) => ai.setNumberField("context_window", raw, 0)}
+                model={settings.llm_model}
+                modelContextLength={advertisedContext(
+                  ai.modelOptions,
+                  settings.llm_model,
+                )}
+              />
             )}
           </div>
         </div>

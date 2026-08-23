@@ -16,8 +16,9 @@ import logging
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
+from .. import prompt_budget
 from ._http import HttpTransport, extract_text
 from .base import (
     AIProvider,
@@ -104,16 +105,85 @@ class OllamaProvider(AIProvider):
             max_retries=config.max_retries,
         )
 
-    def _options(self, temperature: float | None) -> dict[str, Any]:
+    #: Learned characters-per-token, per model, shared across instances.
+    #:
+    #: Providers are built per request, so an instance attribute would throw
+    #: away every calibration the moment the request ended. Keyed by model
+    #: because tokenisers differ: the same Spanish transcript is a different
+    #: number of tokens to Gemma and to Qwen.
+    _chars_per_token: ClassVar[dict[str, float]] = {}
+
+    def _ratio(self) -> float:
+        return self._chars_per_token.get(self.model, prompt_budget.DEFAULT_CHARS_PER_TOKEN)
+
+    def _plan_window(self, *parts: str) -> int | None:
+        """The ``num_ctx`` to ask for, derived from what is being sent.
+
+        Not the operator's setting. That is a *ceiling* — the largest window
+        their hardware can serve without pushing the model into system RAM —
+        and sending it on every request means a two-line prompt allocates a
+        32k KV cache it will never touch, at roughly half the throughput
+        (measured: 42.8 tok/s at 4096 against 22.9 at 32768, same prompt, same
+        model, on an 8GB card).
+
+        Returns ``None`` when there is nothing to derive from, which leaves
+        Ollama on its own default rather than a number invented here.
+        """
+        prompt_tokens = sum(
+            prompt_budget.estimate_tokens(part, chars_per_token=self._ratio())
+            for part in parts
+            if part
+        )
+        if not prompt_tokens:
+            return None
+
+        try:
+            return prompt_budget.plan_context_window(
+                prompt_tokens,
+                self.config.max_tokens,
+                ceiling=self.config.context_window,
+            )
+        except prompt_budget.ContextTooSmall as exc:
+            # Deliberately fatal rather than clamped.
+            #
+            # Clamping is what a runtime does on its own: it accepts the
+            # prompt, silently drops the front of it, and answers from what is
+            # left. The report then describes the last few minutes of a call in
+            # the confident register of a summary of all of it. Callers that
+            # can split their input catch this and do so; the rest get an error
+            # they can act on.
+            raise ProviderError(
+                f"This prompt does not fit the configured context window ({exc}). "
+                "Raise the context window in AI settings, or choose a model with "
+                "a larger one.",
+                provider=self.name,
+                model=self.model,
+            ) from exc
+
+    def _options(self, temperature: float | None, *parts: str) -> dict[str, Any]:
         options: dict[str, Any] = {
             "temperature": self._resolved_temperature(temperature),
             "num_predict": self.config.max_tokens,
         }
-        # Omitted entirely when unset, so Ollama keeps its own default rather
-        # than being handed a number this application invented.
-        if self.config.context_window:
-            options["num_ctx"] = self.config.context_window
+        window = self._plan_window(*parts)
+        if window:
+            options["num_ctx"] = window
         return options
+
+    def _learn(self, data: dict[str, Any], sent: str) -> None:
+        """Correct the token estimate from what the runtime actually counted.
+
+        ``prompt_eval_count`` is the true token count of the prompt just
+        processed, returned for free on every response. Folding it back means
+        the estimate converges on this model and this operator's language
+        instead of staying at a worst-case guess chosen for safety.
+        """
+        actual = data.get("prompt_eval_count")
+        if not isinstance(actual, int) or actual <= 0:
+            return
+        self._chars_per_token[self.model] = prompt_budget.calibrate(
+            self._ratio(), characters=len(sent), actual_tokens=actual
+        )
 
     async def generate_text(
         self,
@@ -127,7 +197,7 @@ class OllamaProvider(AIProvider):
             "model": self.model,
             "prompt": prompt,
             "stream": False,
-            "options": self._options(temperature),
+            "options": self._options(temperature, prompt, system_prompt or ""),
         }
         if system_prompt:
             payload["system"] = system_prompt
@@ -135,6 +205,7 @@ class OllamaProvider(AIProvider):
             payload["format"] = "json"
 
         data = await self._transport.post_json("/api/generate", payload)
+        self._learn(data, prompt + (system_prompt or ""))
         return extract_text(data, "response", provider=self.name, model=self.model)
 
     async def generate_chat(
@@ -150,15 +221,17 @@ class OllamaProvider(AIProvider):
                 model=self.model,
             )
 
+        conversation = "".join(m.content for m in messages)
         payload = {
             "model": self.model,
             # Ollama's chat endpoint understands system, user and assistant
             # natively, so the history passes through unchanged.
             "messages": [{"role": m.role.value, "content": m.content} for m in messages],
             "stream": False,
-            "options": self._options(temperature),
+            "options": self._options(temperature, conversation),
         }
         data = await self._transport.post_json("/api/chat", payload)
+        self._learn(data, conversation)
         return extract_text(data, "message", "content", provider=self.name, model=self.model)
 
     async def list_models(self) -> list[ModelInfo]:

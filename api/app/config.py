@@ -92,17 +92,19 @@ class RuntimeSettings(BaseModel):
     temperature: float = Field(default=DEFAULT_TEMPERATURE, ge=0.0, le=2.0)
     max_tokens: int = Field(default=DEFAULT_MAX_TOKENS, gt=0, le=32_000)
 
-    #: Input context window for local runtimes, in tokens. 0/None = the
-    #: backend's own default.
+    #: Ceiling on the input context window for local runtimes, in tokens.
+    #: 0/None = no ceiling.
     #:
     #: Ollama-only, and the most consequential setting on the page for anyone
     #: running local models. Ollama truncates the prompt to its context window
-    #: **without an error** — so with the stock 4k window a call transcript
-    #: longer than a few minutes is analysed from its tail, and the report
-    #: reads as a confident summary of a conversation that did not happen. The
-    #: ceiling matches a model's advertised maximum rather than any particular
-    #: model; asking for more than the loaded model supports is an Ollama
-    #: error, which is the right place for it to surface.
+    #: **without an error**, so a window that is too small writes the report
+    #: from the tail of a long call. A ceiling is not a window: each request
+    #: asks for the smallest window that holds it (a KV cache is allocated for
+    #: the window declared, so a large fixed one slows every call), the ceiling
+    #: caps that to what the hardware can hold, and a call that does not fit
+    #: under it is read in parts instead of cut. With no ceiling nothing is
+    #: capped and nothing is split. Asking for more than the loaded model
+    #: supports is clamped by the runtime, which the settings page warns about.
     context_window: int | None = Field(default=None, ge=0, le=1_048_576)
 
     # -- transcription backend ------------------------------------------------

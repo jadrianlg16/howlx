@@ -1,6 +1,7 @@
 """Validated request, response and model-output shapes."""
 
 from .analysis import (
+    CallObservations,
     CallReport,
     Category,
     Sentiment,
@@ -11,6 +12,7 @@ from .analysis import (
 )
 
 __all__ = [
+    "CallObservations",
     "CallReport",
     "Category",
     "Sentiment",

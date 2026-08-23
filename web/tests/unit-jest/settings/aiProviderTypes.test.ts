@@ -1,11 +1,14 @@
 import { expect, describe, it } from "@jest/globals";
 import {
+  advertisedContext,
   catalogueFromDetails,
+  contextOverModel,
   editMaskedKey,
   errorDetail,
   keyFor,
   normaliseUrl,
   type AvailableKey,
+  type DiscoveredModel,
   type ProviderDetails,
 } from "@/app/_components/settings/aiProviderTypes";
 
@@ -162,5 +165,52 @@ describe("editMaskedKey", () => {
   it("clears the field when part of the mask is deleted", () => {
     expect(editMaskedKey(mask, "********123")).toBe("");
     expect(editMaskedKey(mask, "")).toBe("");
+  });
+});
+
+describe("advertisedContext", () => {
+  const model = (
+    id: string,
+    context_length: number | null,
+  ): DiscoveredModel => ({
+    id,
+    label: id,
+    size_bytes: null,
+    parameter_size: null,
+    quantization: null,
+    family: null,
+    context_length,
+    capabilities: [],
+    embedding_only: false,
+  });
+  const options = [model("llama3.1:8b", 131072), model("tiny:1b", null)];
+
+  it("reads the window the selected model advertises", () => {
+    expect(advertisedContext(options, "llama3.1:8b")).toBe(131072);
+  });
+
+  it("ignores stray spaces around the typed name", () => {
+    expect(advertisedContext(options, "  llama3.1:8b ")).toBe(131072);
+  });
+
+  it("is null for a model that does not say, or one that is not listed", () => {
+    expect(advertisedContext(options, "tiny:1b")).toBeNull();
+    expect(advertisedContext(options, "other:7b")).toBeNull();
+  });
+});
+
+describe("contextOverModel", () => {
+  it("returns the model's window when the ceiling is above it", () => {
+    expect(contextOverModel(65536, 32768)).toBe(32768);
+  });
+
+  it("is null at or under the model's window", () => {
+    expect(contextOverModel(32768, 32768)).toBeNull();
+    expect(contextOverModel(8192, 32768)).toBeNull();
+  });
+
+  it("is null with no ceiling or no advertised window to compare with", () => {
+    expect(contextOverModel(0, 32768)).toBeNull();
+    expect(contextOverModel(65536, null)).toBeNull();
   });
 });

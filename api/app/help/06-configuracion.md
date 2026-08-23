@@ -31,13 +31,34 @@ HowlX. Dentro de un contenedor `localhost` es el contenedor, así que un Ollama
 en tu máquina se alcanza como `host.docker.internal`. Para uno en otra máquina,
 `OLLAMA_BASE_URL`.
 
-## Ventana de contexto (solo Ollama)
+## Ventana de contexto máxima (solo modelos locales)
 
-Ollama **recorta el prompt sin avisar** cuando pasa de su ventana. Con los 4k
-por defecto, una llamada de más de unos minutos se analiza solo por su parte
-final y el reporte suena convincente aunque hable de una conversación que no
-ocurrió. Súbela al menos a la longitud de tu transcripción más larga, dentro de
-lo que soporte el modelo. `0` deja el valor por defecto de Ollama.
+Es un **techo, no un objetivo**: cada petición pide la ventana más chica que la
+aguante. Importa porque el KV cache se reserva por la ventana que *declaras*,
+no por lo que usas — medido en una tarjeta de 8 GB, el mismo prompt corto dio
+42.8 tok/s con 4k y 22.9 tok/s con 32k, porque a 32k un tercio del modelo se va
+a RAM del sistema.
+
+Ponlo en lo más grande que aguante tu GPU; HowlX no puede medir eso. Con `0`
+las peticiones se siguen dimensionando una por una, pero nada se limita y nada
+se parte.
+
+## Llamadas largas
+
+Una llamada que no cabe en ese techo se **lee por partes** en vez de recortarse
+en silencio: cada parte reporta lo que vio (hechos, citas, temas, palabras de
+riesgo) y **una sola pasada final califica la llamada completa** con la misma
+rúbrica que una llamada corta.
+
+Las calificaciones nunca se promedian entre partes. Una llamada que va bien
+cincuenta minutos y se cae en los últimos cinco no es "casi buena", y promediar
+es justo lo que borra esa señal.
+
+El reporte avisa cuando se leyó por partes. Es un reporte más débil —no ve lo
+que solo aparece comparando el minuto cinco con el cincuenta— y eso se dice en
+vez de esconderse. Medido con `llama3.1:8b`: una llamada de 90 minutos (~23,500
+tokens) se leyó en 5 partes en 41 s, contra 45 s de una sola pasada de 32k, con
+la misma calificación.
 
 ## Guardado
 

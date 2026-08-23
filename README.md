@@ -63,6 +63,10 @@ or entirely offline with local Whisper and a local model.
   speakers, writing the report.
 - **Diarized transcript.** Speaker turns with timings, relabelled from
   `SPEAKER_00`/`SPEAKER_01` to the agent and the customer.
+- **Long calls.** Nothing is cut to fit. A call that does not fit the context
+  ceiling set for a local model is read in parts, each part reports what
+  happened and scores nothing, and one final pass scores the whole call against
+  the same rubric a short call gets. The upload response says it was split.
 - **A structured report.** Every field is validated against a Pydantic schema.
   The scoring rubric is versioned configuration: an administrator edits it, and
   a new version must pass a validation run on a real transcript before it can
@@ -413,6 +417,10 @@ howlx/
   [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md#what-replaced-it).
 - **Diarization is model judgment** with no confidence score, and the local
   Whisper path has none at all.
+- **A call read in parts gets a weaker report.** The score is written from notes
+  on each part, so it cannot see what only shows up by comparing minute five
+  with minute fifty. Only a local model with a context ceiling set is split;
+  hosted providers, and a local model with no ceiling, are read in one pass.
 - **Rebuilt database objects.** Three database objects existed only in the
   original production database and were rebuilt from how their callers use
   them, not from the originals. Treat them as best-effort until they meet real

@@ -69,11 +69,25 @@ class Transcript(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    segments: Annotated[list[TranscriptSegment], Field(min_length=1, max_length=1000)]
+    #: Upper bound raised from 1000, which was a length limit disguised as a
+    #: sanity check.
+    #:
+    #: Diarized segments run roughly one per five to ten seconds of speech, so
+    #: 1000 segments is somewhere between 80 minutes and three hours of audio —
+    #: and `MAX_UPLOAD_MB=500` happily accepts recordings far longer than that.
+    #: Past the cap the whole transcript failed validation and the upload came
+    #: back a 502, after the transcription had already been paid for. 10,000
+    #: covers a full working day of audio; the real protection against an
+    #: enormous body is the upload ceiling, which applies before any of this.
+    segments: Annotated[list[TranscriptSegment], Field(min_length=1, max_length=10_000)]
 
     def as_dialogue(self) -> str:
         """Render as ``SPEAKER: text`` lines, the form the analysis prompt takes."""
         return "\n".join(f"{seg.speaker}: {seg.text}" for seg in self.segments)
+
+    def as_lines(self) -> list[str]:
+        """The same rendering, unjoined, for splitting on turn boundaries."""
+        return [f"{seg.speaker}: {seg.text}" for seg in self.segments]
 
 
 class SpeakerMapping(BaseModel):
@@ -94,6 +108,61 @@ class SpeakerMappings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     mappings: Annotated[list[SpeakerMapping], Field(max_length=10)] = []
+
+
+class CallObservations(BaseModel):
+    """What one window of a long call contains, before anything is judged.
+
+    The map half of the map-reduce that handles a call too long to put in front
+    of the model in one piece. Deliberately carries **no scores**.
+
+    Averaging per-chunk ratings would be the obvious design and it is wrong.
+    ``rating`` and ``satisfaction`` are judgements about the call as a whole,
+    and a call where the agent is competent for fifty minutes and catastrophic
+    in the last five is not "mostly fine" — averaging is precisely the operation
+    that destroys the signal this product exists to surface. So a window
+    reports what it saw and the scoring happens once, over all the windows
+    together, against the same rubric a short call is scored by.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    #: What happened here, factually.
+    notes: Annotated[list[str], Field(max_length=12)] = []
+    #: Short verbatim lines worth carrying to the scoring pass, so it judges
+    #: from evidence rather than from a summary of a summary.
+    quotes: Annotated[list[str], Field(max_length=8)] = []
+    keyTopics: Annotated[list[str], Field(max_length=10)] = []
+    emotions: Annotated[list[str], Field(max_length=8)] = []
+    riskWords: Annotated[list[str], Field(max_length=20)] = []
+    #: The mood of this window only. Named to make it obvious at every call
+    #: site that it is not the sentiment of the call.
+    windowSentiment: Sentiment = "Neutral"
+
+    @field_validator("windowSentiment", mode="before")
+    @classmethod
+    def _coerce_window_sentiment(cls, value: object) -> object:
+        allowed = {"Positive", "Negative", "Neutral", "Mixed"}
+        if isinstance(value, str):
+            match = next((a for a in allowed if a.lower() == value.strip().lower()), None)
+            return match or "Neutral"
+        return value
+
+    def render(self, *, index: int, total: int) -> str:
+        """Lay this window out for the scoring pass."""
+
+        def listed(label: str, values: list[str]) -> str:
+            return f"{label}: {', '.join(values)}" if values else ""
+
+        parts = [
+            f"--- Part {index} of {total} (mood here: {self.windowSentiment}) ---",
+            *(f"- {note}" for note in self.notes),
+            listed("Topics", self.keyTopics),
+            listed("Emotions", self.emotions),
+            listed("Risk words", self.riskWords),
+            *(f'  > "{quote}"' for quote in self.quotes),
+        ]
+        return "\n".join(p for p in parts if p)
 
 
 class CallReport(BaseModel):
