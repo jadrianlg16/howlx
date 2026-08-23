@@ -228,6 +228,28 @@ cd api && pip install -r requirements.txt -r requirements-dev.txt && pytest
 They don't run inside the api container: `api/.dockerignore` deliberately keeps
 `tests/`, `pytest.ini` and `requirements-dev.txt` out of the runtime image.
 
+## The workspace, without a server
+
+`demo/` builds the call workspace as a static page for embedding somewhere that
+has no database, no API key and no FastAPI service — a portfolio page, a slide,
+a link in a message.
+
+It is not a mock of the interface: the navigation bar and the workspace page are
+imported out of `web/src`, and only the four things underneath them that need a
+server are replaced — tRPC, next-auth, Next's own modules and the three HTTP
+endpoints, all aliased to fixtures in `demo/vite.config.ts`. When a component
+changes, the demo changes with it on the next build, because there is no second
+copy of it.
+
+```bash
+cd demo && npm install && npm run dev
+```
+
+A scripted tour drives it by clicking the same buttons a person would, and
+yields as soon as anyone touches the page. What it cannot do is think: no model
+runs, the analysed call is invented, and a question the tour did not script gets
+told so rather than a canned answer. See [demo/README.md](demo/README.md).
+
 ## Documentation
 
 | Document | What it covers |
@@ -258,5 +280,6 @@ howlx/
 │   │   └── storage/    Postgres pool + the transcript cache
 │   └── tests/          pytest suite (no network, no DB)
 ├── db/init/            Postgres bootstrap: schema, drift fixes, seed
+├── demo/               the workspace as a static build, with no server
 └── docs/               architecture, migration, audits, media
 ```
