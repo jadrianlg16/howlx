@@ -18,6 +18,7 @@ from .base import (
     AIProvider,
     Capabilities,
     Message,
+    ModelInfo,
     ProviderConfig,
     ProviderError,
     Role,
@@ -40,6 +41,7 @@ class ClaudeProvider(AIProvider):
         audio_transcription=False,
         native_json_mode=False,
         system_instructions=True,
+        model_discovery=True,
     )
 
     def __init__(self, config: ProviderConfig) -> None:
@@ -62,6 +64,7 @@ class ClaudeProvider(AIProvider):
             },
             timeout_seconds=config.timeout_seconds,
             max_retries=config.max_retries,
+            secret=config.api_key,
         )
 
     def _payload(
@@ -148,6 +151,39 @@ class ClaudeProvider(AIProvider):
         return await self._complete(
             self._payload(turns, system=system, temperature=temperature)
         )
+
+    async def list_models(self) -> list[ModelInfo]:
+        """``GET /models``, which the Messages API serves alongside completion.
+
+        Anthropic retires model ids on a published schedule, so the three names
+        in the registry are a snapshot with an expiry date. Asking the key is
+        the only answer that stays right.
+        """
+        data = await self._transport.get_json("/models", timeout_seconds=20.0)
+        raw = data.get("data")
+        if not isinstance(raw, list):
+            raise ProviderError(
+                "Unexpected /models response: no 'data' array",
+                provider=self.name,
+                model=self.model,
+            )
+
+        models: list[ModelInfo] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            identifier = entry.get("id")
+            if not isinstance(identifier, str) or not identifier:
+                continue
+            models.append(
+                ModelInfo(
+                    id=identifier,
+                    label=str(entry.get("display_name") or identifier),
+                    family="anthropic",
+                )
+            )
+        models.sort(key=lambda m: m.id)
+        return models
 
     async def aclose(self) -> None:
         await self._transport.aclose()

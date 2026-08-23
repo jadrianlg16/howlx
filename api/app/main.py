@@ -23,6 +23,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import environment, settings_store
+from .providers import get_spec
 from .routers import analysis, chat, generate, guide, health, pages, rag, rubric, settings
 from .services import embeddings
 from .storage import db, transcripts
@@ -43,6 +44,15 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """
     transcripts.ensure_storage_dir()
 
+    # Before anything reads the configuration: a saved provider must be in
+    # force for the first request, not from the second one onwards.
+    await settings_store.restore()
+    if not settings_store.persistence_available:
+        logger.warning(
+            "The ai_settings table is unreadable — AI settings will work but will "
+            "not survive a restart. Apply db/init/09-ai-settings.sql."
+        )
+
     current = settings_store.current
     logger.info(
         "AI provider: %s / %s (audio via %s)",
@@ -50,7 +60,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         current.llm_model,
         current.transcription_engine.value,
     )
-    if not current.api_key:
+    # A local runtime is a complete configuration with no key at all, so the
+    # warning is scoped to providers that actually need one — it fired on every
+    # boot of a working Ollama deployment and told the operator to go fix
+    # something that was not broken.
+    if not current.effective_api_key and get_spec(current.ai_provider).requires_api_key:
         logger.warning(
             "No API key configured — set GEMINI_API_KEY, or enter one in AI settings. "
             "Transcription, analysis and RAG will fail until you do."

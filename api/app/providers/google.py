@@ -33,6 +33,7 @@ from .base import (
     AIProvider,
     Capabilities,
     Message,
+    ModelInfo,
     ProviderConfig,
     ProviderError,
     Role,
@@ -126,6 +127,7 @@ class GoogleProvider(AIProvider):
         audio_diarization=True,
         native_json_mode=True,
         system_instructions=True,
+        model_discovery=True,
     )
 
     #: Audio uploads are minutes long and legitimately slow.
@@ -301,6 +303,49 @@ class GoogleProvider(AIProvider):
                 f"Chat generation failed: {exc}", provider=self.name, model=self.model
             ) from exc
         return self._text_of(response)
+
+    async def list_models(self) -> list[ModelInfo]:
+        """Which Gemini models this key can actually call.
+
+        Worth asking rather than listing. This project shipped pinned to
+        ``gemini-1.5-flash``; both that and ``gemini-2.0-flash`` now answer
+        404 "no longer available", and the settings page went on offering them
+        for months because the list lived in the source. The curated names in
+        the registry remain as an offline fallback, but the key itself is the
+        authority on what it can reach today.
+        """
+        await self._configured()
+        try:
+            listing = await run_blocking(genai.list_models)
+            entries = list(listing)
+        except Exception as exc:  # noqa: BLE001 — SDK raises google.api_core types
+            raise ProviderError(
+                f"Could not list models: {exc}", provider=self.name, model=self.model
+            ) from exc
+
+        models: list[ModelInfo] = []
+        for entry in entries:
+            methods = set(getattr(entry, "supported_generation_methods", ()) or ())
+            # Embedding and token-counting endpoints share the listing. Only
+            # models that can generate content can write a report.
+            if "generateContent" not in methods:
+                continue
+            # The API returns "models/gemini-2.5-flash"; the config field and
+            # every call site use the bare id.
+            identifier = str(getattr(entry, "name", "")).removeprefix("models/")
+            if not identifier:
+                continue
+            limit = getattr(entry, "input_token_limit", None)
+            models.append(
+                ModelInfo(
+                    id=identifier,
+                    label=str(getattr(entry, "display_name", "") or identifier),
+                    family="google",
+                    context_length=limit if isinstance(limit, int) else None,
+                )
+            )
+        models.sort(key=lambda m: m.id)
+        return models
 
     async def transcribe_audio(
         self,

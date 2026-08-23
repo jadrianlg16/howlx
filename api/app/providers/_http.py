@@ -41,15 +41,36 @@ class HttpTransport:
         headers: Mapping[str, str],
         timeout_seconds: float,
         max_retries: int,
+        secret: str | None = None,
     ) -> None:
         self._provider = provider
         self._model = model
         self._max_retries = max(0, max_retries)
+        #: Redacted out of any error text before it reaches the caller. See
+        #: :meth:`_error_detail` for why error bodies are quoted at all.
+        self._secret = secret or None
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             headers=dict(headers),
             timeout=timeout_seconds,
         )
+
+    async def get_json(
+        self,
+        path: str,
+        *,
+        params: Mapping[str, Any] | None = None,
+        timeout_seconds: float | None = None,
+    ) -> dict[str, Any]:
+        """GET JSON and return the decoded body.
+
+        Added for model discovery: asking a backend what it can actually run
+        is a GET everywhere it is supported at all.
+        """
+        kwargs: dict[str, Any] = {"timeout": timeout_seconds}
+        if params is not None:
+            kwargs["params"] = dict(params)
+        return await self._request("GET", path, **kwargs)
 
     async def post_json(
         self,
@@ -87,10 +108,9 @@ class HttpTransport:
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 retryable = status in RETRYABLE_STATUS
-                # Deliberately does not include the response body: provider
-                # error payloads sometimes echo the submitted API key back.
+                detail = self._error_detail(exc.response)
                 last_error = ProviderError(
-                    f"{method} {path} failed",
+                    f"{method} {path} failed{f': {detail}' if detail else ''}",
                     provider=self._provider,
                     model=self._model,
                     status_code=status,
@@ -130,6 +150,43 @@ class HttpTransport:
 
         assert last_error is not None  # loop always runs at least once
         raise last_error
+
+    def _error_detail(self, response: httpx.Response) -> str:
+        """The provider's own explanation of a failure, made safe to show.
+
+        Error bodies used to be dropped entirely, on the grounds that a
+        provider payload can echo the submitted API key back. True, and the
+        cost was that every failure read ``POST /api/generate failed`` — which
+        is precisely the case where the operator most needs the reason. Ollama
+        answers a mistyped model with ``model "llama3.1" not found, try pulling
+        it first``; that sentence is the difference between a fix and a guess.
+
+        So the body is quoted, but only the message field, capped, and with the
+        configured key redacted first.
+        """
+        try:
+            body: Any = response.json()
+        except ValueError:
+            body = response.text
+
+        # Vendors disagree on where the message lives: Ollama and LM Studio use
+        # "error", OpenAI nests it, FastAPI backends use "detail".
+        for _ in range(3):
+            if isinstance(body, dict):
+                for key in ("error", "message", "detail"):
+                    if key in body:
+                        body = body[key]
+                        break
+                else:
+                    break
+            else:
+                break
+
+        text = body if isinstance(body, str) else ""
+        text = " ".join(text.split())
+        if self._secret and self._secret in text:
+            text = text.replace(self._secret, "[redacted]")
+        return text[:200]
 
     async def aclose(self) -> None:
         await self._client.aclose()

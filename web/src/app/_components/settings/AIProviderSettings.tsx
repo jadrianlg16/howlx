@@ -7,19 +7,47 @@ import {
   TestTube,
   RefreshCw,
   AlertCircle,
+  AlertTriangle,
   CheckCircle,
-  Info
+  Info,
+  Search
 } from 'lucide-react';
 
 /* ---------- Tipos ---------- */
+
+/** One model a backend reported it can actually run. See `ModelInfo` in `providers/base.py`. */
+interface DiscoveredModel {
+  id: string;
+  label: string;
+  size_bytes: number | null;
+  parameter_size: string | null;
+  quantization: string | null;
+  family: string | null;
+  context_length: number | null;
+  capabilities: string[];
+  embedding_only: boolean;
+}
+
 interface ProviderInfo {
   info: string;
+  /**
+   * What to select when switching to this provider. Not `models[0]`: the
+   * registry pins Gemini to gemini-2.5-flash on purpose — the first entry is
+   * the moving `gemini-flash-latest` alias, whose free-tier quota is
+   * exhausted after about six uploads. Empty where there is nothing worth
+   * guessing (Ollama, LM Studio, custom).
+   */
+  defaultModel: string;
+  /** Suggestions only — the backend's own list wins. See `models` in `registry.py`. */
   models: string[];
   supportsAudio: boolean;
   supportsDiarization: boolean;
   needsApiKey: boolean;
   needsBaseUrl: boolean;
   defaultBaseUrl?: string;
+  baseUrlNote?: string;
+  supportsModelDiscovery: boolean;
+  acceptsContextWindow: boolean;
 }
 
 interface AppSettings {
@@ -30,6 +58,8 @@ interface AppSettings {
   transcription_engine: string;
   temperature: number;
   max_tokens: number;
+  /** Ollama only. 0 = the runtime's own default. */
+  context_window: number;
   /** Empty means "transcribe with the analysis provider", which is the default. */
   transcription_provider: string;
   transcription_model: string;
@@ -40,26 +70,29 @@ interface AppSettings {
 interface TestProviderResponse {
   success: boolean;
   supports_audio?: boolean;
+  test_response?: string;
   error?: string;
 }
 
-/** Placeholder entries the catalogue uses where a provider has no fixed list. */
-const FREEFORM_MODELS = [
-  'Custom models from LM Studio',
-  'Depends on your custom API',
-];
-
-/**
- * Keep the current model when the newly selected provider actually offers it,
- * otherwise fall back to that provider's first real model. Sending a Gemini
- * model name to OpenAI is a 404 at the next upload.
- */
-function pickModel(models: string[] | undefined, current: string): string {
-  const catalogue = (models ?? []).filter((m) => !FREEFORM_MODELS.includes(m));
-  if (catalogue.length === 0) return current;
-  if (catalogue.includes(current)) return current;
-  return catalogue[0] ?? current;
+/** What `POST /providers/models` answered, for the provider it was asked about. */
+interface Discovery {
+  provider: string;
+  models: DiscoveredModel[];
+  /** `live` = the backend listed these. `catalogue` = we fell back to suggestions. */
+  source: 'live' | 'catalogue';
+  error: string | null;
+  baseUrl: string | null;
 }
+
+type StatusKind = 'success' | 'error' | 'info' | 'warning';
+
+const humanSize = (bytes: number | null): string =>
+  bytes && bytes > 0 ? `${(bytes / 1e9).toFixed(1)} GB` : '';
+
+const humanContext = (tokens: number | null): string => {
+  if (!tokens || tokens <= 0) return '';
+  return tokens >= 1000 ? `${Math.round(tokens / 1000)}k ctx` : `${tokens} ctx`;
+};
 
 /* ---------- Componente ---------- */
 const AIProviderSettings: React.FC = () => {
@@ -71,6 +104,7 @@ const AIProviderSettings: React.FC = () => {
     transcription_engine: 'ai_provider',
     temperature: 0.1,
     max_tokens: 4000,
+    context_window: 0,
     transcription_provider: '',
     transcription_model: '',
     transcription_api_key: '',
@@ -78,11 +112,11 @@ const AIProviderSettings: React.FC = () => {
   });
 
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [status, setStatus] = useState<
-    { message: string; type: 'success' | 'error' | 'info' } | null
-  >(null);
+  const [status, setStatus] = useState<{ message: string; type: StatusKind } | null>(null);
   const [isTestLoading, setIsTestLoading] = useState(false);
   const [isSaveLoading, setIsSaveLoading] = useState(false);
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [discovery, setDiscovery] = useState<Discovery | null>(null);
 
   /* ---------- Provider catalogue, served by the API ----------
    *
@@ -98,16 +132,20 @@ const AIProviderSettings: React.FC = () => {
   const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = useMemo(() => ({
     google: {
       info: 'Google Gemini. Get a free key from Google AI Studio.',
+      defaultModel: 'gemini-2.5-flash',
       models: ['gemini-2.5-flash'],
       supportsAudio: true,
       supportsDiarization: true,
       needsApiKey: true,
-      needsBaseUrl: false
+      needsBaseUrl: false,
+      supportsModelDiscovery: false,
+      acceptsContextWindow: false
     }
   }), []);
 
   const [providerInfo, setProviderInfo] =
     useState<Record<string, ProviderInfo>>(FALLBACK_PROVIDERS);
+  const [providerOrder, setProviderOrder] = useState<Array<{ id: string; label: string }>>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,11 +158,16 @@ const AIProviderSettings: React.FC = () => {
         const payload = (await response.json()) as {
           details?: Array<{
             id: string;
+            label: string;
             description: string;
             default_model: string;
             models: string[];
             requires_api_key: boolean;
             accepts_base_url: boolean;
+            default_base_url?: string | null;
+            base_url_note?: string;
+            supports_model_discovery?: boolean;
+            accepts_context_window?: boolean;
             supports_audio: boolean;
             supports_diarization?: boolean;
           }>;
@@ -136,18 +179,28 @@ const AIProviderSettings: React.FC = () => {
         for (const provider of payload.details) {
           catalogue[provider.id] = {
             info: provider.description,
-            // An empty list means the backend cannot enumerate them (LM Studio,
-            // custom endpoints); fall back to whatever default it suggests.
+            defaultModel: provider.default_model,
+            // May legitimately be empty. For Ollama it now *is* empty, because
+            // no name is right to suggest for a host we have not asked — see
+            // the comment on `models` in registry.py.
             models: provider.models.length
               ? provider.models
               : [provider.default_model].filter(Boolean),
             supportsAudio: provider.supports_audio,
             supportsDiarization: provider.supports_diarization ?? false,
             needsApiKey: provider.requires_api_key,
-            needsBaseUrl: provider.accepts_base_url
+            needsBaseUrl: provider.accepts_base_url,
+            defaultBaseUrl: provider.default_base_url ?? undefined,
+            baseUrlNote: provider.base_url_note ?? undefined,
+            supportsModelDiscovery: provider.supports_model_discovery ?? false,
+            acceptsContextWindow: provider.accepts_context_window ?? false
           };
         }
         setProviderInfo(catalogue);
+        // The picker used to hardcode its own six <option>s, so a provider
+        // added to the registry was invisible here and a removed one still
+        // selectable. Both lists now come from the same response.
+        setProviderOrder(payload.details.map((p) => ({ id: p.id, label: p.label })));
       } catch (error) {
         // Non-fatal: the page still works against the fallback, and the user
         // can type a model name.
@@ -168,7 +221,17 @@ const AIProviderSettings: React.FC = () => {
       if (!response.ok) throw new Error('Failed to load settings');
 
       const loaded = (await response.json()) as Partial<AppSettings>;
-      setSettings(prev => ({ ...prev, ...loaded }));
+      setSettings(prev => ({
+        ...prev,
+        ...loaded,
+        // The API sends null for "unset"; the inputs are controlled and React
+        // warns (then drops to uncontrolled) the moment one receives null.
+        base_url: loaded.base_url ?? '',
+        context_window: loaded.context_window ?? 0,
+        transcription_provider: loaded.transcription_provider ?? '',
+        transcription_model: loaded.transcription_model ?? '',
+        transcription_base_url: loaded.transcription_base_url ?? ''
+      }));
       showStatus('Settings loaded successfully', 'success');
     } catch (error: unknown) {
       const message =
@@ -178,51 +241,205 @@ const AIProviderSettings: React.FC = () => {
     }
   }, []);
 
-  const updateFormFields = useCallback(() => {
-    const info = providerInfo[settings.ai_provider];
-    if (!info) return;
+  useEffect(() => {
+    void loadCurrentSettings();
+  }, [loadCurrentSettings]);
+
+  /* ---------- Switching provider ----------
+   *
+   * Handled in the change handler, deliberately not in an effect.
+   *
+   * The previous version reset the form from an effect keyed on the provider
+   * *and* the catalogue object, so it could not tell a user switching provider
+   * from the page merely learning about one. Both routes ran the reset: the
+   * catalogue arrives after the first paint, and the saved configuration
+   * arrives separately, so loading a stored Ollama setup looked like a switch
+   * and the model field was wiped before the operator saw it. The change
+   * handler is the one place that knows a human chose this.
+   */
+  const handleProviderChange = (provider: string) => {
+    const info = providerInfo[provider];
+
+    // Discovered models belong to the backend they were discovered from.
+    setDiscovery(null);
 
     setSettings(prev => ({
       ...prev,
-      api_key: !info.needsApiKey ? 'not-needed' : prev.api_key,
-      base_url: info.needsBaseUrl && !prev.base_url ? info.defaultBaseUrl ?? '' : prev.base_url,
-      llm_model: pickModel(info.models, prev.llm_model)
+      ai_provider: provider,
+      // Pre-filled so the field is answerable rather than an empty box.
+      // The value comes from the backend, which resolves it for where it is
+      // running — inside a container that is host.docker.internal, not
+      // localhost.
+      base_url: info?.needsBaseUrl ? info.defaultBaseUrl ?? '' : '',
+      // Cleared, never carried across: a Gemini model id sent to OpenAI is a
+      // 404 at the next upload, and Ollama has no name worth guessing.
+      llm_model: info?.defaultModel ?? '',
+      context_window: info?.acceptsContextWindow ? prev.context_window : 0
     }));
-  }, [settings.ai_provider, providerInfo]);
-
-  /* ---------- Efectos ---------- */
-  useEffect(() => {
-    loadCurrentSettings();
-  }, [loadCurrentSettings]);
-
-  useEffect(() => {
-    updateFormFields();
-  }, [updateFormFields]);
+  };
 
   /* ---------- Funciones ---------- */
-  const showStatus = (
-    message: string,
-    type: 'success' | 'error' | 'info'
-  ) => {
+  const showStatus = (message: string, type: StatusKind) => {
     setStatus({ message, type });
     if (type === 'success') {
-      setTimeout(() => setStatus(null), 5000);
+      setTimeout(() => setStatus(null), 6000);
     }
   };
 
-  const testProvider = async () => {
-    if (!settings.ai_provider || !settings.llm_model) {
-      showStatus('Please fill in provider and model name', 'error');
-      return;
+  const currentProviderInfo: ProviderInfo | null = providerInfo[settings.ai_provider] ?? null;
+
+  /** Models for the current provider: discovered if we have them, else suggestions. */
+  const modelOptions: DiscoveredModel[] = useMemo(() => {
+    if (discovery && discovery.provider === settings.ai_provider) return discovery.models;
+    return (currentProviderInfo?.models ?? []).filter(Boolean).map((id) => ({
+      id,
+      label: id,
+      size_bytes: null,
+      parameter_size: null,
+      quantization: null,
+      family: null,
+      context_length: null,
+      capabilities: [],
+      embedding_only: false
+    }));
+  }, [discovery, settings.ai_provider, currentProviderInfo]);
+
+  const liveModels = discovery?.provider === settings.ai_provider && discovery.source === 'live';
+
+  /**
+   * True when we have a live list and the typed model is not on it.
+   *
+   * Worth saying out loud rather than leaving to the next upload: for Ollama
+   * this is almost always a missing tag — the host has `llama3.1:8b` and the
+   * field says `llama3.1`, which resolves to `:latest` and 404s.
+   */
+  const modelNotInstalled =
+    liveModels &&
+    settings.llm_model.trim() !== '' &&
+    !modelOptions.some((m) => m.id === settings.llm_model.trim());
+
+  const discoverModels = async () => {
+    if (!currentProviderInfo?.supportsModelDiscovery) return;
+
+    try {
+      setIsDiscovering(true);
+      showStatus('Asking the backend which models it has…', 'info');
+
+      const response = await fetch('/api/admin/providers/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: settings.ai_provider,
+          base_url: settings.base_url || null,
+          api_key: settings.api_key || null
+        })
+      });
+      if (!response.ok) {
+        const detail = await response
+          .json()
+          .then((body: { detail?: string }) => body?.detail)
+          .catch(() => null);
+        throw new Error(detail ?? `HTTP ${response.status}`);
+      }
+
+      const result = (await response.json()) as {
+        provider: string;
+        models: DiscoveredModel[];
+        source: 'live' | 'catalogue';
+        error: string | null;
+        base_url: string | null;
+      };
+
+      setDiscovery({
+        provider: result.provider,
+        models: result.models ?? [],
+        source: result.source,
+        error: result.error,
+        baseUrl: result.base_url
+      });
+
+      if (result.source !== 'live') {
+        showStatus(
+          `Could not read the model list from ${result.base_url ?? 'that address'}: ${
+            result.error ?? 'no reason given'
+          }`,
+          'error'
+        );
+        return;
+      }
+
+      const usable = result.models.filter((m) => !m.embedding_only);
+      const first = usable[0];
+      if (!first) {
+        showStatus('That backend answered, but has no chat-capable model loaded.', 'warning');
+        return;
+      }
+
+      // Pick one only when the field is empty or holds something this host
+      // does not have. A deliberate choice is never overwritten.
+      const stillValid = result.models.some((m) => m.id === settings.llm_model);
+      if (!stillValid) {
+        setSettings(prev => ({ ...prev, llm_model: first.id }));
+      }
+      showStatus(
+        `Found ${usable.length} model${usable.length === 1 ? '' : 's'} on ${
+          result.base_url ?? 'that host'
+        }.`,
+        'success'
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      console.error('Model discovery error:', message);
+      showStatus(`Could not list models: ${message}`, 'error');
+    } finally {
+      setIsDiscovering(false);
     }
-    if (providerInfo[settings.ai_provider]?.needsApiKey && !settings.api_key) {
-      showStatus('API key is required for this provider', 'error');
+  };
+
+  /**
+   * What actually goes over the wire.
+   *
+   * `api_key` is sent as-is or not at all. The page used to overwrite it with
+   * the literal string `not-needed` whenever the selected provider needed no
+   * key, and the backend stored that — so choosing Ollama destroyed the saved
+   * Gemini key, and switching back failed authentication with no clue why.
+   */
+  const payloadFor = (): Record<string, unknown> => ({
+    ...settings,
+    base_url: settings.base_url.trim() || null,
+    llm_model: settings.llm_model.trim(),
+    context_window: currentProviderInfo?.acceptsContextWindow
+      ? settings.context_window || 0
+      : 0,
+    transcription_provider: settings.transcription_provider || null,
+    transcription_model: settings.transcription_model || null,
+    transcription_base_url: settings.transcription_base_url || null
+  });
+
+  /** Shared by Test and Save: the two things that make a request pointless. */
+  const missingRequirement = (): string | null => {
+    if (!settings.ai_provider) return 'Choose a provider.';
+    if (!settings.llm_model.trim()) {
+      return currentProviderInfo?.supportsModelDiscovery
+        ? 'Choose a model — press Refresh to list what this backend has.'
+        : 'Enter a model name.';
+    }
+    if (currentProviderInfo?.needsApiKey && !settings.api_key) {
+      return 'This provider needs an API key.';
+    }
+    return null;
+  };
+
+  const testProvider = async () => {
+    const missing = missingRequirement();
+    if (missing) {
+      showStatus(missing, 'error');
       return;
     }
 
     try {
       setIsTestLoading(true);
-      showStatus('Testing connection...', 'info');
+      showStatus('Testing connection…', 'info');
 
       const response = await fetch(`/api/admin/test_provider`, {
         method: 'POST',
@@ -230,8 +447,14 @@ const AIProviderSettings: React.FC = () => {
         body: JSON.stringify({
           provider: settings.ai_provider,
           api_key: settings.api_key,
-          model: settings.llm_model,
-          base_url: settings.base_url || null
+          model: settings.llm_model.trim(),
+          base_url: settings.base_url.trim() || null,
+          // Probe the configuration that will actually run, context window
+          // included — a window the loaded model cannot serve is exactly the
+          // kind of thing this button exists to catch before an upload does.
+          context_window: currentProviderInfo?.acceptsContextWindow
+            ? settings.context_window || 0
+            : 0
         })
       });
       if (!response.ok) {
@@ -246,7 +469,7 @@ const AIProviderSettings: React.FC = () => {
 
       if (result.success) {
         showStatus(
-          `✅ Connection successful! Audio support: ${result.supports_audio ? 'Yes' : 'No'}`,
+          `✅ Connection successful. Audio support: ${result.supports_audio ? 'yes' : 'no'}.`,
           'success'
         );
       } else {
@@ -262,23 +485,20 @@ const AIProviderSettings: React.FC = () => {
   };
 
   const saveSettings = async () => {
-    if (!settings.ai_provider || !settings.llm_model) {
-      showStatus('Please fill in all required fields', 'error');
-      return;
-    }
-    if (providerInfo[settings.ai_provider]?.needsApiKey && !settings.api_key) {
-      showStatus('API key is required for this provider', 'error');
+    const missing = missingRequirement();
+    if (missing) {
+      showStatus(missing, 'error');
       return;
     }
 
     try {
       setIsSaveLoading(true);
-      showStatus('Saving settings...', 'info');
+      showStatus('Saving settings…', 'info');
 
       const response = await fetch(`/api/admin/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings)
+        body: JSON.stringify(payloadFor())
       });
       if (!response.ok) {
         const detail = await response
@@ -288,10 +508,18 @@ const AIProviderSettings: React.FC = () => {
         throw new Error(detail ?? `Failed to save settings (HTTP ${response.status})`);
       }
 
-      showStatus('✅ Settings saved successfully!', 'success');
-      setTimeout(() => {
-        showStatus('Settings saved. You can now test the connection.', 'info');
-      }, 2000);
+      const saved = (await response.json()) as { persisted?: boolean };
+      if (saved.persisted === false) {
+        // Live but not durable. Silence here is how the previous behaviour —
+        // in-memory settings, wiped by any restart — went unnoticed.
+        showStatus(
+          '⚠️ Settings are live, but could not be written to the database, so a ' +
+            'restart will discard them. Check the API logs.',
+          'warning'
+        );
+      } else {
+        showStatus('✅ Settings saved. They will survive a restart.', 'success');
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       console.error('Save error:', message);
@@ -305,18 +533,28 @@ const AIProviderSettings: React.FC = () => {
     setSettings(prev => ({ ...prev, [field]: value }));
   };
 
+  /** Number inputs hand back '' when cleared, and parseInt('') is NaN — which
+   *  JSON.stringify writes as null and Pydantic rejects with a 422. */
+  const handleNumberChange = (field: keyof AppSettings, raw: string, fallback: number) => {
+    const parsed = parseInt(raw, 10);
+    setSettings(prev => ({ ...prev, [field]: Number.isFinite(parsed) ? parsed : fallback }));
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.ctrlKey && e.key === 's') {
       e.preventDefault();
-      saveSettings();
+      void saveSettings();
     }
     if (e.ctrlKey && e.key === 't') {
       e.preventDefault();
-      testProvider();
+      void testProvider();
     }
   };
 
-  const currentProviderInfo: ProviderInfo | null = providerInfo[settings.ai_provider] || null;
+  const providerChoices =
+    providerOrder.length > 0
+      ? providerOrder
+      : Object.keys(providerInfo).map((id) => ({ id, label: id }));
 
   /* ---------- JSX ---------- */
   return (
@@ -332,18 +570,15 @@ const AIProviderSettings: React.FC = () => {
             <Settings className="w-5 h-5 text-blue-600 mr-2" />
             <h2 className="text-xl font-semibold text-gray-800">AI Provider</h2>
           </div>
-          
+
           <select
             value={settings.ai_provider}
-            onChange={(e) => handleInputChange('ai_provider', e.target.value)}
+            onChange={(e) => handleProviderChange(e.target.value)}
             className="w-full p-3 border border-gray-300 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
           >
-            <option value="google">Google Gemini</option>
-            <option value="openai">OpenAI</option>
-            <option value="claude">Anthropic Claude</option>
-            <option value="ollama">Ollama (Local)</option>
-            <option value="lm_studio">LM Studio</option>
-            <option value="custom">Custom API</option>
+            {providerChoices.map((provider) => (
+              <option key={provider.id} value={provider.id}>{provider.label}</option>
+            ))}
           </select>
 
           {currentProviderInfo && (
@@ -351,17 +586,17 @@ const AIProviderSettings: React.FC = () => {
               <div className="flex items-start">
                 <Info className="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
                 <div>
-                  <p className="text-blue-800 text-sm">{currentProviderInfo?.info}</p>
+                  <p className="text-blue-800 text-sm">{currentProviderInfo.info}</p>
                   <div className="mt-2 text-xs text-blue-600">
                     {/* Two facts, not one. Presenting only "Audio Support"
                         made Whisper look like the equal of the Gemini path;
                         it transcribes, but it hears no speakers and attributes
                         turns from the text afterwards. */}
-                    <span className="font-medium">Audio Support:</span> {currentProviderInfo?.supportsAudio ? '✅' : '❌'}
-                    {currentProviderInfo?.supportsAudio && (
+                    <span className="font-medium">Audio Support:</span> {currentProviderInfo.supportsAudio ? '✅' : '❌'}
+                    {currentProviderInfo.supportsAudio && (
                       <span className="ml-3">
                         <span className="font-medium">Diarización desde el audio:</span>{' '}
-                        {currentProviderInfo?.supportsDiarization
+                        {currentProviderInfo.supportsDiarization
                           ? '✅'
                           : '❌ (los turnos se infieren del texto)'}
                       </span>
@@ -376,15 +611,16 @@ const AIProviderSettings: React.FC = () => {
         {/* Configuración del Modelo */}
         <div className="mb-8 p-6 bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-200">
           <h2 className="text-xl font-semibold mb-4 text-gray-800">Model Configuration</h2>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* API Key */}
             {currentProviderInfo?.needsApiKey && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="api-key" className="block text-sm font-medium text-gray-700 mb-2">
                   API Key *
                 </label>
                 <input
+                  id="api-key"
                   type="password"
                   value={settings.api_key}
                   onChange={(e) => handleInputChange('api_key', e.target.value)}
@@ -397,48 +633,173 @@ const AIProviderSettings: React.FC = () => {
             {/* Base URL */}
             {currentProviderInfo?.needsBaseUrl && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Base URL *
+                <label htmlFor="base-url" className="block text-sm font-medium text-gray-700 mb-2">
+                  Base URL
                 </label>
                 <input
-                  type="url"
+                  id="base-url"
+                  type="text"
                   value={settings.base_url}
                   onChange={(e) => handleInputChange('base_url', e.target.value)}
-                  placeholder={currentProviderInfo?.defaultBaseUrl || "Enter base URL"}
+                  placeholder={currentProviderInfo.defaultBaseUrl ?? 'http://host:port'}
                   className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
                 />
+                {currentProviderInfo.baseUrlNote && (
+                  <p className="text-xs text-gray-500 mt-1">{currentProviderInfo.baseUrlNote}</p>
+                )}
               </div>
             )}
 
             {/* Model */}
-            <div className={currentProviderInfo?.needsBaseUrl && currentProviderInfo?.needsApiKey ? 'md:col-span-2' : ''}>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Model *
-              </label>
-              {currentProviderInfo && 
-               currentProviderInfo.models.length > 1 && 
-               currentProviderInfo.models[0] &&
-               !currentProviderInfo.models[0].startsWith('Custom') && 
-               !currentProviderInfo.models[0].startsWith('Depends') ? (
-                <select
-                  value={settings.llm_model}
-                  onChange={(e) => handleInputChange('llm_model', e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
-                >
-                  {currentProviderInfo?.models.map((model) => (
-                    <option key={model} value={model}>{model}</option>
+            <div className="md:col-span-2">
+              <div className="flex items-center justify-between mb-2">
+                <label htmlFor="llm-model" className="block text-sm font-medium text-gray-700">
+                  Model *
+                </label>
+                {currentProviderInfo?.supportsModelDiscovery && (
+                  <button
+                    type="button"
+                    onClick={discoverModels}
+                    disabled={isDiscovering}
+                    className="inline-flex items-center text-xs font-medium text-green-700 hover:text-green-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isDiscovering ? (
+                      <RefreshCw className="w-4 h-4 mr-1 animate-spin" />
+                    ) : (
+                      <Search className="w-4 h-4 mr-1" />
+                    )}
+                    {isDiscovering ? 'Reading…' : 'Refresh model list'}
+                  </button>
+                )}
+              </div>
+
+              {/*
+                A free-text input with a datalist, never a bare <select>.
+
+                The <select> it replaces was populated from four names written
+                in the source, so on a host with eleven models pulled it
+                offered nothing that existed there and gave no way to type what
+                did — the model field was effectively read-only and wrong.
+                Ollama ids also carry a tag (`gemma3:27b`), which no curated
+                list can predict.
+              */}
+              <input
+                id="llm-model"
+                type="text"
+                list="llm-model-options"
+                value={settings.llm_model}
+                onChange={(e) => handleInputChange('llm_model', e.target.value)}
+                placeholder={
+                  currentProviderInfo?.supportsModelDiscovery
+                    ? 'Type a model id, or press Refresh to list them'
+                    : 'Enter model name'
+                }
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all font-mono text-sm"
+              />
+              <datalist id="llm-model-options">
+                {modelOptions
+                  .filter((model) => !model.embedding_only)
+                  .map((model) => (
+                    <option key={model.id} value={model.id} />
                   ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  value={settings.llm_model}
-                  onChange={(e) => handleInputChange('llm_model', e.target.value)}
-                  placeholder="Enter model name"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
-                />
+              </datalist>
+
+              {modelNotInstalled && (
+                <p className="mt-2 text-xs text-amber-700 flex items-start">
+                  <AlertTriangle className="w-4 h-4 mr-1 flex-shrink-0" />
+                  <span>
+                    <span className="font-mono">{settings.llm_model}</span> is not in the list this
+                    backend returned. For Ollama the usual cause is a missing tag — pull it with{' '}
+                    <span className="font-mono">ollama pull {settings.llm_model}</span>, or pick one
+                    below.
+                  </span>
+                </p>
+              )}
+
+              {/* The discovered list, with the facts that distinguish one local
+                  model from another. A bare list of names cannot tell a 3B from
+                  a 27B, which on a local box is the whole decision. */}
+              {modelOptions.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-xs text-gray-500 mb-1">
+                    {liveModels
+                      ? `${modelOptions.length} model${modelOptions.length === 1 ? '' : 's'} on ${
+                          discovery?.baseUrl ?? 'this backend'
+                        }`
+                      : 'Suggestions — press Refresh to read the real list'}
+                  </p>
+                  <div className="max-h-56 overflow-y-auto rounded-lg border border-green-200 bg-white divide-y divide-green-100">
+                    {modelOptions.map((model) => {
+                      const selected = model.id === settings.llm_model;
+                      return (
+                        <button
+                          key={model.id}
+                          type="button"
+                          onClick={() => handleInputChange('llm_model', model.id)}
+                          disabled={model.embedding_only}
+                          title={
+                            model.embedding_only
+                              ? 'An embedding model cannot write a report'
+                              : undefined
+                          }
+                          className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between gap-3 transition-colors ${
+                            selected ? 'bg-green-100' : 'hover:bg-green-50'
+                          } ${model.embedding_only ? 'opacity-40 cursor-not-allowed' : ''}`}
+                        >
+                          <span className="font-mono truncate">{model.label}</span>
+                          <span className="text-xs text-gray-500 whitespace-nowrap flex items-center gap-2">
+                            {model.parameter_size && <span>{model.parameter_size}</span>}
+                            {humanSize(model.size_bytes) && <span>{humanSize(model.size_bytes)}</span>}
+                            {model.quantization && <span>{model.quantization}</span>}
+                            {humanContext(model.context_length) && (
+                              <span>{humanContext(model.context_length)}</span>
+                            )}
+                            {model.embedding_only && (
+                              <span className="text-amber-600">embeddings only</span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {discovery?.provider === settings.ai_provider && discovery.error && (
+                <p className="mt-2 text-xs text-red-700 flex items-start">
+                  <AlertCircle className="w-4 h-4 mr-1 flex-shrink-0" />
+                  <span>{discovery.error}</span>
+                </p>
               )}
             </div>
+
+            {/* Context window — local runtimes only. See RuntimeSettings.context_window. */}
+            {currentProviderInfo?.acceptsContextWindow && (
+              <div className="md:col-span-2">
+                <label htmlFor="context-window" className="block text-sm font-medium text-gray-700 mb-2">
+                  Context window (tokens)
+                </label>
+                <input
+                  id="context-window"
+                  type="number"
+                  min={0}
+                  step={1024}
+                  value={settings.context_window}
+                  onChange={(e) => handleNumberChange('context_window', e.target.value, 0)}
+                  placeholder="0 = the runtime's own default"
+                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Ollama truncates a longer prompt <strong>without any error</strong>, so at its
+                  stock 4k window a call of more than a few minutes is analysed from its tail only
+                  and the report reads as confident nonsense. 0 keeps Ollama&apos;s default; raise it
+                  to at least the length of your longest transcript, within what the model above
+                  supports.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -460,10 +821,11 @@ const AIProviderSettings: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor="transcription-provider" className="block text-sm font-medium text-gray-700 mb-2">
                 Provider
               </label>
               <select
+                id="transcription-provider"
                 value={settings.transcription_provider}
                 onChange={(e) => handleInputChange('transcription_provider', e.target.value)}
                 className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
@@ -471,7 +833,7 @@ const AIProviderSettings: React.FC = () => {
                 <option value="">Same as the analysis provider</option>
                 {Object.entries(providerInfo)
                   .filter(([, info]) => info.supportsAudio)
-                  .map(([id, info]) => (
+                  .map(([id]) => (
                     <option key={id} value={id}>{id}</option>
                   ))}
               </select>
@@ -480,10 +842,11 @@ const AIProviderSettings: React.FC = () => {
             {settings.transcription_provider && (
               <>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label htmlFor="transcription-model" className="block text-sm font-medium text-gray-700 mb-2">
                     Model
                   </label>
                   <input
+                    id="transcription-model"
                     type="text"
                     value={settings.transcription_model}
                     onChange={(e) => handleInputChange('transcription_model', e.target.value)}
@@ -493,10 +856,11 @@ const AIProviderSettings: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label htmlFor="transcription-base-url" className="block text-sm font-medium text-gray-700 mb-2">
                     Base URL
                   </label>
                   <input
+                    id="transcription-base-url"
                     type="text"
                     value={settings.transcription_base_url}
                     onChange={(e) => handleInputChange('transcription_base_url', e.target.value)}
@@ -510,10 +874,11 @@ const AIProviderSettings: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label htmlFor="transcription-api-key" className="block text-sm font-medium text-gray-700 mb-2">
                     API Key
                   </label>
                   <input
+                    id="transcription-api-key"
                     type="password"
                     value={settings.transcription_api_key}
                     onChange={(e) => handleInputChange('transcription_api_key', e.target.value)}
@@ -534,21 +899,24 @@ const AIProviderSettings: React.FC = () => {
 
         {/* Configuración Avanzada */}
         <div className="mb-8 p-6 bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200">
-          <div 
-            className="flex items-center justify-between cursor-pointer"
+          <button
+            type="button"
+            className="w-full flex items-center justify-between cursor-pointer"
             onClick={() => setShowAdvanced(!showAdvanced)}
+            aria-expanded={showAdvanced}
           >
             <h2 className="text-xl font-semibold text-gray-800">Advanced Settings</h2>
             {showAdvanced ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-          </div>
+          </button>
 
           {showAdvanced && (
             <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="transcription-engine" className="block text-sm font-medium text-gray-700 mb-2">
                   Transcription Engine
                 </label>
                 <select
+                  id="transcription-engine"
                   value={settings.transcription_engine}
                   onChange={(e) => handleInputChange('transcription_engine', e.target.value)}
                   className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
@@ -561,10 +929,11 @@ const AIProviderSettings: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="temperature" className="block text-sm font-medium text-gray-700 mb-2">
                   Temperature ({settings.temperature})
                 </label>
                 <input
+                  id="temperature"
                   type="range"
                   min="0"
                   max="2"
@@ -573,20 +942,28 @@ const AIProviderSettings: React.FC = () => {
                   onChange={(e) => handleInputChange('temperature', parseFloat(e.target.value))}
                   className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
+                <p className="text-xs text-gray-500 mt-1">
+                  Every prompt here asks for structured extraction, not prose. 0.1 is the default
+                  for a reason.
+                </p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="max-tokens" className="block text-sm font-medium text-gray-700 mb-2">
                   Max Tokens
                 </label>
                 <input
+                  id="max-tokens"
                   type="number"
                   value={settings.max_tokens}
-                  onChange={(e) => handleInputChange('max_tokens', parseInt(e.target.value))}
+                  onChange={(e) => handleNumberChange('max_tokens', e.target.value, 4000)}
                   min="100"
                   max="32000"
                   className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
                 />
+                <p className="text-xs text-gray-500 mt-1">
+                  Output ceiling per completion. Transcription has its own, much larger one.
+                </p>
               </div>
             </div>
           )}
@@ -594,14 +971,16 @@ const AIProviderSettings: React.FC = () => {
 
         {/* Mensaje de Estado */}
         {status && (
-          <div className={`mb-6 p-4 rounded-lg flex items-center ${
+          <div className={`mb-6 p-4 rounded-lg flex items-start ${
             status.type === 'success' ? 'bg-green-100 text-green-800' :
             status.type === 'error' ? 'bg-red-100 text-red-800' :
+            status.type === 'warning' ? 'bg-amber-100 text-amber-900' :
             'bg-blue-100 text-blue-800'
           }`}>
-            {status.type === 'success' && <CheckCircle className="w-5 h-5 mr-2" />}
-            {status.type === 'error' && <AlertCircle className="w-5 h-5 mr-2" />}
-            {status.type === 'info' && <Info className="w-5 h-5 mr-2" />}
+            {status.type === 'success' && <CheckCircle className="w-5 h-5 mr-2 flex-shrink-0" />}
+            {status.type === 'error' && <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0" />}
+            {status.type === 'warning' && <AlertTriangle className="w-5 h-5 mr-2 flex-shrink-0" />}
+            {status.type === 'info' && <Info className="w-5 h-5 mr-2 flex-shrink-0" />}
             <span>{status.message}</span>
           </div>
         )}
@@ -636,14 +1015,6 @@ const AIProviderSettings: React.FC = () => {
             {isSaveLoading ? 'Saving...' : 'Save Settings'}
           </button>
         </div>
-
-        {/* Shortcuts Info */}
-        {/* <div className="mt-6 p-4 bg-gray-50 rounded-lg">
-          <p className="text-sm text-gray-600 text-center">
-            💡 Keyboard shortcuts: <kbd className="px-2 py-1 bg-gray-200 rounded text-xs">Ctrl+S</kbd> to save, 
-            <kbd className="px-2 py-1 bg-gray-200 rounded text-xs ml-2">Ctrl+T</kbd> to test
-          </p>
-        </div> */}
       </div>
     </div>
   );

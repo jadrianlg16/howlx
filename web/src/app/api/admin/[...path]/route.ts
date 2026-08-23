@@ -38,6 +38,9 @@ const ALLOWED = [
   /^settings$/,
   /^test_provider$/,
   /^providers$/,
+  // Reads a live backend's model list. Admin-only for the same reason
+  // `settings` is: it accepts an arbitrary base URL and reports what answered.
+  /^providers\/models$/,
   /^rubric$/,
   /^rubric\/preview$/,
   /^rubric\/deactivate$/,

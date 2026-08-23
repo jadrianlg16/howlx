@@ -21,6 +21,7 @@ from .base import (
     AIProvider,
     Capabilities,
     Message,
+    ModelInfo,
     ProviderConfig,
     ProviderError,
     Role,
@@ -43,6 +44,7 @@ class OpenAICompatibleProvider(AIProvider):
         audio_transcription=False,
         native_json_mode=True,
         system_instructions=True,
+        model_discovery=True,
     )
 
     def __init__(self, config: ProviderConfig) -> None:
@@ -54,6 +56,7 @@ class OpenAICompatibleProvider(AIProvider):
             headers=self._build_headers(),
             timeout_seconds=config.timeout_seconds,
             max_retries=config.max_retries,
+            secret=config.api_key,
         )
 
     # -- wire format ---------------------------------------------------------
@@ -139,6 +142,49 @@ class OpenAICompatibleProvider(AIProvider):
         # user and assistant turns natively, so nothing needs collapsing.
         return await self._complete(messages, temperature=temperature)
 
+    #: Ids matching any of these are hidden from the analysis-model picker.
+    #: They are real models, just not ones that can write a call report —
+    #: offering them is offering a configuration that fails on the next upload.
+    non_chat_markers: tuple[str, ...] = (
+        "embed", "whisper", "tts-", "dall-e", "moderation",
+        "rerank", "image", "audio", "realtime", "transcribe",
+    )
+
+    async def list_models(self) -> list[ModelInfo]:
+        """``GET /models``, which every implementation of this dialect serves.
+
+        LM Studio and llama.cpp answer with whatever the operator has loaded —
+        exactly the list the settings page previously had no way to obtain and
+        so left as a free-text box with no hint of what was valid.
+        """
+        data = await self._transport.get_json("/models", timeout_seconds=20.0)
+        raw = data.get("data")
+        if not isinstance(raw, list):
+            raise ProviderError(
+                "Unexpected /models response: no 'data' array",
+                provider=self.name,
+                model=self.model,
+            )
+
+        models: list[ModelInfo] = []
+        for entry in raw:
+            identifier = entry.get("id") if isinstance(entry, dict) else entry
+            if not isinstance(identifier, str) or not identifier:
+                continue
+            lowered = identifier.lower()
+            if any(marker in lowered for marker in self.non_chat_markers):
+                continue
+            owner = entry.get("owned_by") if isinstance(entry, dict) else None
+            models.append(
+                ModelInfo(
+                    id=identifier,
+                    label=identifier,
+                    family=owner if isinstance(owner, str) else None,
+                )
+            )
+        models.sort(key=lambda m: m.id)
+        return models
+
     async def aclose(self) -> None:
         await self._transport.aclose()
 
@@ -151,6 +197,7 @@ class OpenAIProvider(OpenAICompatibleProvider):
         audio_transcription=True,
         native_json_mode=True,
         system_instructions=True,
+        model_discovery=True,
     )
 
     #: Audio uploads are minutes long; the shared default is far too tight.
@@ -249,11 +296,28 @@ class LMStudioProvider(OpenAICompatibleProvider):
     """
 
     default_base_url = "http://localhost:1234/v1"
+    #: LM Studio's own port. Same as above, kept separate from the URL so the
+    #: containerised variant is built rather than string-patched.
+    port = 1234
+
+    @classmethod
+    def base_url_hint(cls) -> str:
+        """localhost, unless we are in a container — where it means us.
+
+        The same trap Ollama's default fell into: LM Studio runs on the
+        operator's machine, and from inside the API container localhost:1234
+        is a port nothing in that namespace listens on.
+        """
+        from .ollama import _in_container
+
+        host = "host.docker.internal" if _in_container() else "localhost"
+        return f"http://{host}:{cls.port}/v1"
     supports_response_format = False
     capabilities = Capabilities(
         audio_transcription=False,
         native_json_mode=False,
         system_instructions=True,
+        model_discovery=True,
     )
 
     def _build_headers(self) -> dict[str, str]:
@@ -273,7 +337,23 @@ class CustomProvider(OpenAICompatibleProvider):
         audio_transcription=False,
         native_json_mode=False,
         system_instructions=True,
+        # Best effort: the dialect specifies /models, but a minimal
+        # implementation may not serve it. Discovery reports the failure
+        # rather than the page pretending the endpoint has nothing.
+        model_discovery=True,
     )
+
+    @classmethod
+    def base_url_hint(cls) -> None:
+        """Nothing to suggest, and suggesting anything here is wrong.
+
+        Without this override the class inherits OpenAI's URL, so the settings
+        page pre-filled ``https://api.openai.com/v1`` into "Custom endpoint" —
+        an address the operator did not choose, for the one provider defined by
+        pointing somewhere else. Left empty, the field shows a placeholder and
+        the constructor below refuses to build without a real answer.
+        """
+        return None
 
     def __init__(self, config: ProviderConfig) -> None:
         if not config.base_url:

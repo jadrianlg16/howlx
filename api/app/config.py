@@ -7,9 +7,18 @@ coordinates, the admin token. It comes from the environment and never changes
 while the service runs.
 
 :class:`RuntimeSettings` is what the admin page edits: which provider, which
-model, temperature. It is mutable, shared, and deliberately *not* persisted —
-restarting the service returns it to the environment defaults, which is the
-behaviour the original had and which the settings UI is written around.
+model, temperature, where a local runtime lives. It is mutable, shared, and
+**persisted** to the ``ai_settings`` table.
+
+It used to be memory-only, on the stated grounds that the environment is the
+source of truth. That reasoning fits a deployment configured entirely by
+environment variables and not the settings page, whose whole purpose is to
+express things the environment does not carry — a base URL for a local Ollama,
+a model name only that host has. Measured: configure Ollama, save,
+``docker restart`` the API, and the service came back on Gemini with a null
+base URL, silently. The environment still supplies the defaults for a first
+start and still supplies API keys; the stored row now wins over them once an
+operator has saved anything.
 
 The mutable state is wrapped in :class:`SettingsStore` rather than left as a
 module-level global. The old code mutated a bare module variable from a request
@@ -36,6 +45,15 @@ from .providers import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+#: Values the admin page has historically sent to mean "this backend needs no
+#: key". Read as absent rather than stored, because storing one destroys a real
+#: key: selecting Ollama wrote the literal string ``not-needed`` over the saved
+#: GEMINI_API_KEY, and because that string is truthy it also beat the
+#: environment fallback — so switching back to Gemini failed authentication
+#: until the process was restarted.
+KEY_SENTINELS = frozenset({"not-needed", "not needed", "none", "n/a"})
 
 
 class TranscriptionEngine(str, Enum):
@@ -71,6 +89,19 @@ class RuntimeSettings(BaseModel):
     base_url: str | None = None
     temperature: float = Field(default=DEFAULT_TEMPERATURE, ge=0.0, le=2.0)
     max_tokens: int = Field(default=DEFAULT_MAX_TOKENS, gt=0, le=32_000)
+
+    #: Input context window for local runtimes, in tokens. 0/None = the
+    #: backend's own default.
+    #:
+    #: Ollama-only, and the most consequential setting on the page for anyone
+    #: running local models. Ollama truncates the prompt to its context window
+    #: **without an error** — so with the stock 4k window a call transcript
+    #: longer than a few minutes is analysed from its tail, and the report
+    #: reads as a confident summary of a conversation that did not happen. The
+    #: ceiling matches a model's advertised maximum rather than any particular
+    #: model; asking for more than the loaded model supports is an Ollama
+    #: error, which is the right place for it to surface.
+    context_window: int | None = Field(default=None, ge=0, le=1_048_576)
 
     # -- transcription backend ------------------------------------------------
     #
@@ -125,11 +156,19 @@ class RuntimeSettings(BaseModel):
         return ProviderConfig(
             kind=ProviderKind(self.ai_provider),
             model=self.llm_model,
-            api_key=self.api_key or fallback_api_key or None,
+            api_key=self.effective_api_key or fallback_api_key or None,
             base_url=self.base_url,
             temperature=self.temperature,
             max_tokens=self.max_tokens,
+            context_window=self.context_window or None,
         )
+
+    @property
+    def effective_api_key(self) -> str:
+        """The stored key, with the no-key sentinels read as no key."""
+        if self.api_key.strip().lower() in KEY_SENTINELS:
+            return ""
+        return self.api_key
 
     @property
     def uses_separate_transcription_provider(self) -> bool:
@@ -212,10 +251,62 @@ class SettingsStore:
     def __init__(self, environment: Environment) -> None:
         self._environment = environment
         self._settings = RuntimeSettings(api_key=environment.gemini_api_key)
+        #: False until :meth:`restore` has run, so the settings endpoint can
+        #: tell the operator their configuration is live-but-not-durable rather
+        #: than letting them find out at the next restart.
+        self.persistence_available = False
 
     @property
     def current(self) -> RuntimeSettings:
         return self._settings
+
+    async def restore(self) -> bool:
+        """Load the stored configuration over the environment defaults.
+
+        Called once at start-up. A stored row that no longer validates — a
+        provider id removed from the registry, say — is discarded with a
+        warning rather than crashing the service: an unusable configuration
+        should degrade to the defaults, which at least start.
+        """
+        # Imported here, not at module scope: `storage` imports `providers`,
+        # and `providers` is imported by this module. A top-level import closes
+        # that loop and neither package can be loaded.
+        from .storage import ai_settings
+
+        readable, stored = await ai_settings.load()
+        self.persistence_available = readable
+
+        if stored is None:
+            # No row is not a failure — it only means nobody has saved yet.
+            return False
+
+        try:
+            settings = RuntimeSettings.model_validate(stored)
+        except Exception as exc:  # noqa: BLE001 — a bad row must not stop start-up
+            logger.warning("Stored AI settings are not valid, ignoring them: %s", exc)
+            return False
+
+        # An empty stored key falls back to the environment, so removing
+        # GEMINI_API_KEY from a saved row does not lock the operator out of a
+        # deployment whose key comes from the environment.
+        if not settings.api_key:
+            settings = settings.model_copy(update={"api_key": self._environment.gemini_api_key})
+
+        self._settings = settings
+        logger.info(
+            "Restored saved AI configuration: %s / %s",
+            settings.ai_provider,
+            settings.llm_model or "(no model set)",
+        )
+        return True
+
+    async def persist(self) -> bool:
+        """Write the live configuration. Returns whether it will survive a restart."""
+        from .storage import ai_settings
+
+        saved = await ai_settings.save(self._settings.model_dump(mode="json"))
+        self.persistence_available = saved
+        return saved
 
     def replace(self, settings: RuntimeSettings) -> RuntimeSettings:
         """Swap in a new configuration.

@@ -53,6 +53,12 @@ services:
       HF_TOKEN: ${HF_TOKEN:-}
       PINECONE_KEY: ${PINECONE_KEY:-}
       OCI_SENTIMENT_ENABLED: ${OCI_SENTIMENT_ENABLED:-false}
+      # Where to find Ollama when the AI settings page leaves the base URL
+      # blank. Unset is correct for the common case: the API detects that it is
+      # containerised and defaults to host.docker.internal, which reaches an
+      # Ollama running on your machine. Set this only for an Ollama somewhere
+      # else — another host on the LAN, or a sibling container.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
       # Video recordings are large; the upload is streamed to disk, so this is
       # a disk-and-patience ceiling rather than a memory one.
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}

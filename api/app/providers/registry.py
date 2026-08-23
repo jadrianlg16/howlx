@@ -39,18 +39,37 @@ class ProviderSpec:
     description: str
     #: Sensible starting point when the user switches provider.
     default_model: str
-    #: Selectable models, offered by the admin UI. The page used to hardcode
-    #: its own list, which went stale — it still offered gemini-1.5-flash long
-    #: after Google retired it. Served from here so there is one source.
+    #: Suggested models, offered by the admin UI **as a starting point only**.
+    #:
+    #: Not a whitelist, and no longer the primary source. The page used to
+    #: hardcode its own list, which went stale; moving it here fixed the
+    #: duplication but not the staleness — a list written in source cannot know
+    #: what an operator has pulled, and for Ollama it was wrong on every count
+    #: (four names, none of them present on a host with eleven models). The
+    #: page now asks the backend via ``POST /providers/models`` and falls back
+    #: to this only when that fails, so an unreachable Ollama still leaves
+    #: something to type against.
     models: tuple[str, ...]
     #: Whether the UI should demand an API key before saving.
     requires_api_key: bool
     #: Whether the UI should offer a base-URL field.
     accepts_base_url: bool
+    #: Note rendered under the base-URL field. Where a wrong-but-plausible URL
+    #: is the likeliest mistake, saying so beats a blank box.
+    base_url_hint_note: str = ""
 
     @property
     def capabilities(self) -> Capabilities:
         return self.implementation.capabilities
+
+    @property
+    def default_base_url(self) -> str | None:
+        """Pre-fill for the base-URL field, resolved at request time.
+
+        A property rather than a stored string: Ollama's answer depends on
+        whether this process is containerised.
+        """
+        return self.implementation.base_url_hint()
 
 
 _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
@@ -113,21 +132,47 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         kind=ProviderKind.OLLAMA,
         implementation=OllamaProvider,
         label="Ollama (local)",
-        description="Runs entirely on your machine. No key, no data leaves the host.",
-        default_model="llama3.1",
-        models=("llama3.1", "llama3.2", "mistral", "qwen2.5"),
+        description=(
+            "Runs entirely on your machine. No key, no data leaves the host. "
+            "Press Refresh to read the models this host has pulled — that list "
+            "is the only accurate one."
+        ),
+        # Empty on purpose, and not a regression.
+        #
+        # There is no model name that is right to suggest here. Ollama serves
+        # only what the operator has pulled, and its ids carry a tag: a host
+        # with llama3.1:8b does not have "llama3.1", which resolves to
+        # :latest and 404s. Every name previously offered — llama3.1,
+        # llama3.2, mistral, qwen2.5 — was a broken default on a machine with
+        # eleven working models. Discovery answers this properly; a guess here
+        # would only re-create the failure it replaced.
+        default_model="",
+        models=(),
         requires_api_key=False,
         accepts_base_url=True,
+        base_url_hint_note=(
+            "Pre-filled with the address that works from wherever HOWLX is "
+            "running — inside a container localhost is the container, so an "
+            "Ollama on your machine is host.docker.internal. Change the "
+            "default for every deployment with OLLAMA_BASE_URL."
+        ),
     ),
     ProviderKind.LM_STUDIO: ProviderSpec(
         kind=ProviderKind.LM_STUDIO,
         implementation=LMStudioProvider,
         label="LM Studio (local)",
-        description="Local server with an OpenAI-compatible endpoint. No key needed.",
-        default_model="local-model",
+        description=(
+            "Local server with an OpenAI-compatible endpoint. No key needed. "
+            "Refresh lists whatever LM Studio currently has loaded."
+        ),
+        default_model="",
         models=(),
         requires_api_key=False,
         accepts_base_url=True,
+        base_url_hint_note=(
+            "Include the /v1 suffix. From a container, host.docker.internal "
+            "reaches LM Studio running on your machine."
+        ),
     ),
     ProviderKind.CUSTOM: ProviderSpec(
         kind=ProviderKind.CUSTOM,
@@ -138,6 +183,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         models=(),
         requires_api_key=False,
         accepts_base_url=True,
+        base_url_hint_note="The URL up to and including /v1.",
     ),
 }
 
@@ -175,12 +221,18 @@ def describe_providers() -> list[dict[str, object]]:
             "label": spec.label,
             "description": spec.description,
             "default_model": spec.default_model,
-            # Empty means "the backend cannot enumerate them" — LM Studio and
-            # custom endpoints serve whatever the operator has loaded, so the
-            # UI should offer a free-text field rather than a picker.
+            # Suggestions, not the truth. Empty means there is no name worth
+            # guessing and the operator should press Refresh — see the comment
+            # on ProviderSpec.models.
             "models": list(spec.models),
             "requires_api_key": spec.requires_api_key,
             "accepts_base_url": spec.accepts_base_url,
+            "default_base_url": spec.default_base_url,
+            "base_url_note": spec.base_url_hint_note,
+            "supports_model_discovery": spec.capabilities.model_discovery,
+            # Only local runtimes let the client choose the context window;
+            # everywhere else it is fixed by the vendor and the field is noise.
+            "accepts_context_window": spec.kind is ProviderKind.OLLAMA,
             "supports_audio": spec.capabilities.audio_transcription,
             # Reported separately because they are different answers: the
             # OpenAI path transcribes but cannot hear who is speaking.
@@ -194,3 +246,59 @@ def describe_providers() -> list[dict[str, object]]:
 def available_provider_ids() -> list[str]:
     """Just the wire identifiers, for the legacy ``/providers`` response shape."""
     return [spec.kind.value for spec in _REGISTRY.values()]
+
+
+async def discover_models(config: ProviderConfig) -> dict[str, object]:
+    """Ask a candidate backend what it can run, without saving anything.
+
+    Backs the settings page's Refresh button. Returns a payload rather than
+    raising, because "your Ollama is not reachable at this URL" is an *answer*
+    the operator needs to read next to the field they got wrong — not a 500.
+
+    ``source`` distinguishes what the backend said from what this repository
+    guessed. Collapsing the two is how the page came to present four invented
+    Ollama names as though the host had confirmed them.
+    """
+    spec = get_spec(config.kind)
+    fallback = [{"id": name, "label": name} for name in spec.models]
+
+    if not spec.capabilities.model_discovery:
+        return {
+            "models": fallback,
+            "source": "catalogue",
+            "error": None,
+            "base_url": config.base_url or spec.default_base_url,
+        }
+
+    provider = None
+    try:
+        provider = create_provider(config)
+        models = await provider.list_models()
+        return {
+            "models": [m.as_dict() for m in models],
+            "source": "live",
+            "error": None,
+            "base_url": config.base_url or spec.default_base_url,
+        }
+    except ProviderError as exc:
+        logger.info("Model discovery failed for %s: %s", spec.kind.value, exc)
+        return {
+            "models": fallback,
+            "source": "catalogue",
+            "error": str(exc),
+            "base_url": config.base_url or spec.default_base_url,
+        }
+    except Exception as exc:  # noqa: BLE001
+        # Deliberately broad. A typo in the base URL reaches httpx as
+        # InvalidURL, not ProviderError, and a 500 for "you typed the address
+        # wrong" tells the operator nothing about the field they need to fix.
+        logger.warning("Model discovery for %s raised %s", spec.kind.value, type(exc).__name__)
+        return {
+            "models": fallback,
+            "source": "catalogue",
+            "error": f"{type(exc).__name__}: {exc}"[:200],
+            "base_url": config.base_url or spec.default_base_url,
+        }
+    finally:
+        if provider is not None:
+            await provider.aclose()

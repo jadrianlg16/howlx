@@ -107,6 +107,65 @@ class Message:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelInfo:
+    """One model a backend reports it can actually run.
+
+    Exists because a hardcoded list is wrong the moment the operator pulls
+    something. The settings page offered four Ollama names — ``llama3.1``,
+    ``llama3.2``, ``mistral``, ``qwen2.5`` — against a host that had eleven
+    models pulled and matched *none* of them: Ollama names carry a tag, so even
+    the machine's ``llama3.1:8b`` was not the offered ``llama3.1`` (which
+    resolves to ``:latest`` and 404s if it was never pulled).
+
+    Only ``id`` is required. Everything else is what the backend happened to
+    say, surfaced so a 27B model at Q4 is distinguishable from a 3B one in the
+    picker rather than being just another string.
+    """
+
+    #: The exact identifier to send as ``model``.
+    id: str
+    #: Human label, when the backend gives a nicer one. Defaults to the id.
+    label: str = ""
+    #: Bytes on disk. Local backends know this; hosted ones do not.
+    size_bytes: int | None = None
+    #: e.g. "8.8B", as reported.
+    parameter_size: str | None = None
+    #: e.g. "Q4_K_M".
+    quantization: str | None = None
+    #: e.g. "gemma3", "qwen3moe".
+    family: str | None = None
+    #: Largest context the model advertises, when known.
+    context_length: int | None = None
+    #: Backend-reported feature tags: "vision", "tools", "thinking", "embedding".
+    capabilities: tuple[str, ...] = ()
+
+    @property
+    def is_embedding_only(self) -> bool:
+        """True for embedding models, which cannot answer a chat prompt.
+
+        ``nomic-embed-text`` sitting in the analysis-model picker is not a
+        harmless extra option: choosing it fails every upload.
+        """
+        tags = {c.lower() for c in self.capabilities}
+        if tags:
+            return "embedding" in tags and not (tags & {"completion", "chat"})
+        return "embed" in self.id.lower()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "label": self.label or self.id,
+            "size_bytes": self.size_bytes,
+            "parameter_size": self.parameter_size,
+            "quantization": self.quantization,
+            "family": self.family,
+            "context_length": self.context_length,
+            "capabilities": list(self.capabilities),
+            "embedding_only": self.is_embedding_only,
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class Capabilities:
     """What a provider can actually do.
 
@@ -133,6 +192,10 @@ class Capabilities:
     native_json_mode: bool = False
     #: Accepts a dedicated system instruction rather than a prepended user turn.
     system_instructions: bool = True
+    #: Can be asked what models it has. The settings page shows a "Refresh"
+    #: button only where this is true, so it never offers to query a backend
+    #: that has no such endpoint.
+    model_discovery: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +215,17 @@ class ProviderConfig:
     #: Output ceiling for transcription only. See the constant for why it is
     #: not the same number as ``max_tokens``.
     transcription_max_tokens: int = DEFAULT_TRANSCRIPTION_MAX_TOKENS
+    #: Input context window, in tokens. ``None`` means "whatever the backend
+    #: defaults to".
+    #:
+    #: Only local runtimes take this: a hosted model's context is fixed by the
+    #: vendor, but Ollama defaults to a small window (4k unless the operator
+    #: raised OLLAMA_CONTEXT_LENGTH) and **silently truncates** anything longer.
+    #: A call transcript passes 4k tokens after a few minutes of speech, so the
+    #: report was being written from the tail of the conversation with no error
+    #: anywhere — the single most likely reason a local model produces a
+    #: plausible report about the wrong thing.
+    context_window: int | None = None
     #: Per-request ceiling. Transcription overrides this — audio uploads are
     #: minutes long and legitimately slow.
     timeout_seconds: float = 60.0
@@ -216,8 +290,22 @@ class AIProvider(ABC):
     #: Overridden by each subclass to declare what it supports.
     capabilities: Capabilities = Capabilities()
 
+    #: Where this backend lives when the operator supplies no base URL.
+    #: ``None`` for providers with a single fixed endpoint (Google).
+    default_base_url: str | None = None
+
     def __init__(self, config: ProviderConfig) -> None:
         self.config = config
+
+    @classmethod
+    def base_url_hint(cls) -> str | None:
+        """The base URL to pre-fill in the settings form.
+
+        A classmethod because the settings page asks before any provider has
+        been constructed. Ollama overrides it: its answer depends on whether
+        this process is containerised, which is a runtime fact.
+        """
+        return cls.default_base_url
 
     @property
     def name(self) -> str:
@@ -272,6 +360,20 @@ class AIProvider(ABC):
         """
         raise UnsupportedCapabilityError(
             "This provider cannot transcribe audio",
+            provider=self.name,
+            model=self.model,
+        )
+
+    async def list_models(self) -> list[ModelInfo]:
+        """Ask the backend which models it can serve.
+
+        Only providers declaring :attr:`Capabilities.model_discovery` override
+        this. Implementations must not fall back to a static list — the caller
+        distinguishes "this is what the backend said" from "this is what we
+        guessed", and quietly returning the guess destroys that distinction.
+        """
+        raise UnsupportedCapabilityError(
+            "This provider cannot list its models",
             provider=self.name,
             model=self.model,
         )

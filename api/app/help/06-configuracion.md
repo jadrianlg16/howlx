@@ -15,6 +15,37 @@ HowlX no está atado a un proveedor. Se puede configurar:
 - **Ollama**, **LM Studio** o cualquier endpoint compatible con OpenAI — corren
   en tu propia máquina, sin llave y sin que el audio salga del equipo.
 
+## Elegir el modelo
+
+El campo **Model** se escribe libremente, pero no hace falta adivinar: pulsa
+**Refresh model list** y HowlX le pregunta al backend qué modelos tiene, con su
+tamaño, cuantización y ventana de contexto. Para Ollama esa lista es la única
+correcta, porque los nombres llevan etiqueta: una máquina con `llama3.1:8b`
+**no** tiene `llama3.1` (eso resuelve a `:latest` y da 404).
+
+Si el nombre escrito no está en la lista, la página lo avisa antes de guardar en
+vez de dejar que falle en la siguiente llamada.
+
+**Base URL** viene ya rellenada con la dirección que funciona desde donde corre
+HowlX. Dentro de un contenedor `localhost` es el contenedor, así que un Ollama
+en tu máquina se alcanza como `host.docker.internal`. Para uno en otra máquina,
+`OLLAMA_BASE_URL`.
+
+## Ventana de contexto (solo Ollama)
+
+Ollama **recorta el prompt sin avisar** cuando pasa de su ventana. Con los 4k
+por defecto, una llamada de más de unos minutos se analiza solo por su parte
+final y el reporte suena convincente aunque hable de una conversación que no
+ocurrió. Súbela al menos a la longitud de tu transcripción más larga, dentro de
+lo que soporte el modelo. `0` deja el valor por defecto de Ollama.
+
+## Guardado
+
+La configuración se guarda en la base de datos y sobrevive a un reinicio. Antes
+vivía solo en memoria: bastaba con reiniciar el contenedor para volver a Gemini
+sin que nada lo dijera. Si por alguna razón no se puede escribir, la página lo
+advierte en vez de decir que se guardó.
+
 ## Transcripción por separado
 
 Transcribir y razonar son trabajos distintos y pueden usar modelos distintos.

@@ -90,7 +90,8 @@ ranks in memory. See [why](docs/MIGRATION.md#why-not-just-move-to-pgvector).
 | | |
 |---|---|
 | **Providers** | Gemini · OpenAI · Claude · Ollama · LM Studio · any OpenAI-compatible endpoint |
-| **Switchable** | At runtime from the admin settings page — but **not persisted**; restart reverts to environment defaults |
+| **Switchable** | At runtime from the admin settings page, and persisted to the `ai_settings` table so a restart keeps it |
+| **Model lists** | Read from the backend on demand, not hardcoded — the settings page asks Ollama/LM Studio/OpenAI/Claude/Gemini what they actually have |
 | **Can transcribe** | Gemini and OpenAI only. The other four break uploads, and say so up front |
 | **Diarization** | Gemini: native, one multimodal pass. OpenAI: Whisper + a guarded second attribution call |
 | **Cost per upload** | 3 LLM calls on Gemini, 4 on OpenAI |

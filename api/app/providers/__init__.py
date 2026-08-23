@@ -17,6 +17,7 @@ from .base import (
     AIProvider,
     Capabilities,
     Message,
+    ModelInfo,
     ProviderConfig,
     ProviderError,
     ProviderKind,
@@ -28,6 +29,7 @@ from .registry import (
     available_provider_ids,
     create_provider,
     describe_providers,
+    discover_models,
     get_spec,
 )
 
@@ -37,6 +39,7 @@ __all__ = [
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_TEMPERATURE",
     "Message",
+    "ModelInfo",
     "ProviderConfig",
     "ProviderError",
     "ProviderKind",
@@ -46,5 +49,6 @@ __all__ = [
     "available_provider_ids",
     "create_provider",
     "describe_providers",
+    "discover_models",
     "get_spec",
 ]
