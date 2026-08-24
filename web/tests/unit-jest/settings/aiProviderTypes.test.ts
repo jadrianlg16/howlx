@@ -75,6 +75,15 @@ describe("catalogueFromDetails", () => {
     expect(catalogue.ollama?.acceptsApiKey).toBe(false);
     expect(catalogue.google?.acceptsApiKey).toBe(true);
   });
+
+  it("carries the context tiers the API served, and none when it served none", () => {
+    const tiers = [{ tokens: 8192, label: "8 GB de VRAM", detail: "x" }];
+    const withTiers = catalogueFromDetails([
+      { ...details[2]!, context_presets: tiers },
+    ]);
+    expect(withTiers.ollama?.contextPresets).toEqual(tiers);
+    expect(catalogue.ollama?.contextPresets).toEqual([]);
+  });
 });
 
 describe("keyFor", () => {

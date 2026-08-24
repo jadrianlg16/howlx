@@ -316,3 +316,59 @@ class TestBaseUrlHintsPerProvider:
         # after roughly six uploads — see the comment in registry.py.
         assert google["default_model"] == "gemini-2.5-flash"
         assert google["models"][0] != google["default_model"]
+
+
+class TestContextPresets:
+    """The ceiling is offered as hardware tiers, not a number to derive.
+
+    The correct value is (VRAM - weights) / KV-cache-per-token, and that last
+    term follows the model's attention design rather than its parameter count:
+    measured on one 8 GB card, llama3.1:8b costs 143.6 KiB per token of context
+    against gemma3:27b's 4.8, so the 27B model holds the larger window. Asking
+    an operator to compute that in a form field was the wrong question.
+    """
+
+    def presets(self) -> list[dict]:
+        ollama = next(p for p in describe_providers() if p["id"] == "ollama")
+        return ollama["context_presets"]
+
+    def test_ollama_offers_them(self):
+        assert len(self.presets()) >= 4
+
+    def test_every_preset_is_labelled_and_explained(self):
+        for preset in self.presets():
+            assert preset["label"]
+            assert preset["detail"]
+            assert isinstance(preset["tokens"], int)
+
+    def test_no_ceiling_is_offered_first(self):
+        # It is the default and the least surprising: size each request, cap
+        # nothing, split nothing.
+        assert self.presets()[0]["tokens"] == 0
+
+    def test_the_tiers_ascend(self):
+        tokens = [p["tokens"] for p in self.presets()]
+        assert tokens == sorted(tokens)
+
+    def test_every_preset_is_a_window_a_runtime_would_accept(self):
+        from app.prompt_budget import CONTEXT_BUCKETS
+
+        for preset in self.presets():
+            if preset["tokens"]:
+                assert preset["tokens"] in CONTEXT_BUCKETS
+
+    def test_providers_without_a_settable_window_offer_none(self):
+        # A hosted model's context is fixed by the vendor; a picker there is
+        # noise that implies a control the operator does not have.
+        for provider in describe_providers():
+            if not provider["accepts_context_window"]:
+                assert provider["context_presets"] == []
+
+    def test_a_preset_value_still_validates_as_a_setting(self):
+        # The picker is sugar over the same integer field, so nothing about the
+        # stored shape changes and no migration is needed.
+        for preset in self.presets():
+            settings = RuntimeSettings(
+                ai_provider="ollama", llm_model="q", context_window=preset["tokens"]
+            )
+            assert settings.context_window == preset["tokens"]

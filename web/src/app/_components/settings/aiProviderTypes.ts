@@ -18,6 +18,14 @@ export interface DiscoveredModel {
   embedding_only: boolean;
 }
 
+/** One selectable context ceiling. See `CONTEXT_PRESETS` in `registry.py`. */
+export interface ContextPreset {
+  /** Tokens. 0 = no ceiling. */
+  tokens: number;
+  label: string;
+  detail: string;
+}
+
 export interface ProviderInfo {
   info: string;
   /**
@@ -41,6 +49,8 @@ export interface ProviderInfo {
   baseUrlNote?: string;
   supportsModelDiscovery: boolean;
   acceptsContextWindow: boolean;
+  /** Ceilings to offer in place of a number; empty where none are served. */
+  contextPresets: ContextPreset[];
 }
 
 export interface AppSettings {
@@ -51,7 +61,7 @@ export interface AppSettings {
   transcription_engine: string;
   temperature: number;
   max_tokens: number;
-  /** Ollama only. 0 = the runtime's own default. */
+  /** Ollama only. A ceiling on the window asked for; 0 = no ceiling. */
   context_window: number;
   /** Empty means "transcribe with the analysis provider", which is the default. */
   transcription_provider: string;
@@ -117,6 +127,7 @@ export interface ProviderDetails {
   base_url_note?: string;
   supports_model_discovery?: boolean;
   accepts_context_window?: boolean;
+  context_presets?: ContextPreset[];
   supports_audio: boolean;
   supports_diarization?: boolean;
 }
@@ -139,6 +150,7 @@ export const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = {
     needsBaseUrl: false,
     supportsModelDiscovery: false,
     acceptsContextWindow: false,
+    contextPresets: [],
   },
 };
 
@@ -166,6 +178,7 @@ export function catalogueFromDetails(
       baseUrlNote: provider.base_url_note ?? undefined,
       supportsModelDiscovery: provider.supports_model_discovery ?? false,
       acceptsContextWindow: provider.accepts_context_window ?? false,
+      contextPresets: provider.context_presets ?? [],
     };
   }
   return catalogue;

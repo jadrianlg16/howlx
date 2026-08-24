@@ -39,9 +39,22 @@ no por lo que usas — medido en una tarjeta de 8 GB, el mismo prompt corto dio
 42.8 tok/s con 4k y 22.9 tok/s con 32k, porque a 32k un tercio del modelo se va
 a RAM del sistema.
 
-Ponlo en lo más grande que aguante tu GPU; HowlX no puede medir eso. Con `0`
-las peticiones se siguen dimensionando una por una, pero nada se limita y nada
-se parte.
+Se elige de una lista por **tamaño de VRAM** en vez de escribir un número,
+porque el valor correcto es `(VRAM − pesos del modelo) ÷ KV cache por token`, y
+ese último término depende del diseño de atención del modelo, no de cuántos
+parámetros tiene. Medido en esa misma tarjeta: `llama3.1:8b` cuesta 143.6 KiB
+por token de contexto y `gemma3:27b` cuesta 4.8 — el modelo de 27B aguanta una
+ventana **más grande** que el de 8B. Nadie debería tener que deducir eso para
+llenar un campo.
+
+Las opciones son valores seguros para un modelo denso típico en esa VRAM, no un
+óptimo calculado: quedarse corto solo hace que una llamada larga se lea en más
+partes (más lento, mismo reporte), mientras que pasarse empuja el modelo a RAM
+del sistema y encarece **todas** las peticiones. Queda **Personalizado** para quien ya
+midió lo suyo, y la lista de modelos muestra la ventana que anuncia cada uno.
+
+Con `Sin techo` las peticiones se siguen dimensionando una por una, pero nada se
+limita y nada se parte.
 
 ## Llamadas largas
 

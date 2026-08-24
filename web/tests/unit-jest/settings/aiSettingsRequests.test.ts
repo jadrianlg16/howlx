@@ -42,6 +42,7 @@ const info = (over: Partial<ProviderInfo> = {}): ProviderInfo => ({
   supportsDiarization: false,
   supportsModelDiscovery: true,
   acceptsContextWindow: true,
+  contextPresets: [],
   ...over,
 });
 

@@ -29,6 +29,82 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
+class ContextPreset:
+    """One selectable context ceiling, named after the hardware that fits it."""
+
+    #: Tokens. 0 means "no ceiling": size every request, never split a call.
+    tokens: int
+    label: str
+    detail: str
+
+
+#: Ceilings offered instead of a bare number field.
+#:
+#: The operator knows what card is in the machine. They do not know, and
+#: should not have to work out, that the answer is
+#: ``(VRAM - weights) / KV-cache-per-token``, where the last term depends on
+#: the model's attention design rather than its parameter count. Measured on an
+#: 8 GB card: llama3.1:8b costs 143.6 KiB per token of context, qwen3:30b costs
+#: 98.0, and gemma3:27b costs 4.8, so a 27B model can hold a far larger window
+#: than an 8B one, and no single number is right for all of them.
+#:
+#: These are therefore **safe defaults for a typical dense model at that VRAM**,
+#: not a computed optimum, and they are a fixed catalogue the operator chooses
+#: from: nothing here detects the machine it runs on. Being conservative costs
+#: speed and never correctness: a ceiling lower than the hardware could serve
+#: means a long call is read in more parts, which is slower but produces the
+#: same report. A ceiling higher than the hardware can serve is the expensive
+#: mistake, because the model is pushed into system RAM and every request pays
+#: for it.
+#:
+#: A custom value stays available for anyone who has measured their own, and
+#: the model's advertised context is shown next to the picker so an obvious
+#: mismatch is visible. The copy is Spanish, like the rest of what the settings
+#: page shows from the catalogue.
+CONTEXT_PRESETS: tuple[ContextPreset, ...] = (
+    ContextPreset(
+        0,
+        "Sin techo",
+        "Cada petición se dimensiona por separado, pero nada se limita y ninguna "
+        "llamada se lee por partes: una llamada demasiado larga para tu hardware "
+        "vuelve a depender de que el runtime la recorte en silencio. Solo tiene "
+        "sentido en una máquina con memoria de sobra.",
+    ),
+    ContextPreset(
+        8192,
+        "8 GB de VRAM",
+        "Clase RTX 3060/4060. Mantiene un modelo de 8B completo en la GPU. "
+        "Medido con un modelo de 8B: 8,192 se queda al 100% en GPU y 16,384 manda "
+        "un 13% a la RAM del sistema.",
+    ),
+    ContextPreset(
+        16384,
+        "12 GB de VRAM",
+        "Clase RTX 3060 de 12 GB / 4070. Cómodo para un modelo de 8B, o para uno "
+        "de 12B con atención de ventana deslizante.",
+    ),
+    ContextPreset(
+        32768,
+        "16 GB de VRAM",
+        "Clase RTX 4060 Ti de 16 GB / 4080. Unas dos horas de conversación en una "
+        "sola pasada con la mayoría de los modelos.",
+    ),
+    ContextPreset(
+        65536,
+        "24 GB de VRAM",
+        "Clase RTX 3090/4090. Un modelo de 27B con atención de ventana deslizante "
+        "cabe con holgura en esta ventana.",
+    ),
+    ContextPreset(
+        131072,
+        "32 GB o más de VRAM, o un modelo de contexto largo",
+        "Solo vale la pena si el modelo anuncia una ventana así de grande: la "
+        "página muestra la que soporta el modelo elegido.",
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
 class ProviderSpec:
     """Everything the settings UI needs to describe one provider."""
 
@@ -65,6 +141,11 @@ class ProviderSpec:
     @property
     def capabilities(self) -> Capabilities:
         return self.implementation.capabilities
+
+    @property
+    def context_presets(self) -> tuple[ContextPreset, ...]:
+        """Ceilings to offer, for providers where the operator sets one."""
+        return CONTEXT_PRESETS if self.kind is ProviderKind.OLLAMA else ()
 
     @property
     def default_base_url(self) -> str | None:
@@ -242,6 +323,13 @@ def describe_providers() -> list[dict[str, object]]:
             # Only local runtimes let the client choose the context window;
             # everywhere else it is fixed by the vendor and the field is noise.
             "accepts_context_window": spec.kind is ProviderKind.OLLAMA,
+            # Offered instead of a bare number, because the number is a
+            # function of VRAM and the model's attention design and nobody
+            # should have to derive it. See CONTEXT_PRESETS.
+            "context_presets": [
+                {"tokens": p.tokens, "label": p.label, "detail": p.detail}
+                for p in spec.context_presets
+            ],
             "supports_audio": spec.capabilities.audio_transcription,
             # Reported separately because they are different answers: the
             # OpenAI path transcribes but cannot hear who is speaking.

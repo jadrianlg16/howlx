@@ -157,6 +157,7 @@ const AIProviderSettings: React.FC = () => {
               <ContextWindowField
                 value={settings.context_window}
                 onChange={(raw) => ai.setNumberField("context_window", raw, 0)}
+                presets={currentProviderInfo.contextPresets}
                 model={settings.llm_model}
                 modelContextLength={advertisedContext(
                   ai.modelOptions,
