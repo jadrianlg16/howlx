@@ -6,26 +6,20 @@ import remarkGfm from 'remark-gfm';
 /**
  * The one way this application renders model output.
  *
- * Models write Markdown whether or not anyone asked them to, and until now the
- * app had four different answers to that and no good one:
+ * Models write Markdown whether or not anyone asked them to, so every place
+ * that shows model text (the assistant, the RAG source panel, Client Insight,
+ * the Feedback Manager summary) goes through this component.
  *
- * * `chatMessage.tsx` rendered the raw string, so the assistant's replies came
- *   out full of literal `**` and `-` characters.
- * * `ragResponsePannel.tsx` hand-rolled a `**bold**` splitter and understood
- *   nothing else — no headings, no lists, no tables.
- * * `testFM/page.tsx` and `testttt/page.tsx` regex-substituted Markdown into
- *   an HTML string and pushed it through `dangerouslySetInnerHTML` **with no
- *   escaping step**. Model output here is derived from customer call
- *   transcripts, so a caller who reads an HTML tag aloud writes into the DOM.
- *
- * react-markdown builds a React element tree and never parses HTML out of the
- * source text, so the injection path is closed by construction rather than by
- * a blocklist. `remark-gfm` is what makes tables, strikethrough and task lists
- * work, which is most of what a model actually emits.
+ * Model output here is derived from customer call transcripts, so it is
+ * untrusted: a caller who reads an HTML tag aloud must not be able to write
+ * into the DOM. react-markdown builds a React element tree and never parses
+ * HTML out of the source text, so that injection path is closed by
+ * construction rather than by a blocklist. `remark-gfm` adds tables,
+ * strikethrough and task lists, which is most of what a model actually emits.
  *
  * Styling is explicit per element rather than a typography plugin, because the
- * three places this renders — a chat bubble, a source panel, a report — have
- * different type scales and the plugin is not installed.
+ * places this renders (a chat bubble, a source panel, a report) have different
+ * type scales.
  */
 
 interface Props {

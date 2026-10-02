@@ -4,23 +4,19 @@ import { useState } from "react";
 import { api } from "@/trpc/react";
 import EnhancedClientInsight from "@/app/_components/sr/EnhancedClientInsight";
 import type { ClientInsight } from "@/app/utils/types/ClientInsight";
-import { Brain, Sparkles, Send, MessageCircle, Zap, User, X } from "lucide-react";
+import { Brain, Sparkles, Send, MessageCircle, User, X } from "lucide-react";
 import { Markdown } from '@/app/_components/markdown';
+import { LoadingAnimation } from '@/app/_components/loadingAnimation';
 
-// Markdown parser component - COPIED FROM PREVIOUS FILE
-/*
-  Was a regex-substituting Markdown-to-HTML string pushed through
-  `dangerouslySetInnerHTML` with no escaping step. Model output on this page is
-  derived from customer call transcripts, so a caller who says an HTML tag out
-  loud wrote into the DOM. react-markdown builds an element tree and never
-  parses HTML out of the source, which closes that by construction.
-*/
-const MarkdownText = ({ text }: { text: string }) => (
-  <Markdown className="text-gray-700">{text}</Markdown>
-);
-
-
-export default function SmartRecommendationsPage() {
+/**
+ * Client Insight: a pre-call briefing on one client, built from their
+ * analysed calls.
+ *
+ * Two ways in share one code path (`runInsight`): the chat box on the right,
+ * where the model resolves a free-text name to a client id, and the client
+ * picker behind the card on the left.
+ */
+export default function ClientInsightPanel() {
   const [chatHistory, setChatHistory] = useState<string[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [clientId, setClientId] = useState<string | null>(null);
@@ -34,12 +30,7 @@ export default function SmartRecommendationsPage() {
   /** Every client the caller can see, for the picker below. */
   const { data: pickerClients } = api.companyClient.getAll.useQuery();
 
-  /**
-   * Run the insight for one client id.
-   *
-   * Extracted so the chat resolver and the client picker share one code path
-   * rather than the picker growing a second, subtly different copy.
-   */
+  /** Run the insight for one client id. */
   const runInsight = (id: number) => {
     setClientId(String(id));
     setClientInsight(null);
@@ -104,7 +95,7 @@ export default function SmartRecommendationsPage() {
 
           try {
             const parsed = JSON.parse(res.response);
-            // Ensure the message is always a string, even if parsed.message is null
+            // The resolver replies with JSON; fall back to the raw text if it is not.
             const message = parsed.message ? String(parsed.message) : String(res.response);
 
             setChatHistory((prev) => [...prev, `AI: ${message}`]);
@@ -120,10 +111,10 @@ export default function SmartRecommendationsPage() {
     );
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleChatMessage();
+      void handleChatMessage();
     }
   };
 
@@ -133,9 +124,8 @@ export default function SmartRecommendationsPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
-      {/* Stacks below md: a 96-unit chat column beside the insight panel leaves
-          neither usable on a phone. Also drops the hardcoded 1.5rem height
-          guess in favour of the measured navbar height. */}
+      {/* Stacks below md: a fixed-width chat column beside the insight panel
+          leaves neither usable on a phone. */}
       <div className="flex flex-col md:flex-row w-full pt-6 h-auto md:h-[calc(100vh-var(--navbar-height,0px))] max-w-7xl mx-auto px-4 md:px-6 gap-4 md:gap-6">
         {/* LEFT PANEL - Client Insights */}
         <div className="flex-1 flex flex-col overflow-hidden">
@@ -212,14 +202,10 @@ export default function SmartRecommendationsPage() {
           {/* Enhanced Client Insight Loading */}
           {insightMutation.isPending && (
             <div className="bg-white/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200/50 p-8 flex flex-col items-center justify-center">
-              <div className="mb-6"> {/* Changed this div */}
-                <img
-                  src="/images/loading.gif"
-                  alt="Generating client insights..."
-                  className="w-20 h-20 mx-auto" // Use w-20 h-20 for larger visual impact
-                />
+              <div className="mb-6">
+                <LoadingAnimation alt="Generando el análisis del cliente" />
               </div>
-              <h4 className="text-lg font-semibold text-gray-900 mb-2">Cargando análisis de cliente</h4> {/* Added a title */}
+              <h4 className="text-lg font-semibold text-gray-900 mb-2">Cargando análisis de cliente</h4>
               <p className="text-gray-600 mb-1">
                 La IA está procesando los datos del cliente
               </p>
@@ -281,11 +267,10 @@ export default function SmartRecommendationsPage() {
                         ? 'bg-gradient-to-r from-[#B351FF] to-[#9d44e8] text-white ml-4'
                         : 'bg-white border border-gray-200 text-gray-800 mr-4 shadow-sm'
                     }`}>
-                      {/* Conditional rendering for MarkdownText */}
                       {isUser ? (
                         <p className="text-sm whitespace-pre-wrap leading-relaxed">{cleanMessage}</p>
                       ) : (
-                        <MarkdownText text={cleanMessage} />
+                        <Markdown className="text-gray-700">{cleanMessage}</Markdown>
                       )}
                     </div>
                   </div>
@@ -314,7 +299,7 @@ export default function SmartRecommendationsPage() {
                 <textarea
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  onKeyPress={handleKeyPress}
+                  onKeyDown={handleKeyDown}
                   placeholder="Ask about clients, insights, or recommendations..."
                   className="w-full p-4 pr-12 border-2 border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B351FF]/20 focus:border-[#B351FF] transition-all resize-none bg-white/80 backdrop-blur-sm"
                   rows={2}
@@ -345,13 +330,7 @@ export default function SmartRecommendationsPage() {
             onClick={() => setShowPopup(false)}
           />
 
-          {/*
-            This was the largest element on the page and it opened a "coming
-            soon" modal listing three features that do not exist — while the
-            working tool sat in the chat box beside it. The card now opens the
-            most direct path into the real feature: pick a client, get their
-            briefing. Same code path as the chat resolver.
-          */}
+          {/* The client picker: the direct way into the briefing. */}
           <div className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-white/95 backdrop-blur-md p-8 rounded-3xl shadow-2xl z-50 border border-gray-200 animate-scaleIn max-w-md w-full mx-4">
             <div className="w-14 h-14 bg-gradient-to-br from-[#B351FF] to-[#9d44e8] rounded-2xl flex items-center justify-center mb-5">
               <Sparkles className="w-7 h-7 text-white" />

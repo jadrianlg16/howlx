@@ -10,6 +10,9 @@ import { PhoneCall, Clock, TimerReset, GripVertical, Calendar, CalendarDays, Cal
 import { CategoryPieChart } from "@/app/smartRecom/components/charts/CallTypePieChart";
 import { TopClientsTable } from "@/app/smartRecom/components/charts/TopClientsTable";
 import { Markdown } from '@/app/_components/markdown';
+import { LoadingAnimation } from '@/app/_components/loadingAnimation';
+
+type Period = "dia" | "semana" | "mes";
 
 function safeDelta(current: number, previous: number): number | undefined {
   if (!previous || previous === 0) return undefined;
@@ -23,100 +26,90 @@ function formatMinutes(value: number): string {
   return value.toFixed(1) + " min";
 }
 
-// Markdown parser component
-/*
-  Was a regex-substituting Markdown-to-HTML string pushed through
-  `dangerouslySetInnerHTML` with no escaping step. Model output on this page is
-  derived from customer call transcripts, so a caller who says an HTML tag out
-  loud wrote into the DOM. react-markdown builds an element tree and never
-  parses HTML out of the source, which closes that by construction.
-*/
-const MarkdownText = ({ text }: { text: string }) => (
-  <Markdown className="text-gray-700">{text}</Markdown>
-);
-
-export default function SmartFeedbackPage() {
-  const [interval, setInterval] = useState<"dia" | "semana" | "mes">("dia");
+/**
+ * Feedback Manager: the signed-in consultant's metrics for a period, compared
+ * with the period before, and a coaching summary written by the model from
+ * those metrics.
+ */
+export default function FeedbackManagerPanel() {
+  const [period, setPeriod] = useState<Period>("dia");
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [leftPanelWidth, setLeftPanelWidth] = useState(60); // percentage
   const [isDragging, setIsDragging] = useState(false);
-  // Was hardcoded to 77 — a consultant id from the retired production
-  // database that does not exist locally, so the whole panel rendered zeros.
-  // Resolved from the session instead; the server authorizes it either way.
+  // The caller's own consultant id. The server checks access to it regardless.
   const { data: consultantId } = api.user.getConsultantId.useQuery();
   const hasConsultant = typeof consultantId === "number" && consultantId > 0;
 
   const { data: metrics } = api.feedbackManager.getFeedbackMetrics.useQuery(
-    { consultantId: consultantId!, interval },
+    { consultantId: consultantId!, interval: period },
     { enabled: hasConsultant }
   );
 
   const summaryMutation = api.feedbackManager.generateAISummary.useMutation();
+  // `mutate` is stable across renders; the mutation object itself is not, so
+  // depending on it would re-run the effect on every state change.
+  const { mutate: generateSummary } = summaryMutation;
 
+  // One summary per set of metrics. React Query keeps the same `metrics`
+  // reference while the data is unchanged, so a background refetch that
+  // returns the same numbers does not pay for another model call.
   useEffect(() => {
     if (!metrics) return;
 
-    summaryMutation.mutate(
-      { metrics, interval },
+    generateSummary(
+      { metrics, interval: period },
       {
         onSuccess: (res) => {
           setSummaryError(null);
           setAiSummary(res.summary);
         },
+        // Shown as an error with a retry button, so a failed summary does not
+        // look like a slow one.
         onError: (err) => {
-          // Only console.error'ing here made a failed summary indistinguishable
-          // from a slow one: the render guard below tested `!aiSummary`, so any
-          // provider error left the panel spinning forever.
-          console.error("❌ Error generando resumen con IA:", err);
+          console.error("Feedback Manager summary failed:", err);
           setAiSummary(null);
           setSummaryError(err.message);
         },
       }
     );
-  }, [metrics?.current.total_calls, interval]);
+  }, [metrics, period, generateSummary]);
 
-  // Handle panel resizing
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
     e.preventDefault();
   };
 
-  const handleMouseMove = (e: MouseEvent) => {
-    if (!isDragging) return;
-    const newWidth = (e.clientX / window.innerWidth) * 100;
-    if (newWidth >= 30 && newWidth <= 80) {
-      setLeftPanelWidth(newWidth);
-    }
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-  };
-
+  // Listeners live on the document while a drag is in progress, so the pane
+  // keeps resizing when the pointer leaves the narrow handle.
   useEffect(() => {
-    if (isDragging) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      return () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-    }
+    if (!isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const newWidth = (e.clientX / window.innerWidth) * 100;
+      if (newWidth >= 30 && newWidth <= 80) {
+        setLeftPanelWidth(newWidth);
+      }
+    };
+    const handleMouseUp = () => setIsDragging(false);
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
   }, [isDragging]);
 
-  const intervalOptions = [
+  const periodOptions: { key: Period; label: string; icon: typeof Calendar; description: string }[] = [
     { key: "dia", label: "Hoy", icon: Calendar, description: "Métricas de hoy" },
     { key: "semana", label: "Esta semana", icon: CalendarDays, description: "Últimos 7 días" },
     { key: "mes", label: "Este mes", icon: CalendarRange, description: "Mes actual" }
   ];
 
-  console.log("🔍 Top Clients:", metrics?.topClients);
-
   return (
-    // Two side-by-side panels put a 208px metrics column next to a 139px AI
-    // panel on a phone — no overflow, and unreadable. They stack below md and
-    // the page scrolls as one column.
+    // The two panels stack below md, where side by side neither is readable,
+    // and the page scrolls as one column.
     <div
       className="flex flex-col md:flex-row px-4 md:px-[5%] pt-4 pb-4 w-full h-auto md:h-[calc(100vh-var(--navbar-height,0px))] overflow-y-auto md:overflow-visible bg-gradient-to-br from-gray-50 via-white to-purple-50/30">
       {/* LEFT PANEL - Resizable */}
@@ -170,12 +163,7 @@ export default function SmartFeedbackPage() {
 
         {/* Satisfaction Score Bar - Full Width Row */}
         <div className="mb-8">
-          {/*
-            `deltas.avg_satisfaction` and the old `prev` prop were the same
-            subtraction computed twice, and both read as a real movement when
-            the previous period simply had no calls in it. One value, and null
-            when there is nothing to compare against.
-          */}
+          {/* No delta when the previous period had no calls to compare with. */}
           <SatisfactionScoreBar
             avgSatisfaction={metrics?.current?.avg_satisfaction ?? 0}
             delta={
@@ -221,11 +209,7 @@ export default function SmartFeedbackPage() {
           <div className="flex items-center justify-center h-64">
             <div className="text-center">
               <div className="mb-4">
-                <img
-                  src="/images/loading.gif"
-                  alt="Loading metrics..."
-                  className="w-16 h-16 mx-auto"
-                />
+                <LoadingAnimation alt="Cargando métricas" width={64} />
               </div>
               <p className="text-gray-600 font-medium">Cargando métricas...</p>
             </div>
@@ -268,14 +252,14 @@ export default function SmartFeedbackPage() {
             </h3>
 
             <div className="grid grid-cols-3 gap-4">
-              {intervalOptions.map((option) => {
+              {periodOptions.map((option) => {
                 const IconComponent = option.icon;
-                const isSelected = interval === option.key;
+                const isSelected = period === option.key;
 
                 return (
                   <button
                     key={option.key}
-                    onClick={() => setInterval(option.key as "dia" | "semana" | "mes")}
+                    onClick={() => setPeriod(option.key)}
                     className={`p-4 rounded-xl border-2 transition-all duration-200 text-left hover:scale-[1.02] ${
                       isSelected
                         ? 'border-[#B351FF] bg-gradient-to-r from-[#B351FF]/10 to-purple-100/50 shadow-lg'
@@ -321,11 +305,7 @@ export default function SmartFeedbackPage() {
                   <p className="text-sm text-gray-600">Análisis generado por IA</p>
                 </div>
                 {summaryMutation.isPending && (
-                  <img
-                    src="/images/loading.gif"
-                    alt="Processing..."
-                    className="w-6 h-6"
-                  />
+                  <LoadingAnimation alt="Generando resumen" width={24} />
                 )}
               </div>
             </div>
@@ -343,7 +323,7 @@ export default function SmartFeedbackPage() {
                       if (!metrics) return;
                       setSummaryError(null);
                       summaryMutation.mutate(
-                        { metrics, interval },
+                        { metrics, interval: period },
                         {
                           onSuccess: (res) => setAiSummary(res.summary),
                           onError: (err) => setSummaryError(err.message),
@@ -358,17 +338,13 @@ export default function SmartFeedbackPage() {
               ) : (summaryMutation.isPending || !aiSummary) ? (
                 <div className="flex flex-col items-center justify-center py-12">
                   <div className="mb-6">
-                    <img
-                      src="/images/loading.gif"
-                      alt="Generating AI analysis..."
-                      className="w-20 h-20 mx-auto"
-                    />
+                    <LoadingAnimation alt="Generando el análisis" />
                   </div>
                   <div className="text-center">
                     <h4 className="text-lg font-semibold text-gray-900 mb-2">Generando análisis</h4>
                     <p className="text-gray-600 mb-1">
                       Procesando métricas del{" "}
-                      {interval === "dia" ? "día" : interval === "semana" ? "semana" : "mes"}
+                      {period === "dia" ? "día" : period === "semana" ? "semana" : "mes"}
                     </p>
                     <p className="text-gray-400 text-sm">
                       La IA está analizando los datos para generar insights personalizados
@@ -386,7 +362,7 @@ export default function SmartFeedbackPage() {
                   </div>
 
                   <div className="bg-gradient-to-br from-gray-50 to-white rounded-xl p-6 border border-gray-100">
-                    <MarkdownText text={aiSummary} />
+                    <Markdown className="text-gray-700">{aiSummary}</Markdown>
                   </div>
 
                   <div className="pt-4 border-t border-gray-200/50">
@@ -406,18 +382,6 @@ export default function SmartFeedbackPage() {
           </div>
         </div>
       </div>
-
-      {/* Global Styles for Animations */}
-      <style jsx global>{`
-        @keyframes reverse {
-          from { transform: rotate(360deg); }
-          to { transform: rotate(0deg); }
-        }
-
-        .animate-reverse {
-          animation-direction: reverse;
-        }
-      `}</style>
     </div>
   );
 }

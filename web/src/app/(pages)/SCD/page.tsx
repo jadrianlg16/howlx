@@ -5,10 +5,9 @@ import { useSession } from 'next-auth/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import RestrictedAccess from '@/app/_components/auth/restrictedAccess';
 
-// Feature panels (keep your own relative paths)
-import DAContainer from '../../_components/SCD/DeepAnalisis/DAContainer';
-import ClientInsightPage from '../testttt/page';
-import FeedbackManagerPage from '../testFM/page';
+import DAContainer from '@/app/_components/SCD/DeepAnalisis/DAContainer';
+import ClientInsightPanel from '@/app/_components/SCD/clientInsightPanel';
+import FeedbackManagerPanel from '@/app/_components/SCD/feedbackManagerPanel';
 
 
 const SCD = () => {
@@ -166,8 +165,8 @@ const SCD = () => {
       {activePanel && (
         <main aria-live="polite" className="flex-1 overflow-auto">
           {activePanel === 'deep-analysis' && <DAContainer />}
-          {activePanel === 'ClientInsight' && <ClientInsightPage />}
-          {activePanel === 'FeedbackManager' && <FeedbackManagerPage />}
+          {activePanel === 'ClientInsight' && <ClientInsightPanel />}
+          {activePanel === 'FeedbackManager' && <FeedbackManagerPanel />}
         </main>
       )}
 
