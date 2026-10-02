@@ -431,7 +431,10 @@ howlx/
   Each web instance counts failures on its own. The client address comes from
   `X-Forwarded-For`; exposed with no proxy in front to set it, a client can
   send its own and spread its attempts over invented addresses. The
-  per-account limit does not depend on it.
+  per-account limit does not depend on it. Like any lockout, both can be
+  tripped on purpose by someone else, and with Docker Desktop's port
+  publishing every browser can arrive from one address, so the per-address
+  limit then counts them all together.
 - **A provider URL can still reach the host and the LAN, by design**, because
   that is where local models run; `PROVIDER_URL_DENY_NETWORKS` closes ranges
   you do not want reachable. How long a refused or failed connection takes
