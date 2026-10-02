@@ -7,8 +7,7 @@ specifically.
 > **Note on history.** This file used to be the original course README. It
 > described features that were scoped but never built (real-time transcription,
 > Microsoft Graph/Teams integration, webhooks, KeyBERT, PyAnnotate), and listed
-> Pinecone as the
-> semantic-search engine, though no module ever imported it (see
+> Pinecone as the semantic-search engine, though no module ever imported it (see
 > [docs/MIGRATION.md](../docs/MIGRATION.md#pinecone-a-hard-boot-gate-on-an-unused-code-path)).
 > The original project description is preserved at the bottom.
 
@@ -22,7 +21,8 @@ specifically.
   (`src/app/api/roles/utils.ts`) and the Feedback Manager service. That pool
   reads the split `DB_*` variables independently of `DATABASE_URL`, which is
   why compose passes both.
-- **next-auth v5**, JWT strategy: email and password, or Microsoft Entra ID SSO
+- **next-auth v5** (beta.32), JWT strategy: email and password, or Microsoft
+  Entra ID SSO
 - A separate JWT REST surface under `src/app/api/app/*`, signed with
   `JWT_SECRET`, for an iOS client that is not in this repository
 
@@ -44,9 +44,10 @@ The FastAPI service is not published to the host, so every call to it passes
 through this app, in one of four ways.
 
 **The allowlisted rewrite.** `next.config.js` rewrites `/backend/:path*` to
-`${HOWLX_API_URL}/:path*`. [`src/middleware.ts`](src/middleware.ts) requires a
-next-auth session (and answers JSON 401 rather than a redirect, because these
-are `fetch` calls), then lets through only `help/*`, `providers` and `chat`.
+`${HOWLX_API_URL}/:path*`. [`src/middleware.ts`](src/middleware.ts), which
+runs on the Node runtime, requires a next-auth session (and answers JSON 401
+rather than a redirect, because these are `fetch` calls), then lets through only
+`help/*`, `providers` and `chat`.
 Everything else gets a 403 that names the route to use instead. Keeping these
 same-origin avoids CORS entirely.
 
@@ -81,9 +82,6 @@ admin settings page has configured. Their prompts live inline in
 5,000 characters. See
 [docs/AI-ARCHITECTURE.md](../docs/AI-ARCHITECTURE.md#one-ai-path).
 
-`@google/generative-ai` and `openai` are still declared in `package.json`, but
-nothing under `src/` imports them.
-
 ## Development
 
 The dev server needs Postgres and the FastAPI service, and `docker-compose.yml`
@@ -93,19 +91,22 @@ need neither. With Node.js 20, from `web/`:
 
 ```bash
 npm ci
-SKIP_ENV_VALIDATION=1 npm run check    # next lint, then tsc --noEmit
+SKIP_ENV_VALIDATION=1 npm run check    # ESLint, then next typegen and tsc --noEmit
+npm run format:check                   # Prettier
 npm test                               # Jest
 SKIP_ENV_VALIDATION=1 npm run build
 ```
 
 `src/env.js` validates environment variables through `@t3-oss/env-nextjs`
-whenever Next loads its config, which includes `next lint`. Set
-`SKIP_ENV_VALIDATION=1` to bypass it; the Dockerfile builder stage does the
+whenever Next loads its config, which `next build` and `next typegen` both do.
+Set `SKIP_ENV_VALIDATION=1` to bypass it; the Dockerfile builder stage does the
 same, since the build only needs the schema to parse.
 
-`tsc --noEmit` on its own fails on a fresh clone: it needs `next-env.d.ts`,
-which Next generates and `.gitignore` excludes. `npm run check` runs lint first,
-which creates it.
+Lint is the ESLint CLI with a flat config (`eslint.config.mjs`) over the whole
+package, tests and config files included, and reports no warnings. `tsc` needs
+`next-env.d.ts`, which Next generates and `.gitignore` excludes, so
+`npm run typecheck` runs `next typegen` first. The same commands run in CI
+(`.github/workflows/ci.yml` at the repository root).
 
 ---
 

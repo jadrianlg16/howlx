@@ -44,8 +44,9 @@ separates a real pointer from the synthetic clicks the tour dispatches.
 
 ## What is honest about it, and what to watch
 
-* The label **"Demo · sample data · no server"** stays on screen the whole time,
-  and the portfolio's own chrome repeats it. Neither says *live*.
+* The label **"Demo · sample data · no server"** heads the caption bar, so it
+  stays on screen the whole time without covering the product, and the
+  portfolio's own chrome repeats it. Neither says *live*.
 * The call it analyses is invented. No real recording, customer or company
   appears anywhere in `src/fixtures/`.
 * The assistant answers two scripted questions. **Anything a visitor types
@@ -67,12 +68,14 @@ npm run dev            # http://localhost:5173
 npm run build          # dist/
 ```
 
-The portfolio builds it with a base path and copies the output:
+The repository's CI workflow (`.github/workflows/ci.yml`) runs the same three
+install and build steps. The portfolio builds it with a base path and copies the
+output:
 
 ```bash
 node scripts/build-demos.mjs howlx    # from the portfolio repo
 ```
 
-`dist/` is roughly 627KB: 406KB of JavaScript, 67KB of CSS, a 121KB variable
-font and two logo images (32KB). The font is `Alexandria`, converted to woff2 from the TTF the Next app
-serves out of `../web/public/fonts`.
+`dist/` is roughly 625KB: 405KB of JavaScript, 66KB of CSS, a 121KB variable
+font and two logo images (32KB). The font is `Alexandria`, converted to woff2
+from the TTF the Next app serves out of `../web/public/fonts`.
