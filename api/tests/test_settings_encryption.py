@@ -165,6 +165,23 @@ class TestSettingsStore:
         assert is_encrypted(fake.stored["api_key"])
         assert is_encrypted(fake.stored["transcription_api_key"])
 
+    async def test_the_rewrite_does_not_copy_the_environment_key_into_the_table(
+        self, monkeypatch, table
+    ):
+        fake = table(saved_row(api_key="", transcription_api_key="sk-whisper"))
+        monkeypatch.setenv("HOWLX_SECRET_KEY", SECRET)
+        monkeypatch.setenv("GEMINI_API_KEY", "env-gemini-key")
+        store = SettingsStore(Environment())
+
+        await store.restore()
+
+        # Live: the environment key fills the gap, as it always has...
+        assert store.current.api_key == "env-gemini-key"
+        # ...stored: only what was there, now encrypted.
+        assert fake.stored["api_key"] == ""
+        assert is_encrypted(fake.stored["transcription_api_key"])
+        assert "env-gemini-key" not in fake.raw
+
     async def test_an_encrypted_row_is_not_rewritten(self, monkeypatch, table):
         fake = table(seal(saved_row(api_key="sk-ant-real"), SecretBox(SECRET)))
         await store_with(monkeypatch, SECRET).restore()

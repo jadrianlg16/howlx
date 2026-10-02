@@ -350,8 +350,10 @@ class SettingsStore:
 
         # A row written before encryption was configured still holds its keys
         # in plaintext. Rewriting it now, rather than at the next save, closes
-        # that window at the first start with a secret.
-        if stored.needs_rewrite and await self.persist():
+        # that window at the first start with a secret. It is the stored row
+        # that is rewritten, not the live settings: those may carry a key from
+        # the environment, which has no business being copied into the table.
+        if stored.needs_rewrite and await ai_settings.save(stored.payload, self._box):
             logger.info("Encrypted the API keys in the stored AI settings")
         return True
 
