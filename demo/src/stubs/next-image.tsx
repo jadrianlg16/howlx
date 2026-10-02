@@ -10,12 +10,23 @@ type Props = {
   priority?: boolean;
   quality?: number;
   sizes?: string;
+  unoptimized?: boolean;
   className?: string;
   style?: React.CSSProperties;
   onClick?: () => void;
 };
 
-export default function Image({ src, alt = "", fill, priority, quality, sizes, style, ...rest }: Props) {
+export default function Image({
+  src,
+  alt = "",
+  fill,
+  priority,
+  quality,
+  sizes,
+  unoptimized,
+  style,
+  ...rest
+}: Props) {
   const resolved = typeof src === "string" ? src : src.src;
   return (
     <img

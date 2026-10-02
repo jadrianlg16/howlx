@@ -11,8 +11,9 @@ interface Props {
 /**
  * The animated owl shown while data or an AI response is on its way.
  *
- * next/image serves an animated image as-is rather than re-encoding it, so
- * this only buys a fixed box (no layout shift) and lazy loading.
+ * `unoptimized`: the image optimizer cannot re-encode an animated image and
+ * would only pass it through (logging a warning each time), so the browser
+ * fetches the 111 KB file directly. next/image still gives a fixed box.
  */
 export function LoadingAnimation({ alt, width = 80, className = "" }: Props) {
   return (
@@ -21,6 +22,7 @@ export function LoadingAnimation({ alt, width = 80, className = "" }: Props) {
       alt={alt}
       width={width}
       height={Math.round((width * 7) / 9)}
+      unoptimized
       className={`mx-auto ${className}`}
     />
   );
