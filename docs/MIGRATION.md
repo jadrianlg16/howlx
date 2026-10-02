@@ -157,8 +157,8 @@ they do today. (RAG was the exception that bypassed the factory and called
 `genai` directly, which is why choosing OpenAI in the settings page still sent
 RAG requests to Google.)
 
-It survived the refactor in the same state — still pinned in
-`api/requirements.txt`, still imported nowhere.
+It survived the refactor in the same state, pinned and imported nowhere, until
+the dependency cleanup described below removed it.
 
 `langchain-google-genai` was also a live resolution hazard: `requirements2.txt`
 pinned `google-generativeai==0.8.5`, and `requirements4.txt` was a *separate*
@@ -199,21 +199,23 @@ broken boot or RAG silently.
 
 ### Dependency inventory
 
-Now consolidated to one `api/requirements.txt` with exact pins. The remaining
-mismatches, stated plainly:
+Now one `api/requirements.txt` with exact pins, listing exactly what `app/`
+imports or needs to run. Getting there took two corrections after the
+consolidation:
 
-**Declared but never imported (9):** `langchain`, `langchain-google-genai`,
-`pinecone`, `scikit-learn`, `oci`, `psycopg2-binary`, `docstring_parser`,
-`requests`, `python-dotenv`.
+**Declared but never imported (9), removed:** `langchain`,
+`langchain-google-genai`, `pinecone`, `scikit-learn`, `oci`, `psycopg2-binary`,
+`docstring_parser`, `requests`, `python-dotenv`. Three of them are still in the
+image as other packages' dependencies (`scikit-learn` for
+`sentence-transformers`, `requests` for the Google and Hugging Face libraries,
+`python-dotenv` for `uvicorn[standard]`); they are just no longer claimed as
+ours.
 
-**Imported but never declared (2):** `numpy` (`services/embeddings.py`) and
-`httpx` (`providers/_http.py` — the entire HTTP path for five of the six
-providers; Gemini is the only one that doesn't use it). Both arrive
-transitively today.
-
-Neither set breaks anything at the moment. Both are worth cleaning up: the first
-costs build time and image size, the second is a silent-breakage risk of exactly
-the kind that bit the original.
+**Imported but never declared (2), declared:** `numpy`
+(`services/embeddings.py`) and `httpx` (`providers/_http.py`, the entire HTTP
+path for five of the six providers; Gemini is the only one that does not use
+it). Both had arrived only transitively, which is exactly the silent-breakage
+risk that bit the original.
 
 ---
 
@@ -275,11 +277,14 @@ RUN python -c "from sentence_transformers import SentenceTransformer; \
                SentenceTransformer('intfloat/e5-small-v2')"
 ```
 
-The running container needs no HuggingFace network access at all, the first RAG
-query is not a 90-second stall, and the original's retry ladder — 3 attempts, a
-900s download timeout, 30s then 60s of backoff, then a fallback to
-progressively smaller models — never fires, because there is nothing to
-download.
+The image also sets `HF_HUB_OFFLINE=1`, because a baked model alone was not
+enough: loading it still checked each file against huggingface.co at every
+start, and with no network those checks retried for over two minutes before
+falling back to the local copy. With the flag the running container makes no
+Hugging Face request at all, the first RAG query is not a 90-second stall, and
+the original's retry ladder (3 attempts, a 900s download timeout, 30s then 60s
+of backoff, then a fallback to progressively smaller models) has nothing to
+do.
 
 ---
 
@@ -364,8 +369,9 @@ against an idle container.
 back.
 
 **The API build context is `./api`, not `./api/app`.** The original used `./app`,
-which excluded `api/static/` entirely — so one of the static debug pages was
-never in the image and its route returned 500 in every build.
+which excluded `api/static/` entirely, so one of the static debug pages was
+never in the image and its route returned 500 in every build. Those pages have
+since been removed: nothing the browser can reach linked to them.
 
 **TLS moved out.** The original image ran uvicorn with `--ssl-keyfile key.pem
 --ssl-certfile fullchain.pem` on port 443, and both PEM files are gitignored —

@@ -120,20 +120,25 @@
 > — but it is no longer the only thing standing between a signed-in stranger
 > and the settings endpoint.
 
+> **Closed since, in the API and the database scripts (2026-10-01).** The
+> Python dependencies are exactly what the code imports, pinned, with the
+> vulnerable FastAPI/Starlette and python-multipart versions upgraded.
+> `02-seed-demo.sql` really is idempotent now. The static tooling pages are
+> gone, and so is `GET /testdb`, which returned call data. Keys saved from the
+> settings page are encrypted at rest when `HOWLX_SECRET_KEY` is set. Every
+> Gemini call has a deadline.
+>
 > **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
-> Python service's `/settings` and `/test_provider` remain unauthenticated
-> behind the Next middleware. Dependency hygiene: `httpx` and `numpy` are
-> imported but undeclared, `googleapis` is now unused, and eight declared
-> packages are imported by nothing. `02-seed-demo.sql` is not idempotent
-> despite saying it is. `npm run db:migrate` fails with P3005. The static
-> tooling pages under `api/app/static` hardcode `localhost:8000`. `/testtt2`
-> is an orphaned prototype, and `api/.github/workflows/cicd.yml` points at
-> paths that do not exist. Deep Analysis re-embeds every chunk on every
-> question. The seeded calls carry no emotions, since they predate the write
-> path. A single-speaker recording can still be presented as a fabricated
-> two-person dialogue: the gate that is supposed to catch it counts time
-> slices rather than distinct speakers, which the three-party fix does not
-> address. Uploads are still accepted up to 200MB with no size guidance.
+> Python service's seven configuration endpoints remain unauthenticated
+> behind the Next middleware; `HOWLX_SECRET_KEY` is likewise not forwarded yet.
+> `googleapis` is unused in the web app. `npm run db:migrate` fails with P3005.
+> `/testtt2` is an orphaned prototype, and `api/.github/workflows/cicd.yml`
+> points at paths that do not exist. Deep Analysis re-embeds every chunk on
+> every question. The seeded calls carry no emotions, since they predate the
+> write path. A single-speaker recording can still be presented as a
+> fabricated two-person dialogue: the gate that is supposed to catch it counts
+> time slices rather than distinct speakers, which the three-party fix does not
+> address.
 >
 > **Not verified end to end**, for want of a key or a long recording: OpenAI
 > transcription past the transport fix (covered by unit tests at the transport

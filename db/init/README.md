@@ -8,8 +8,9 @@ the database volume and everything in it):
 docker compose down -v && docker compose up -d
 ```
 
-All of them except `01-schema.sql` are idempotent, so any of those can be
-replayed by hand:
+All of them except `01-schema.sql` are idempotent (replaying `02` to `09` twice
+over a freshly seeded database changes none of the seeded row counts), so any of
+those can be replayed by hand:
 
 ```bash
 docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sql
@@ -30,7 +31,7 @@ docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sq
 | `06-call-notes.sql` | `call_note`: notes on a call, optionally pinned to a moment |
 | `07-prompt-rubric.sql` | `prompt_rubric`: versions of the scoring rubric |
 | `08-api-tokens.sql` | `api_token`: personal API tokens (only the SHA-256 is stored) |
-| `09-ai-settings.sql` | `ai_settings`: the AI configuration the admin page saves |
+| `09-ai-settings.sql` | `ai_settings`: the AI configuration the admin page saves. Its API keys are encrypted when the API runs with `HOWLX_SECRET_KEY` ([api/Readme.md](../../api/Readme.md#keys-entered-on-the-settings-page)) |
 
 ## Demo login
 

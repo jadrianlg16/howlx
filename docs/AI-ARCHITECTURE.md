@@ -161,8 +161,13 @@ the service still starts on the environment defaults and logs that saves will
 not survive a restart.
 
 Only `GEMINI_API_KEY` and `OPENAI_API_KEY` come from the environment. A Claude
-or custom-endpoint key can only be entered on the settings page, and it is
-stored in that row as given: a database dump contains it.
+or custom-endpoint key can only be entered on the settings page, and it lives in
+that row. With `HOWLX_SECRET_KEY` set, the row's two credential fields are
+encrypted with Fernet under a key derived from that secret
+([`storage/encryption.py`](../api/app/storage/encryption.py)), so a database
+dump carries ciphertext; a row written before the secret existed is
+re-encrypted at the next start. Without the secret, keys are stored as entered
+and the service says so at boot.
 
 ### Why the default model is pinned
 
@@ -200,6 +205,17 @@ error payloads echo the submitted key back.
 
 Both default to 2 retries (3 total attempts). Since `/generate` exists, Client
 Insight and the coaching summary inherit the same behaviour.
+
+### Timeouts
+
+Every model call has a deadline, `ProviderConfig.timeout_seconds`: 60 seconds
+unless `AI_REQUEST_TIMEOUT_SECONDS` says otherwise. The REST providers apply it
+in `HttpTransport`; Gemini passes it to the SDK on each call, which otherwise
+falls back to its own 600-second default. Transcription gets 300 seconds, or
+the configured value if that is longer, and Ollama never less than 120, since a
+local model can be slow to load. Model discovery uses short fixed deadlines
+(10–20 seconds), because it backs a button someone is waiting on. A timed-out
+call counts as transient and is retried like a 504.
 
 ---
 
@@ -537,7 +553,7 @@ segments for very short utterances).
 
 ## The endpoint surface
 
-Nine routers in [`api/app/routers/`](../api/app/routers/). The FastAPI service
+Eight routers in [`api/app/routers/`](../api/app/routers/). The FastAPI service
 is not published to the host; the browser can reach only what the web app
 forwards, and the column on the right says how.
 
@@ -545,7 +561,7 @@ forwards, and the column on the right says how.
 |---|---|---|---|
 | `GET` | `/` | — | nothing (the container healthcheck uses it) |
 | `GET` | `/health` | — | nothing. Round-trips the live model and spends real quota |
-| `GET` | `/testdb` | — | nothing |
+| `GET` | `/health/db` | — | nothing. 200 or 503 for Postgres reachability, and no data |
 | `GET` | `/settings` | — | `/api/admin/settings` (administrators). Keys masked as `********` + last 4 |
 | `POST` | `/settings` | admin token, if set | `/api/admin/settings` |
 | `GET` | `/providers` | — | `/backend/providers` (any signed-in user) |
@@ -563,7 +579,6 @@ forwards, and the column on the right says how.
 | `GET` | `/rag_chat/status/{id}` | — | `/api/rag/status/{id}` |
 | `GET` | `/help/topics` | — | `/backend/help/topics` |
 | `POST` | `/help/ask` | — | `/backend/help/ask` |
-| `GET` | `/rag`, `/rag_polling`, `/settings_ui` | — | nothing. Static debug pages, excluded from the schema |
 
 The rewrite is **deny-by-default**.
 [`web/src/middleware.ts`](../web/src/middleware.ts) requires a next-auth session
@@ -603,6 +618,10 @@ administrator, and the middleware refuses the same paths under `/backend/*`.
 Setting the token is not a drop-in hardening either: the admin proxy sends no
 `Authorization` header, so Save and Test would start returning 401.
 
+**`HOWLX_SECRET_KEY` is not forwarded either.** Until `docker-compose.yml`
+passes it to the `api` service, keys saved from the settings page are stored
+unencrypted in the shipped stack, and the service logs that at every boot.
+
 **`/chat` and `/generate` are unfenced free text.** See the table at the top.
 
 **`system_instructions` is a dead capability flag.** All six providers set it
@@ -610,34 +629,40 @@ Setting the token is not a drop-in hardening either: the admin proxy sends no
 `audio_transcription` and `audio_diarization`, which gate real behaviour, and
 `native_json_mode`, which reaches the settings page as `supports_json_mode`.
 
-**`ProviderConfig` exposes tunables most callers never set.** Live analysis,
-chat, RAG and `/generate` requests run on the default timeout and retry count;
-only model discovery overrides them, and `extra_headers` is never set anywhere.
-Separately, `GoogleProvider` never reads `timeout_seconds`: Gemini text and chat
-calls run with no request timeout.
+**`ProviderConfig.extra_headers` is never set.** Every other field is either
+configured from the settings page, from the environment, or deliberately left
+at its default.
 
-**Nine declared Python dependencies are never imported**, and two imported ones
-are never declared. See [MIGRATION.md](MIGRATION.md#dependency-inventory).
+**The Gemini SDK is legacy.** `google-generativeai`, the one vendor SDK, is
+marked deprecated upstream in favour of `google-genai`. It works today; moving
+`GoogleProvider` to the new SDK is the next change this layer needs.
 
 ---
 
 ## Tests
 
-`api/tests/`. No database and no API key: the providers, the database layer and
-the network are replaced by in-memory fakes (`tests/conftest.py`). The setup
-and the command, including the CPU-only PyTorch step, are in the
-[root README](../README.md#tests-and-checks).
+`api/tests/`. No database, no API key and no network: the providers, the
+database layer and HTTP are replaced by in-memory fakes (`tests/conftest.py`).
+The setup and the commands, including the CPU-only PyTorch step and the lint
+checks, are in [api/Readme.md](../api/Readme.md#tests-and-checks).
 
-Two caveats. The in-app guide's refusal tests (`tests/test_guide.py`) load the
-real `intfloat/e5-small-v2` embedding model, so the first run downloads it
-(about 130MB) from Hugging Face. And the two media tests that shell out to
-ffmpeg skip when `ffmpeg`/`ffprobe` are not on `PATH`.
+Two caveats. The in-app guide's refusal tests (`tests/test_guide.py`) retrieve
+with the real `intfloat/e5-small-v2` embedding model, so they carry a `model`
+marker: they run offline when the model is already cached, skip with a reason
+when it is not, and `pytest --download-model` fetches it (about 130MB). And the
+two media tests that shell out to ffmpeg skip when `ffmpeg`/`ffprobe` are not
+on `PATH`.
 
 They deliberately do not run inside the container: `api/.dockerignore` keeps
-`tests/`, `pytest.ini` and `requirements-dev.txt` out of the runtime image.
+`tests/`, `requirements-dev.txt` and the tool configs out of the runtime image.
 
-`test_providers.py` covers the `Message` role fallback, history preservation,
-temperature override, JSON-mode branching, Gemini's system-prompt hoisting,
-Claude's leading-assistant-turn drop, transcription segment numbering,
-attribution rejection, and every `_with_retries` behaviour including the server
-hint, the 60s cap and giving up after the configured attempts.
+`test_providers.py` drives the real adapters against a fake SDK or transport.
+It covers the `Message` role fallback, history preservation, temperature
+override, JSON-mode branching, Gemini's system-prompt hoisting, Claude's
+leading-assistant-turn drop, the deadline every Gemini and OpenAI call carries,
+transcription segment numbering, attribution rejection, and every
+`_with_retries` behaviour including the server hint, the 60s cap and giving up
+after the configured attempts. `test_rag.py` runs the answer pipeline end to
+end with the database and the embedding model faked, and
+`test_settings_encryption.py` covers the stored keys: round trip, tampering, a
+legacy plaintext row and a changed secret.
