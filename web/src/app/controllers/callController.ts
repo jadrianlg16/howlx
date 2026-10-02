@@ -1,6 +1,6 @@
 import type { SessionData } from "@/app/utils/types/sessionData";
 import { db } from "@/server/db";
-import z from "zod";
+import type z from "zod";
 import type { callSchema } from "../utils/schemas/callSchema";
 
 type CallInput = z.infer<typeof callSchema>;

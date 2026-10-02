@@ -1,8 +1,7 @@
-// nav/navElement.tsx
 "use client";
 
 import Link from "next/link";
-import { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 interface NavElementProps {
     id: number;

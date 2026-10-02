@@ -1,9 +1,9 @@
-// ragResponsePannel.tsx
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Copy, ChevronDown, ChevronUp, MessageSquare, Clock, CheckCircle, Sparkles, AlertCircle, Brain } from 'lucide-react';
 import { Markdown } from '@/app/_components/markdown';
+import { LoadingAnimation } from '@/app/_components/loadingAnimation';
 
 interface Source {
   call_id: string;
@@ -122,11 +122,7 @@ const RagResponsePanel = ({ responseData, isLoading, error }: RagResponsePanelPr
   const renderLoading = () => (
     <div className="flex flex-col items-center justify-center p-12">
       <div className="mb-6">
-        <img 
-          src="/images/loading.gif" 
-          alt="Analyzing transcripts..." 
-          className="w-20 h-20 mx-auto" // Adjusted size for consistency
-        />
+        <LoadingAnimation alt="Analizando las transcripciones" />
       </div>
       <div className="text-center">
         <h3 className="text-xl font-semibold text-gray-900 mb-3">Analyzing Transcripts</h3>

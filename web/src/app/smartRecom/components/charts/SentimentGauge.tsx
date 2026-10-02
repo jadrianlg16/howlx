@@ -19,11 +19,16 @@ export function SentimentGauge({ sentiments }: {
 }) {
   const [selectedSentiment, setSelectedSentiment] = useState<string | null>(null);
 
-  const data = [
-    { name: "positive", value: sentiments.positive, label: "Positivo" },
-    { name: "neutral", value: sentiments.neutral, label: "Neutral" },
-    { name: "negative", value: sentiments.negative, label: "Negativo" },
-  ];
+  // Memoised on the three counts, not the `sentiments` object, so a parent
+  // that rebuilds that object on every render does not rerun the memo below.
+  const data = useMemo(
+    () => [
+      { name: "positive", value: sentiments.positive, label: "Positivo" },
+      { name: "neutral", value: sentiments.neutral, label: "Neutral" },
+      { name: "negative", value: sentiments.negative, label: "Negativo" },
+    ],
+    [sentiments.positive, sentiments.neutral, sentiments.negative],
+  );
 
   const total = data.reduce((acc, d) => acc + d.value, 0);
 

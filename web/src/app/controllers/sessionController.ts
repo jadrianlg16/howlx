@@ -38,7 +38,7 @@ class SessionController {
 
             return NextResponse.json(decoded, { status: 200 });
 
-        } catch (err) {
+        } catch {
             return NextResponse.json({ error: "Invalid token" }, { status: 401 });
         }
      

@@ -1,9 +1,7 @@
-// 3. routers/feedbackManager.ts
-// smartRecom/routers/feedbackManager.ts
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { authorizeConsultantAccess } from "howl/server/api/authz";
-import { getCallsByRangeSP, generateFeedbackMetrics, groupByClient } from "../services/feedbackManagerService";
+import { getCallsByRangeSP, generateFeedbackMetrics } from "../services/feedbackManagerService";
 import { generateAISummaryFromMetrics } from "../services/aiSummaryService";
 
 export const feedbackManagerRouter = createTRPCRouter({
@@ -42,9 +40,7 @@ export const feedbackManagerRouter = createTRPCRouter({
         previousStart.setHours(0, 0, 0, 0);
       }
 
-
-      // here also 
-      return generateFeedbackMetrics(calls, currentStart, previousStart);;
+      return generateFeedbackMetrics(calls, currentStart, previousStart);
     }),
 
   generateAISummary: protectedProcedure

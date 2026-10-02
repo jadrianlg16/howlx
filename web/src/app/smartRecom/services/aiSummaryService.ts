@@ -1,9 +1,10 @@
-// smartFeatures/services/aiSummaryService.ts
-
-import type { NextApiRequest, NextApiResponse } from 'next';
 import type { FeedbackMetrics } from "../models/types";
 import { askAI } from "./aiService";
 
+/**
+ * The Feedback Manager's coaching summary: the period's metrics, the previous
+ * period's and the change between them, written up by the configured model.
+ */
 export async function generateAISummaryFromMetrics(metrics: FeedbackMetrics, interval: "dia" | "semana" | "mes") {
   const { current, previous, deltas, sentiments, topClients } = metrics;
 
@@ -31,6 +32,12 @@ Sentimientos:
 - Positivas: ${sentiments.positive}
 - Neutrales: ${sentiments.neutral}
 - Negativas: ${sentiments.negative}
+
+--- MÉTRICAS DEL PERIODO ANTERIOR ---
+Total de llamadas: ${previous.total_calls}
+Duración total: ${formatDuration(previous.total_duration)}
+Promedio de duración: ${formatDuration(previous.avg_duration)}
+Promedio de satisfacción (escala 0-10): ${previous.avg_satisfaction.toFixed(1)}
 
 --- CAMBIOS RESPECTO A ANTERIOR ---
 Diferencia en total de llamadas: ${deltas.total_calls}
@@ -68,10 +75,8 @@ Evita repetir los datos literalmente, tu objetivo es interpretarlos y destacar l
 }
 
 /**
- * `calls.duration` — and therefore every duration on the metrics object — is
- * in SECONDS. This function was named formatMin and treated its argument as
- * minutes, so the coaching narrative told the agent their average call ran
- * "5h 9min" while the chart beside it read 5.1 min: the same number, 60x out.
+ * Every duration on the metrics object comes from `calls.duration`, which is
+ * in seconds.
  */
 function formatDuration(seconds: number): string {
   const minutes = seconds / 60;
@@ -84,21 +89,6 @@ function formatDuration(seconds: number): string {
 }
 
 function formatDurationDelta(delta: number): string {
-  const sign = delta > 0 ? "+" : "";
+  const sign = delta > 0 ? "+" : delta < 0 ? "-" : "";
   return `${sign}${formatDuration(Math.abs(delta))}`;
-}
-
-// API endpoint para llamar desde el frontend
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== "POST") return res.status(405).end();
-
-  const { metrics, interval } = req.body;
-
-  try {
-    const summary = await generateAISummaryFromMetrics(metrics, interval);
-    res.status(200).json({ summary });
-  } catch (error) {
-    console.error("❌ Error generando resumen IA:", error);
-    res.status(500).json({ error: "Falló la generación de resumen con IA." });
-  }
 }

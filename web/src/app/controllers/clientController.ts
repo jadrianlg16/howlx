@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { client } from "@prisma/client";
+import type { client } from "@prisma/client";
 
   
 class ClientsController {

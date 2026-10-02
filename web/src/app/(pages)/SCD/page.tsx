@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import { useSession } from 'next-auth/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import RestrictedAccess from '@/app/_components/auth/restrictedAccess';
@@ -142,7 +143,13 @@ const SCD = () => {
                   >
                     {/* Background */}
                     <div className="h-[520px] sm:h-[560px] md:h-[600px] lg:h-[640px] relative">
-                      <img src={image} alt={title} className="absolute inset-0 w-full h-full object-cover" />
+                      <Image
+                        src={image}
+                        alt=""
+                        fill
+                        sizes="(min-width: 768px) 33vw, 100vw"
+                        className="object-cover"
+                      />
                       <div className={`absolute inset-0 ${colors.overlay}`} />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
 

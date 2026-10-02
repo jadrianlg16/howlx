@@ -1,9 +1,7 @@
-// slidingChatPannel.tsx
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Zap, MessageCircle, Hash, Send, Search, Calendar, Building, User, Star } from 'lucide-react';
-import type { CallLogEntry } from '@/app/utils/types/callLogTypes';
+import { Plus, Zap, MessageCircle, Hash, Send, Search, Calendar, Building, User } from 'lucide-react';
 
 // Define a type for the call options received from the parent
 interface CallOption {
@@ -24,8 +22,7 @@ interface SlidingChatPanelProps {
   onRemoveCallId: (callId: string) => void;
   onSubmitQuestion: () => void; // This will trigger the API call in the parent
   availableCalls: CallOption[]; // Latest 5 calls by default
-  onSearchCalls: (searchTerm: string) => CallOption[]; // New prop for search functionality
-  allCallLogs: CallLogEntry[]; // All call logs for advanced search
+  onSearchCalls: (searchTerm: string) => CallOption[];
 }
 
 const SlidingChatPanel = ({
@@ -37,7 +34,6 @@ const SlidingChatPanel = ({
   onSubmitQuestion,
   availableCalls = [],
   onSearchCalls,
-  allCallLogs = []
 }: SlidingChatPanelProps) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<CallOption[]>([]);

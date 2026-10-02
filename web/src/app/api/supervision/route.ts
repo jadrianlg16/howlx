@@ -1,11 +1,9 @@
-// src/app/api/supervision/route.ts
 import { query } from '@/lib/database';
 import { auth } from '@/server/auth';
 import { NextResponse } from 'next/server';
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    
     // Verificar autenticación
     const session = await auth();
     if (!session?.user?.id) {
@@ -15,12 +13,9 @@ export async function GET(request: Request) {
       );
     }
 
-    // The `supervisor_id` query parameter used to be both the subject of the
-    // role check AND the subject of the lookup, so the check only ever proved
-    // that the id in the URL belongs to *some* supervisor — never that it
-    // belongs to the caller. Any signed-in user could read any supervisor's
-    // roster by incrementing it. The roster is the caller's own, resolved
-    // from the session; the parameter is ignored.
+    // The roster is always the caller's own, resolved from the session. A
+    // supervisor id taken from the request would let any signed-in user read
+    // any supervisor's roster.
     const consultantRow = await query(
       `SELECT id FROM consultant WHERE user_id = $1`,
       [session.user.id]

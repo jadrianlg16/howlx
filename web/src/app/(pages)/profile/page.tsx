@@ -1,14 +1,10 @@
-// app/profile/page.tsx
 "use client";
-import { useSession, signOut } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { redirect } from "next/navigation";
 
-
-import { Avatar } from "src/app/(pages)/profile/avatar.tsx";
-import { ProfileHeader } from "src/app/(pages)/profile/profileHeader.tsx";
-import { PersonalInfo } from "src/app/(pages)/profile/personalInfo.tsx";
-import { RecentActivity } from "src/app/(pages)/profile/recentActivity.tsx";
-import { ProfileActions } from "src/app/(pages)/profile/profileActions.tsx";
+import { ProfileHeader } from "./profileHeader";
+import { PersonalInfo } from "./personalInfo";
+import { ProfileActions } from "./profileActions";
 import ApiTokens from "@/app/_components/settings/ApiTokens";
 
 export default function ProfilePage() {
@@ -42,9 +38,7 @@ export default function ProfilePage() {
           <div className="p-8 grid lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-8">
               <PersonalInfo user={user} />
-              <RecentActivity />
             </div>
-            {/* Cambiado callbackUrl a "/" para redirigir a la landing page */}
             <ProfileActions />
           </div>
         </div>

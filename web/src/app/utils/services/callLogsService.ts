@@ -14,9 +14,10 @@ export const getCallLogs = async (): Promise<CallLogEntry[]> => {
   }
 };
 
-export const getSupervisedConsultants = async (supervisorId: number): Promise<number[]> => {
+/** The consultants the signed-in supervisor or administrator supervises. */
+export const getSupervisedConsultants = async (): Promise<number[]> => {
   try {
-    const response = await axios.get<{ consultants: number[] }>(`/api/supervision?supervisor_id=${supervisorId}`);
+    const response = await axios.get<{ consultants: number[] }>('/api/supervision');
     return response.data.consultants || [];
   } catch (error) {
     console.error('Error obteniendo consultores supervisados:', error);

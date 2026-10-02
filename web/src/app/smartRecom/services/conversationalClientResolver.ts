@@ -1,7 +1,6 @@
-// 📁 core/chatClientController.ts
 import Fuse from "fuse.js";
 import { askAI } from "./aiService";
-import { client } from "@prisma/client";
+import type { client } from "@prisma/client";
 
 const dynamicSuccessExamples = [
   "Cliente identificado: {{name}}. Preparando análisis...",
@@ -11,19 +10,15 @@ const dynamicSuccessExamples = [
   "Analizando los datos de {{name}}. Un momento..."
 ];
 
-const dynamicErrorExamples = [
-  "No pude encontrar coincidencias claras con ese nombre. ¿Podrías intentar de nuevo?",
-  "Ups, ese nombre no lo ubico. ¿Lo puedes escribir diferente o completo?",
-  "Nada por aquí... ¿Puedes verificar cómo se escribe el nombre del cliente?",
-  "Hmm... ese nombre no me suena. ¿Podrías reformularlo?"
-];
-
 /**
- * Controlador principal del chat IA para identificar clientes y responder según el flujo natural.
+ * Resolve a free-text request ("dame info de Eric Adams") to one client.
+ *
+ * The model extracts the name it thinks is meant; Fuse.js then fuzzy-matches
+ * that name against the client list, so a misspelling still lands and a name
+ * the model invents matches nothing. Returns either a plain-text reply or a
+ * JSON string `{ type: "client", id, message }` the page acts on.
  */
 export async function chatClientController(message: string, clients: client[]): Promise<string> {
-  const cleanedMessage = message.trim().toLowerCase();
-
   const clientsForFuse = clients.map(client => ({
     id: client.id,
     name: `${client.firstname} ${client.lastname}`

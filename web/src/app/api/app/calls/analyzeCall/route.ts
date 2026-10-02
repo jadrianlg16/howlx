@@ -3,7 +3,6 @@ import SessionController from "@/app/controllers/sessionController";
 import CallsController from "@/app/controllers/callController";
 import { callSchema } from "@/app/utils/schemas/callSchema";
 import { parseCallDate, parseDurationToSeconds } from "@/app/utils/dates";
-import https from 'https';
 import axios, { AxiosError } from "axios";
 
 export async function POST(req: Request) {
@@ -20,7 +19,6 @@ export async function POST(req: Request) {
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
   const clientId = formData.get("clientId");
-//   const userId = formData.get("userId");
 
   if (!file || !clientId || !sessionData.id) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
@@ -31,20 +29,13 @@ export async function POST(req: Request) {
     const forwardFormData = new FormData();
     forwardFormData.append("file", file);
     
-    const httpsAgent = new https.Agent({
-        rejectUnauthorized: false,
-      });
-      
     let reportData;
     try {
-      // Server-side, so this needs an absolute URL — the /ai/* rewrite only
-      // applies to requests coming through the browser.
+      // Server-side, so this calls the API container directly; the
+      // /backend/* rewrite only applies to requests from a browser.
       const axiosResponse = await axios.post(
         `${process.env.HOWLX_API_URL ?? "http://localhost:8000"}/upload`,
         forwardFormData,
-        // {
-        //   httpsAgent,
-        // }
       );
     
       reportData = axiosResponse.data;

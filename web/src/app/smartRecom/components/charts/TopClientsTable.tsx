@@ -117,7 +117,7 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {sorted.map((client, index) => (
+            {sorted.map((client) => (
               <tr 
                 key={client.client_id} 
                 className="hover:bg-gray-50 transition-colors duration-200"

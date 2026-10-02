@@ -4,6 +4,7 @@ import type { CallLogEntry, SortDirection, TimeSort } from '@/app/utils/types/ca
 import type { UserRoleData } from '@/app/utils/services/userService';
 import { getUserRole } from '@/app/utils/services/userService';
 import { getCallLogs, getSupervisedConsultants } from '@/app/utils/services/callLogsService';
+import { LoadingAnimation } from '@/app/_components/loadingAnimation';
 import { generateFilterOptions, filterAndSortLogs } from '@/app/utils/filterUtils';
 import LogsTable from './logsTable';
 import FilterBar from './filterBar';
@@ -39,7 +40,7 @@ const CallLogsTable: React.FC = () => {
         setUserRole(data);
         
         if (data.role === 'supervisor') {
-          const consultants = await getSupervisedConsultants(Number(data.consultantId));
+          const consultants = await getSupervisedConsultants();
           setSupervisedConsultants(consultants);
         }
       } catch (err) {
@@ -125,11 +126,7 @@ const CallLogsTable: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] p-12">
         <div className="mb-6">
-          <img 
-            src="/images/loading.gif" 
-            alt="Cargando rol de usuario..." 
-            className="w-20 h-20 mx-auto"
-          />
+          <LoadingAnimation alt="Cargando rol de usuario" />
         </div>
         <h3 className="text-xl font-semibold text-gray-900 mb-3">Cargando perfil de usuario...</h3>
         <p className="text-gray-500 mb-4">Obteniendo tu nivel de acceso y permisos.</p>
@@ -146,11 +143,7 @@ const CallLogsTable: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[500px] p-12">
         <div className="mb-6">
-          <img 
-            src="/images/loading.gif" 
-            alt="Cargando registros de llamadas..." 
-            className="w-20 h-20 mx-auto"
-          />
+          <LoadingAnimation alt="Cargando registros de llamadas" />
         </div>
         <h3 className="text-xl font-semibold text-gray-900 mb-3">Cargando registros de llamadas...</h3>
         <p className="text-gray-500 mb-4">Obteniendo datos de todas las interacciones.</p>
