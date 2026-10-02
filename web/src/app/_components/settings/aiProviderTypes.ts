@@ -247,3 +247,19 @@ export function errorDetail(body: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * The key field's new value after an edit, given what it held before.
+ *
+ * A masked key (`********1234`) stands for the key saved for the backend and
+ * is never edited: typing after it would send `********1234abc`, which the API
+ * refuses as the mask of a key it does not hold. So text typed after the mask
+ * is taken on its own, deleting into the mask clears it, and a mask replaced
+ * wholesale (the field selects it on focus) gives way to what was typed.
+ */
+export function editMaskedKey(previous: string, next: string): string {
+  if (!previous.startsWith("*")) return next;
+  if (next.startsWith(previous)) return next.slice(previous.length);
+  if (previous.startsWith(next)) return "";
+  return next;
+}

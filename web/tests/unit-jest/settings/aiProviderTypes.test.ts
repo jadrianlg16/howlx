@@ -1,6 +1,7 @@
 import { expect, describe, it } from "@jest/globals";
 import {
   catalogueFromDetails,
+  editMaskedKey,
   errorDetail,
   keyFor,
   normaliseUrl,
@@ -137,5 +138,26 @@ describe("errorDetail", () => {
   it("returns null when there is nothing to show", () => {
     expect(errorDetail(null)).toBeNull();
     expect(errorDetail({})).toBeNull();
+  });
+});
+
+describe("editMaskedKey", () => {
+  const mask = "********1234";
+
+  it("passes ordinary typing through", () => {
+    expect(editMaskedKey("abc", "abcd")).toBe("abcd");
+  });
+
+  it("replaces a selected mask with the first character typed", () => {
+    expect(editMaskedKey(mask, "g")).toBe("g");
+  });
+
+  it("keeps only what was typed after the mask", () => {
+    expect(editMaskedKey(mask, `${mask}new-key`)).toBe("new-key");
+  });
+
+  it("clears the field when part of the mask is deleted", () => {
+    expect(editMaskedKey(mask, "********123")).toBe("");
+    expect(editMaskedKey(mask, "")).toBe("");
   });
 });
