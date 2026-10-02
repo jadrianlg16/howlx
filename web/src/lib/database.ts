@@ -47,3 +47,49 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
     client.release();
   }
 }
+
+/** Runs statements on the one connection a transaction holds. */
+export type TransactionQuery = <T extends QueryResultRow = QueryResultRow>(
+  sql: string,
+  params?: (string | number | boolean | null | number[])[],
+) => Promise<T[]>;
+
+/**
+ * Run *work* as one transaction, on one connection.
+ *
+ * `query()` borrows a pooled connection per statement, so a BEGIN and a
+ * COMMIT sent through it land on whichever connections the pool hands out and
+ * enclose nothing: every statement in between commits on its own. Here the
+ * connection is held from BEGIN to COMMIT, any error rolls the whole thing
+ * back and is rethrown, and the connection is always returned. If even the
+ * ROLLBACK fails, the connection is discarded rather than handed to the next
+ * caller mid-transaction.
+ */
+export async function withTransaction<T>(
+  work: (query: TransactionQuery) => Promise<T>,
+  source: Pick<PgPool, "connect"> = pool,
+): Promise<T> {
+  const client = await source.connect();
+  let broken: Error | undefined;
+  try {
+    await client.query("BEGIN");
+    const result = await work(async (sql, params) => {
+      const { rows } = await client.query(sql, params);
+      return rows;
+    });
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      broken =
+        rollbackError instanceof Error
+          ? rollbackError
+          : new Error(String(rollbackError));
+    }
+    throw error;
+  } finally {
+    client.release(broken);
+  }
+}

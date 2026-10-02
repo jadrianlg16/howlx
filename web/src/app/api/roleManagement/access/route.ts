@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/database";
+import { withTransaction } from "@/lib/database";
 import { auth } from "@/server/auth";
 import { getUserRoleFromDb } from "@/app/api/roles/utils";
 import type {
@@ -48,49 +48,51 @@ export async function PUT(request: Request) {
       );
     }
 
-    // Last-administrator guard.
-    //
-    // Nothing stopped an administrator selecting "Consultor" on their own row.
-    // On the seeded database the only administration row is the caller's own,
-    // so one click revoked /roles, /clients and /ai for everybody, and the only
-    // way back was psql. Demotion is refused whenever it would leave the
-    // organisation with no administrator at all.
-    if (updateData.accessLevel !== "administrator") {
-      const targetConsultant = await query(
-        "SELECT id FROM consultant WHERE user_id = $1",
-        [updateData.userId],
-      );
-      const targetConsultantId = targetConsultant[0]?.id as number | undefined;
-
-      if (targetConsultantId !== undefined) {
-        const isAdmin = await query(
-          "SELECT 1 FROM administration WHERE administrator_id = $1 LIMIT 1",
-          [targetConsultantId],
+    // Everything from here to the response is one transaction, on one
+    // connection (lib/database.ts). It used to send BEGIN, the statements and
+    // COMMIT through `query()`, which borrows a fresh pooled connection for
+    // each, so there was no transaction: a failure halfway through left the
+    // earlier statements committed, e.g. a user stripped of every role and
+    // never given the new one. The last-administrator check runs inside it
+    // too, so it reads the same state the writes change.
+    const { user, consultantId } = await withTransaction(async (query) => {
+      // Last-administrator guard.
+      //
+      // Nothing stopped an administrator selecting "Consultor" on their own
+      // row. On the seeded database the only administration row is the
+      // caller's own, so one click revoked /roles, /clients and /ai for
+      // everybody, and the only way back was psql. Demotion is refused
+      // whenever it would leave the organisation with no administrator.
+      if (updateData.accessLevel !== "administrator") {
+        const targetConsultant = await query(
+          "SELECT id FROM consultant WHERE user_id = $1",
+          [updateData.userId],
         );
+        const targetConsultantId = targetConsultant[0]?.id as
+          | number
+          | undefined;
 
-        if (isAdmin.length > 0) {
-          const remaining = await query(
-            "SELECT COUNT(DISTINCT administrator_id)::int AS n FROM administration WHERE administrator_id <> $1",
+        if (targetConsultantId !== undefined) {
+          const isAdmin = await query(
+            "SELECT 1 FROM administration WHERE administrator_id = $1 LIMIT 1",
             [targetConsultantId],
           );
 
-          if ((remaining[0]?.n ?? 0) === 0) {
-            return NextResponse.json(
-              {
-                error:
-                  "No se puede quitar el rol de administrador: es el último administrador. Asigna otro administrador primero.",
-              },
-              { status: 409 },
+          if (isAdmin.length > 0) {
+            const remaining = await query(
+              "SELECT COUNT(DISTINCT administrator_id)::int AS n FROM administration WHERE administrator_id <> $1",
+              [targetConsultantId],
             );
+
+            if ((remaining[0]?.n ?? 0) === 0) {
+              throw new ConflictError(
+                "No se puede quitar el rol de administrador: es el último administrador. Asigna otro administrador primero.",
+              );
+            }
           }
         }
       }
-    }
 
-    // Comenzar transacción para actualizar roles
-    await query("BEGIN");
-
-    try {
       // 1. Verificar si el usuario existe
       const userExists = await query(
         'SELECT id, email, name FROM "User" WHERE id = $1',
@@ -212,24 +214,21 @@ export async function PUT(request: Request) {
         consultantId = undefined;
       }
 
-      await query("COMMIT");
+      return { user, consultantId };
+    });
 
-      // Construir respuesta
-      const userData: UserTableData = {
-        id: updateData.userId,
-        consultantId: consultantId,
-        firstName: user?.name?.split(" ")[0] || "",
-        lastName: user?.name?.split(" ").slice(1).join(" ") || "",
-        email: user?.email,
-        accessLevel: updateData.accessLevel,
-        supervisedUsers: updateData.supervisedUsers,
-      };
+    // Construir respuesta
+    const userData: UserTableData = {
+      id: updateData.userId,
+      consultantId: consultantId,
+      firstName: user?.name?.split(" ")[0] || "",
+      lastName: user?.name?.split(" ").slice(1).join(" ") || "",
+      email: user?.email,
+      accessLevel: updateData.accessLevel,
+      supervisedUsers: updateData.supervisedUsers,
+    };
 
-      return NextResponse.json(userData);
-    } catch (error) {
-      await query("ROLLBACK");
-      throw error;
-    }
+    return NextResponse.json(userData);
   } catch (error) {
     if (error instanceof ConflictError) {
       return NextResponse.json({ error: error.message }, { status: 409 });
