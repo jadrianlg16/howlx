@@ -78,6 +78,9 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Node rather than edge: next-auth's token decoding (jose) uses
+  // CompressionStream, which the edge bundle does not support.
+  runtime: "nodejs",
   // Note that large uploads do NOT come through here: Next buffers a
   // middleware-matched body and caps its size, so recordings go via
   // /api/analyze/start, which checks the session itself and streams onward.
