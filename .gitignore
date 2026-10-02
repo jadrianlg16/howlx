@@ -48,8 +48,6 @@ coverage/
 htmlcov/
 .coverage
 .pytest_cache/
-**/cypress/videos/
-**/cypress/screenshots/
 
 # tooling / OS
 .vscode/
