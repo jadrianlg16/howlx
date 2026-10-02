@@ -25,7 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import environment, settings_store
 from .dependencies import admin_gated_routes
 from .providers import get_spec
-from .routers import analysis, chat, generate, guide, health, pages, rag, rubric, settings
+from .routers import analysis, chat, generate, guide, health, rag, rubric, settings
 from .services import embeddings
 from .storage import db, transcripts
 
@@ -37,8 +37,7 @@ logger = logging.getLogger(__name__)
 
 #: Every router the service mounts, in registration order.
 ROUTERS = tuple(
-    module.router
-    for module in (health, settings, rubric, analysis, chat, generate, rag, guide, pages)
+    module.router for module in (health, settings, rubric, analysis, chat, generate, rag, guide)
 )
 
 

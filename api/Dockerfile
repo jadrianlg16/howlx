@@ -31,9 +31,6 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 # Copied as a package (/app/app), not as loose top-level modules, so the code
 # can use package-relative imports and be imported by tests without path games.
 COPY app/ /app/app/
-# rag_chat_polling.html only ever existed at api/static/, outside the old build
-# context, so GET /rag_polling returned a 500 in every built image.
-COPY static/ /app/app/static/
 
 # The per-call analysis cache behind POST /chat; compose mounts a named volume
 # here so it survives a container being recreated.
