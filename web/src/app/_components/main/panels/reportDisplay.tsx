@@ -242,23 +242,47 @@ export const ReportDisplay: React.FC<Props> = ({
         .forEach((n) => n.remove());
 
       /* add header --------------------------------------------------------- */
+      // Built with textContent, never innerHTML: the title and the sentiment
+      // come from the model and the user, and html2pdf renders this subtree
+      // in the live document, where markup in them would run.
+      const line = (tag: string, style: string, text: string) => {
+        const node = document.createElement(tag);
+        node.setAttribute("style", style);
+        node.textContent = text;
+        return node;
+      };
       const header = document.createElement("div");
-      header.innerHTML = `
-        <h1 style="font-size:24px;font-weight:bold;margin-bottom:8px;color:#111827;">
-          ${reportTitle}
-        </h1>
-        <p style="font-size:14px;color:#6b7280;margin-bottom:12px;">
-          ${TAB_LABELS[activeTab]}
-          &nbsp;–&nbsp;Generado el ${new Date().toLocaleDateString("es-MX")}
-        </p>
-        <div style="font-size:12px;color:#6b7280;margin-bottom:24px;">
-          <div>Fecha de llamada: ${formatCallDate(file?.date)}</div>
-          <div>Duración: ${file?.duration ?? "—"}</div>
-          <div>Tipo: ${reportType}</div>
-          <div>Sentimiento: ${report?.sentiment ?? "—"}</div>
-        </div>
-        <hr style="margin-bottom:24px;border:0;border-top:1px solid #e5e7eb;">
-      `;
+      header.append(
+        line(
+          "h1",
+          "font-size:24px;font-weight:bold;margin-bottom:8px;color:#111827;",
+          reportTitle,
+        ),
+        line(
+          "p",
+          "font-size:14px;color:#6b7280;margin-bottom:12px;",
+          `${TAB_LABELS[activeTab]} – Generado el ${new Date().toLocaleDateString("es-MX")}`,
+        ),
+      );
+      const meta = document.createElement("div");
+      meta.setAttribute(
+        "style",
+        "font-size:12px;color:#6b7280;margin-bottom:24px;",
+      );
+      meta.append(
+        line("div", "", `Fecha de llamada: ${formatCallDate(file?.date)}`),
+        line("div", "", `Duración: ${file?.duration ?? "—"}`),
+        line("div", "", `Tipo: ${reportType}`),
+        line("div", "", `Sentimiento: ${report?.sentiment ?? "—"}`),
+      );
+      header.append(
+        meta,
+        line(
+          "hr",
+          "margin-bottom:24px;border:0;border-top:1px solid #e5e7eb;",
+          "",
+        ),
+      );
       cloned.insertBefore(header, cloned.firstChild);
 
       /* generate ----------------------------------------------------------- */
@@ -267,7 +291,7 @@ export const ReportDisplay: React.FC<Props> = ({
         filename: `${reportTitle.replace(/[^a-z0-9]/gi, "_")}_${activeTab}_${
           new Date().toISOString().split("T")[0]
         }.pdf`,
-        image: { type: "jpeg", quality: 0.98 },
+        image: { type: "jpeg" as const, quality: 0.98 },
         html2canvas: {
           scale: 2,
           useCORS: true,
@@ -277,7 +301,7 @@ export const ReportDisplay: React.FC<Props> = ({
         jsPDF: {
           unit: "in",
           format: "letter",
-          orientation: "portrait",
+          orientation: "portrait" as const,
           compress: true,
         },
         pagebreak: { mode: ["avoid-all", "css", "legacy"] },
