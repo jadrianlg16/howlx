@@ -49,9 +49,11 @@ services:
       DB_SSL: "false"
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      HF_TOKEN: ${HF_TOKEN:-}
-      PINECONE_KEY: ${PINECONE_KEY:-}
-      OCI_SENTIMENT_ENABLED: ${OCI_SENTIMENT_ENABLED:-false}
+      # Encrypts the provider keys saved from the admin settings page before
+      # they are written to the database. Unset, they are stored as entered.
+      HOWLX_SECRET_KEY: ${HOWLX_SECRET_KEY:-}
+      # Deadline for each model call, in seconds. Unset means 60.
+      AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-}
       # Where to find Ollama when the AI settings page leaves the base URL
       # blank. Unset is correct for the common case: the API detects that it is
       # containerised and defaults to host.docker.internal, which reaches an
@@ -110,11 +112,7 @@ services:
       AUTH_MICROSOFT_ENTRA_ID_ID: ${AUTH_MICROSOFT_ENTRA_ID_ID:-}
       AUTH_MICROSOFT_ENTRA_ID_SECRET: ${AUTH_MICROSOFT_ENTRA_ID_SECRET:-}
       AUTH_MICROSOFT_ENTRA_ID_ISSUER: ${AUTH_MICROSOFT_ENTRA_ID_ISSUER:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       HOWLX_API_URL: http://api:8000
-      SITE_NAME: ${SITE_NAME:-HowlX}
-      SITE_URL: ${SITE_URL:-http://localhost:5029}
     restart: unless-stopped
 
   # Optional local transcription backend.
