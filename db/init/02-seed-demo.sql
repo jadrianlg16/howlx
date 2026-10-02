@@ -44,14 +44,19 @@ SELECT c.id, c.id FROM "consultant" c WHERE c.email = 'demo@howlx.local'
 ON CONFLICT ("administrator_id", "administrated_id") DO NOTHING;
 
 -- 4. A few companies and clients so the call-assignment dropdowns aren't empty.
-INSERT INTO "company" ("name", "client_since", "satisfaction") VALUES
-    ('AlphaTech',    DATE '2018-06-29', 8),
-    ('BetaSoft',     DATE '2017-09-24', 7),
-    ('DeltaCorp',    DATE '2023-07-18', 9),
-    ('GammaWorks',   DATE '2022-01-09', 7),
-    ('Innovate Inc.',DATE '2019-08-21', 8),
-    ('Solutions Ltd.',DATE '2021-03-14', 8)
-ON CONFLICT DO NOTHING;
+--    Keyed on the name: "company" has no unique constraint for ON CONFLICT to
+--    use, so a bare ON CONFLICT DO NOTHING added all six again on every replay.
+INSERT INTO "company" ("name", "client_since", "satisfaction")
+SELECT v.name, v.client_since, v.satisfaction
+FROM (VALUES
+    ('AlphaTech',      DATE '2018-06-29', 8),
+    ('BetaSoft',       DATE '2017-09-24', 7),
+    ('DeltaCorp',      DATE '2023-07-18', 9),
+    ('GammaWorks',     DATE '2022-01-09', 7),
+    ('Innovate Inc.',  DATE '2019-08-21', 8),
+    ('Solutions Ltd.', DATE '2021-03-14', 8)
+) AS v(name, client_since, satisfaction)
+WHERE NOT EXISTS (SELECT 1 FROM "company" c WHERE c.name = v.name);
 
 INSERT INTO "client" ("firstname", "lastname", "email", "company_id")
 SELECT v.firstname, v.lastname, v.email, co.id
