@@ -12,7 +12,5 @@ build
 *.tsbuildinfo
 next-env.d.ts
 coverage
-# ~12 PDFs of course deliverables; not needed to run the app.
-docs
 Dockerfile
 .dockerignore

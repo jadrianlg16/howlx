@@ -10,6 +10,12 @@ cases is *nothing* — and what replaced it. It exists because the honest answer
 to "what was the vector database doing?" turned out to be considerably more
 interesting than the expected one.
 
+![The original capstone architecture: the FastAPI container on the Tec de Monterrey Oracle sandbox with Gemini, Oracle, OpenAI and WhisperX; the Next.js app on Vercel; Postgres on Aiven; Pinecone for embeddings; Looker Studio dashboards; a Google Cloud forms pipeline; and the iOS client](media/original-capstone-architecture.png)
+
+*The original capstone architecture, as drawn for the course. Everything on it
+except the iOS client and the two application containers is gone; the sections
+below say what each piece was actually doing.*
+
 ---
 
 ## The short version
