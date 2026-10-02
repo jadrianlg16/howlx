@@ -41,10 +41,24 @@ COPY app/ /app/app/
 
 # The per-call analysis cache behind POST /chat; compose mounts a named volume
 # here so it survives a container being recreated.
-RUN mkdir -p /app/transcript_storage
+#
+# The service runs as `howlx`, not root. The image stays root only so the
+# entrypoint can hand over a volume an older, root-run image wrote to, and then
+# it drops to `howlx` before starting uvicorn (see docker-entrypoint.sh).
+RUN useradd --system --uid 10001 --user-group --home-dir /app --no-create-home \
+        --shell /usr/sbin/nologin howlx \
+    && mkdir -p /app/transcript_storage \
+    && chown howlx:howlx /app/transcript_storage
+
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+# A Windows checkout with core.autocrlf gives the script CRLF line endings,
+# which /bin/sh cannot run.
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod 755 /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8000
 
+ENTRYPOINT ["docker-entrypoint.sh"]
 # --workers 1 is deliberate: app/tracking.py holds background job state in a
 # process-local dict, so a second worker would 404 half the status polls.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
