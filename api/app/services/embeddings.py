@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -99,7 +99,7 @@ def rank_by_similarity(
     similarity — no need for sklearn's pairwise helper, which was importing a
     large dependency inside a hot function to do exactly this.
     """
-    if passage_vectors.size == 0:
+    if passage_vectors.size == 0 or top_k < 1:
         return []
 
     scores = passage_vectors @ query_vector

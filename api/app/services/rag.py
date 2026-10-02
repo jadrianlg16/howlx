@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 from ..prompts import templates
 from ..providers import AIProvider, ProviderError
@@ -56,6 +57,10 @@ TOP_K = 5
 #: not answer. This only stops something with no relationship at all from being
 #: cited.
 MIN_SOURCE_SCORE = 0.5
+
+
+#: The answer when none of the selected calls has a transcript to search.
+NO_TRANSCRIPTS_ANSWER = "None of the selected calls have a transcript to search yet."
 
 
 class RagError(RuntimeError):
@@ -335,7 +340,15 @@ async def answer_question(
     *,
     top_k: int = TOP_K,
 ) -> RagAnswer:
-    """Run the full pipeline: fetch, chunk, retrieve, answer."""
+    """Run the full pipeline: fetch, chunk, retrieve, answer.
+
+    Whenever at least one selected call has a transcript, the model is asked:
+    every such transcript yields at least one chunk, retrieval returns at least
+    one of them, and weak matches are handed over rather than refused.
+    """
+    if top_k < 1:
+        raise ValueError(f"top_k must be at least 1, got {top_k}")
+
     question = question.strip()
     if not question:
         raise InvalidRequest("Question is empty")
@@ -344,14 +357,9 @@ async def answer_question(
     if not transcripts:
         # A real answer, not an error: the calls exist but have no transcript
         # to search, and the user should be told exactly that.
-        return RagAnswer(
-            answer="None of the selected calls have a transcript to search yet.",
-            sources=[],
-        )
+        return RagAnswer(answer=NO_TRANSCRIPTS_ANSWER)
 
     ranked = await retrieve(question, _chunk_all(transcripts), top_k=top_k)
-    if not ranked:
-        return RagAnswer(answer="I could not find anything relevant in these calls.")
 
     # Filter BEFORE numbering, so one list serves both the prompt and the
     # answer. It used to number every retrieved chunk for the model and then
