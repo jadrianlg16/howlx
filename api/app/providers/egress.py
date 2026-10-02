@@ -137,13 +137,13 @@ class EgressPolicy:
         """Read ``PROVIDER_URL_DENY_HOSTS`` and ``PROVIDER_URL_DENY_NETWORKS``.
 
         ``PROVIDER_URL_DENY_HOSTS`` *replaces* the default ``db,web`` (set it
-        when the compose services are renamed); ``PROVIDER_URL_DENY_NETWORKS``
-        adds CIDR ranges to the built-in ones. An unparsable range stops the
-        service starting, because silently ignoring a deny rule is the worse
-        failure.
+        when the compose services are renamed); unset or empty keeps the
+        default, because compose passes an unset variable through as an empty
+        string. ``PROVIDER_URL_DENY_NETWORKS`` adds CIDR ranges to the
+        built-in ones. An unparsable range stops the service starting, because
+        silently ignoring a deny rule is the worse failure.
         """
-        raw_hosts = os.getenv("PROVIDER_URL_DENY_HOSTS")
-        hosts = DEFAULT_DENY_HOSTS if raw_hosts is None else _csv(raw_hosts)
+        hosts = _csv(os.getenv("PROVIDER_URL_DENY_HOSTS", "")) or DEFAULT_DENY_HOSTS
         networks = tuple(
             ipaddress.ip_network(cidr, strict=False)
             for cidr in _csv(os.getenv("PROVIDER_URL_DENY_NETWORKS", ""))

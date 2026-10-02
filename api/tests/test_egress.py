@@ -114,6 +114,11 @@ class TestConfiguration:
         assert policy.deny_hosts == {"db", "web"}
         assert policy.deny_networks == ()
 
+    def test_an_empty_variable_keeps_the_defaults(self, monkeypatch):
+        # What compose passes for a variable the .env file leaves blank.
+        monkeypatch.setenv("PROVIDER_URL_DENY_HOSTS", "")
+        assert EgressPolicy.from_environment().deny_hosts == {"db", "web"}
+
     def test_an_operator_can_close_the_lan(self, monkeypatch):
         monkeypatch.setenv("PROVIDER_URL_DENY_NETWORKS", "10.0.0.0/8, 192.168.0.0/16")
         policy = EgressPolicy.from_environment()
