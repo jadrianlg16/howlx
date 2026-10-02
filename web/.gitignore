@@ -44,10 +44,3 @@ yarn-error.log*
 
 # idea files
 .idea
-
-
-a00835462@tec.mx_2025-03-12T22_39_39.019Z.pem
-**/__pycache__/
-
-# Ignore Google credentials
-src/scripts/*.json
