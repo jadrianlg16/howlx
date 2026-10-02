@@ -60,6 +60,12 @@ services:
       # Ollama running on your machine. Set this only for an Ollama somewhere
       # else — another host on the LAN, or a sibling container.
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      # Where an administrator may point a provider's base URL. Link-local and
+      # cloud-metadata addresses, 0.0.0.0 and non-HTTP schemes are always
+      # refused; these add to that. The denied hosts are refused by name and by
+      # the addresses they resolve to. See api/app/providers/egress.py.
+      PROVIDER_URL_DENY_HOSTS: ${PROVIDER_URL_DENY_HOSTS:-db,web}
+      PROVIDER_URL_DENY_NETWORKS: ${PROVIDER_URL_DENY_NETWORKS:-}
       # Video recordings are large; the upload is streamed to disk, so this is
       # a disk-and-patience ceiling rather than a memory one.
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
@@ -113,6 +119,10 @@ services:
       AUTH_MICROSOFT_ENTRA_ID_SECRET: ${AUTH_MICROSOFT_ENTRA_ID_SECRET:-}
       AUTH_MICROSOFT_ENTRA_ID_ISSUER: ${AUTH_MICROSOFT_ENTRA_ID_ISSUER:-}
       HOWLX_API_URL: http://api:8000
+      # How many reverse proxies in front of the app append to X-Forwarded-For,
+      # which the sign-in throttle reads the client address from. Empty means
+      # one: the nearest proxy, or Next.js itself when there is none.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-}
     restart: unless-stopped
 
   # Optional local transcription backend.
