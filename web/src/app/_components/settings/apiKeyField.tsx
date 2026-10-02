@@ -31,6 +31,18 @@ export function ApiKeyField({
   savedKey,
   ringClass,
 }: Props) {
+  // A masked key is a placeholder for the saved one, never something to edit:
+  // typing after it would send "********1234abc", which the API rejects as
+  // the mask of a key it does not have. Focus selects it, so typing replaces
+  // it; text typed after it anyway is taken on its own, and deleting into it
+  // clears it.
+  const masked = value.startsWith("*");
+  const handleChange = (next: string) => {
+    if (!masked) return onChange(next);
+    if (next.startsWith(value)) return onChange(next.slice(value.length));
+    onChange(next.length < value.length ? "" : next);
+  };
+
   const placeholder = savedKey
     ? "Saved. Leave blank to keep it"
     : required
@@ -59,7 +71,10 @@ export function ApiKeyField({
         id={id}
         type="password"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => handleChange(e.target.value)}
+        onFocus={(e) => {
+          if (masked) e.target.select();
+        }}
         placeholder={placeholder}
         autoComplete="off"
         className={`w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 ${ringClass}`}
