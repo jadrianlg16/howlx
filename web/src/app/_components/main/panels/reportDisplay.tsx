@@ -372,7 +372,7 @@ export const ReportDisplay: React.FC<Props> = ({
           <div>
             {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
 
-            {/* ----------------------------- Empresa ------------------------ */}
+            {/* ----------------------------- Company ------------------------ */}
             <div className="flex items-center gap-3 pb-4 pt-3">
               <span className="w-20">Empresa:</span>
               {companies ? (
@@ -395,7 +395,7 @@ export const ReportDisplay: React.FC<Props> = ({
               )}
             </div>
 
-            {/* ----------------------------- Cliente ------------------------ */}
+            {/* ----------------------------- Client ------------------------- */}
             <div className="flex items-center gap-3 pb-6">
               <span className="w-20">Cliente:</span>
               {filteredClients ? (

@@ -36,12 +36,12 @@ export const filterAndSortLogs = (
           )),
     )
     .sort((a, b) => {
-      // Orden por fecha
+      // By date
       const dateA = new Date(a.callDate).getTime();
       const dateB = new Date(b.callDate).getTime();
       let sortResult = sortBy === "newest" ? dateB - dateA : dateA - dateB;
 
-      // Orden por tiempo
+      // By duration
       if (timeSort !== "none") {
         const timeA = a.time;
         const timeB = b.time;

@@ -64,7 +64,8 @@ export const feedbackManagerRouter = createTRPCRouter({
   generateAISummary: consultantProcedure
     .input(
       z.object({
-        metrics: z.any(), // Puedes tipar esto mejor si lo deseas
+        // The shape getFeedbackMetrics returned; only passed on to the prompt.
+        metrics: z.any(),
         interval: z.enum(["dia", "semana", "mes"]),
       }),
     )

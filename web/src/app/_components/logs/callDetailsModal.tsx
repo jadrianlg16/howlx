@@ -26,7 +26,7 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  // Función para manejar el click en el backdrop
+  // Close when the backdrop itself is clicked
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
       onClose();
@@ -39,7 +39,7 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
       onClick={handleBackdropClick}
     >
       <div className="max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-lg bg-white shadow-xl">
-        {/* Header del Modal */}
+        {/* Modal header */}
         <div className="flex items-center justify-between border-b border-gray-200 p-6">
           <div>
             <h2 className="text-2xl font-semibold text-gray-800">
@@ -71,9 +71,9 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
           </button>
         </div>
 
-        {/* Contenido del Modal */}
+        {/* Modal body */}
         <div className="max-h-[calc(90vh-120px)] overflow-y-auto p-6">
-          {/* Información del Cliente */}
+          {/* Client details */}
           <div className="mb-6 rounded-lg bg-gray-50 p-4">
             <h3 className="mb-2 font-medium text-gray-800">
               Información del Cliente
@@ -100,7 +100,7 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
             </div>
           </div>
 
-          {/* Secciones del Reporte */}
+          {/* Report sections */}
           <div className="space-y-4">
             {/* Retroalimentación */}
             {callLog.feedback && (
@@ -148,7 +148,7 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
               />
             )}
 
-            {/* Palabras de Riesgo */}
+            {/* Risk words */}
             {callLog.riskWords && callLog.riskWords.length > 0 && (
               <ReportSection
                 title="Palabras de Riesgo"
@@ -168,7 +168,7 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
           </div>
         </div>
 
-        {/* Footer del Modal (opcional) */}
+        {/* Modal footer */}
         <div className="border-t border-gray-200 bg-gray-50 p-4">
           <div className="flex justify-end">
             <button

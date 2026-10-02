@@ -18,14 +18,14 @@ const Roles = () => {
       try {
         setLoading(true);
 
-        // Obtener el rol del usuario usando el servicio
+        // Resolve the caller's role through the roles service
         const roleData = await getUserRole();
 
         setUserRole(roleData);
 
-        // Verificar si el usuario es administrador
+        // Only administrators may open this page
         if (roleData.role !== "administrator") {
-          // Redirigir o mostrar mensaje de acceso denegado
+          // Anyone else gets the access-denied screen
           setError(
             "Acceso denegado. Solo los administradores pueden acceder a esta página.",
           );
@@ -43,7 +43,7 @@ const Roles = () => {
     void checkUserRole();
   }, []);
 
-  // Mostrar spinner mientras carga
+  // Spinner while the role loads
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -52,7 +52,7 @@ const Roles = () => {
     );
   }
 
-  // Mostrar error o acceso denegado
+  // The error, or access denied
   if (error || !userRole || userRole.role !== "administrator") {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-bg-dark">
@@ -70,10 +70,10 @@ const Roles = () => {
     );
   }
 
-  // Mostrar la página de gestión de usuarios
+  // The user management page itself
   return (
     <div className="container mx-auto px-4 py-8">
-      {/* Indicador de rol (opcional) */}
+      {/* Role badge */}
       <div className="mb-4 rounded-md bg-blue-50 p-3">
         <span className="font-semibold">Rol actual:</span> Administrador
         <span className="ml-2 text-gray-500">

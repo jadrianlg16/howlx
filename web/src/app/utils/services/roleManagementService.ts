@@ -5,7 +5,7 @@ import type {
 } from "../types/roleManagementType";
 
 /**
- * Obtiene todos los usuarios con sus niveles de acceso
+ * Every user, with their access level.
  */
 export const getAllUsers = async (): Promise<UserTableData[]> => {
   try {
@@ -23,7 +23,7 @@ export const getAllUsers = async (): Promise<UserTableData[]> => {
 };
 
 /**
- * Obtiene los consultores supervisados por un supervisor
+ * The consultants one supervisor supervises.
  */
 export const getSupervisedUsers = async (
   supervisorId: number,
@@ -45,7 +45,7 @@ export const getSupervisedUsers = async (
 };
 
 /**
- * Actualiza el nivel de acceso de un usuario
+ * Change a user's access level.
  */
 export const updateUserAccess = async (
   updateData: UserUpdateData,

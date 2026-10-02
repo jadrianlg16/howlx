@@ -1,6 +1,6 @@
 import pkg from "pg";
 const { Pool } = pkg;
-import type { Pool as PgPool, QueryResultRow } from "pg"; // 👈 Aquí importas el tipo Pool
+import type { Pool as PgPool, QueryResultRow } from "pg";
 import dotenv from "dotenv";
 
 dotenv.config();

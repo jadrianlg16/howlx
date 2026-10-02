@@ -23,7 +23,7 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>("");
 
-  // Filtrar consultores disponibles por término de búsqueda
+  // Filter the available consultants by the search term
   const filteredConsultants = availableConsultants.filter(
     (consultant) =>
       consultant.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -77,7 +77,7 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
             </span>
           </p>
 
-          {/* Barra de búsqueda */}
+          {/* Search bar */}
           <div className="relative mb-4">
             <input
               type="text"
@@ -105,7 +105,7 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
             </span>
           </div>
 
-          {/* Lista de consultores disponibles */}
+          {/* Available consultants */}
           <div
             className="max-h-96 overflow-y-auto rounded-md border"
             data-testid="consultants-container"

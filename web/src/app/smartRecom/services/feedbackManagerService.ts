@@ -11,9 +11,9 @@ type RawCallRow = {
   client_id: number;
   type: string;
   sentiment_analysis: string;
-  first_name: string; // <-- nuevo
-  last_name: string; // <-- nuevo
-  email: string; // <-- nuevo
+  first_name: string;
+  last_name: string;
+  email: string;
 };
 
 export type ClientDetails = {

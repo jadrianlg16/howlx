@@ -8,7 +8,7 @@ export interface UserRoleData {
 
 export const getUserRole = async (): Promise<UserRoleData> => {
   try {
-    // Usar la API fetch nativa en lugar de axios para simplificar
+    // Plain fetch: nothing here needs axios
     const apiUrl = "/api/roles";
 
     const response = await fetch(apiUrl);

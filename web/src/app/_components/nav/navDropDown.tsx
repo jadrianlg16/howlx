@@ -64,7 +64,7 @@ const NavDropdown = ({
     router.push(path);
   };
 
-  // Estilos dinámicos para el botón
+  // Button styles, by state
   const getButtonClasses = () => {
     const baseClasses =
       "flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3 rounded-full border transition-all duration-300 hover:scale-105";
@@ -76,7 +76,7 @@ const NavDropdown = ({
     }
   };
 
-  // Estilos dinámicos para el menú desplegable
+  // Dropdown menu styles, by state
   const getDropdownClasses = () => {
     const baseClasses =
       "absolute right-0 mt-3 w-56 border rounded-2xl shadow-2xl transition-all duration-300 ease-out";
@@ -88,7 +88,7 @@ const NavDropdown = ({
     }
   };
 
-  // Estilos dinámicos para los botones del menú
+  // Menu item styles, by state
   const getMenuButtonClasses = (isSignOut = false) => {
     const baseClasses =
       "w-full text-left px-4 py-3 rounded-xl transition-all duration-200 flex items-center gap-3";

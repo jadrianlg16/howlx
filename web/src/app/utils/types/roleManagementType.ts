@@ -1,22 +1,22 @@
-// Tipos de roles disponibles
+// The roles a user can hold
 export type AccessLevel =
   | "consultant"
   | "supervisor"
   | "administrator"
   | "unassigned";
 
-// Estructura para representar un usuario en la tabla
+// One row of the user management table
 export interface UserTableData {
-  id: string; // ID de usuario de la tabla User
-  consultantId?: number; // ID de consultor si existe
+  id: string; // id in the User table
+  consultantId?: number; // consultant id, if they have a consultant row
   firstName: string;
   lastName: string;
   email: string;
   accessLevel: AccessLevel;
-  supervisedUsers?: number[]; // IDs de los consultores supervisados (solo para supervisores)
+  supervisedUsers?: number[]; // consultants they supervise (supervisors only)
 }
 
-// Estructura para actualizar un usuario
+// A change to one user's access
 export interface UserUpdateData {
   userId: string;
   consultantId?: number;

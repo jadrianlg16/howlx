@@ -11,7 +11,7 @@ export async function generateAISummaryFromMetrics(
 ) {
   const { current, previous, deltas, sentiments, topClients } = metrics;
 
-  // Verifica si no hay datos reales
+  // No calls in the period: nothing to summarise
   if (
     current.total_calls === 0 &&
     current.total_duration === 0 &&

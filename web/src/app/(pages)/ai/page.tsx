@@ -19,14 +19,14 @@ export default function AI() {
       try {
         setLoading(true);
 
-        // Obtener el rol del usuario usando el servicio
+        // Resolve the caller's role through the roles service
         const roleData = await getUserRole();
 
         setUserRole(roleData);
 
-        // Verificar si el usuario es administrador
+        // Only administrators may open this page
         if (roleData.role !== "administrator") {
-          // Redirigir o mostrar mensaje de acceso denegado
+          // Anyone else gets the access-denied screen
           setError(
             "Acceso denegado. Solo los administradores pueden acceder a esta página.",
           );
@@ -44,7 +44,7 @@ export default function AI() {
     void checkUserRole();
   }, []);
 
-  // Mostrar spinner mientras carga
+  // Spinner while the role loads
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -53,7 +53,7 @@ export default function AI() {
     );
   }
 
-  // Mostrar error si algo salió mal
+  // Show the error if the role could not be resolved
   if (error || !userRole || userRole.role !== "administrator") {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-bg-dark">
@@ -71,10 +71,10 @@ export default function AI() {
     );
   }
 
-  // Mostrar la página de configuración AI
+  // The AI settings page itself
   return (
     <div className="container mx-auto px-4 py-8">
-      {/* Contenido principal */}
+      {/* Main content */}
       <div className="mb-6">
         <h1 className="mb-8 text-center text-3xl font-bold">System Settings</h1>
         <AIProviderSettings />

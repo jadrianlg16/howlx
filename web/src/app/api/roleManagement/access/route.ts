@@ -14,17 +14,17 @@ import type {
  */
 class ConflictError extends Error {}
 
-// Actualizar el nivel de acceso de un usuario
+// Change a user's access level
 export async function PUT(request: Request) {
   try {
-    // Verificar autorización (solo administradores pueden modificar roles)
+    // Only administrators may change roles
     const session = await auth();
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // Obtener rol del usuario actual
+    // The caller's role
     const userRole = await getUserRoleFromDb(session.user.id);
 
     if (!userRole || userRole.role !== "administrator") {
@@ -37,10 +37,10 @@ export async function PUT(request: Request) {
       );
     }
 
-    // Obtener datos de la solicitud
+    // The requested change
     const updateData: UserUpdateData = await request.json();
 
-    // Validar los datos recibidos
+    // Both fields are required
     if (!updateData.userId || !updateData.accessLevel) {
       return NextResponse.json(
         { error: "Datos incompletos. Se requiere userId y accessLevel." },
@@ -93,7 +93,7 @@ export async function PUT(request: Request) {
         }
       }
 
-      // 1. Verificar si el usuario existe
+      // 1. The user must exist
       const userExists = await query(
         'SELECT id, email, name FROM "User" WHERE id = $1',
         [updateData.userId],
@@ -105,7 +105,7 @@ export async function PUT(request: Request) {
 
       const user = userExists[0];
 
-      // 2. Determinar si ya existe un registro de consultor para este usuario
+      // 2. Find the user's consultant row, if there is one
       let consultantId = updateData.consultantId;
 
       if (!consultantId) {
@@ -119,10 +119,10 @@ export async function PUT(request: Request) {
         }
       }
 
-      // 3. Si el nuevo rol no es "unassigned", asegurarse de que exista un registro de consultor
+      // 3. Every role but "unassigned" needs a consultant row
       if (updateData.accessLevel !== "unassigned") {
         if (!consultantId) {
-          // Crear nuevo registro de consultor
+          // Create the consultant row
           if (!user) {
             throw new Error("Usuario no encontrado o datos incompletos");
           }
@@ -139,7 +139,7 @@ export async function PUT(request: Request) {
           consultantId = newConsultant[0]?.id ?? null;
         }
 
-        // 4. Eliminar roles anteriores para este consultor
+        // 4. Remove the consultant's previous grants
         if (consultantId !== undefined) {
           // Was `AND administrated_id = 22` — a row id from the retired
           // production database — so demotion silently revoked nothing.
@@ -154,7 +154,7 @@ export async function PUT(request: Request) {
           ]);
         }
 
-        // 5. Asignar nuevo rol
+        // 5. Grant the new role
         if (updateData.accessLevel === "administrator") {
           // Self-referential, mirroring how the supervisor branch below writes
           // VALUES ($1, $1). The literal 22 pointed at a consultant that does
@@ -169,7 +169,7 @@ export async function PUT(request: Request) {
             [consultantId!],
           );
 
-          // Si hay usuarios supervisados, agregarlos
+          // Add the people they supervise, if any
           if (
             updateData.supervisedUsers &&
             updateData.supervisedUsers.length > 0

@@ -3,17 +3,17 @@ import { query } from "@/lib/database";
 import { auth } from "@/server/auth";
 import { getUserRoleFromDb } from "@/app/api/roles/utils";
 
-// Obtener consultores supervisados por un supervisor
+// The consultants one supervisor supervises
 export async function GET(request: Request) {
   try {
-    // Verificar autorización
+    // Signed in
     const session = await auth();
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // Obtener role del usuario actual
+    // The caller's role
     const userRole = await getUserRoleFromDb(session.user.id);
 
     if (!userRole) {
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // Verificar que el acceso esté permitido (administrador o el propio supervisor)
+    // Administrators, or the supervisor asking about themself
     const url = new URL(request.url);
     const supervisorId = url.searchParams.get("supervisorId");
 
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // Obtener los consultores supervisados
+    // The supervised consultants
     const supervised = (await query(
       `SELECT supervised_id 
        FROM supervision 
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       [supervisorId],
     )) as SupervisedRecord[];
 
-    // Extraer solo los IDs
+    // Their ids only
     interface SupervisedRecord {
       supervised_id: number;
     }

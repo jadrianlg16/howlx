@@ -24,14 +24,14 @@ import { Sparkles } from "lucide-react"; // Import Sparkles
 const LOGS_PER_PAGE = 10;
 
 const CallLogsTable: React.FC = () => {
-  // Estado de datos
+  // Data
   const [callLogs, setCallLogs] = useState<CallLogEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<UserRoleData | null>(null);
   const [, setSupervisedConsultants] = useState<number[]>([]);
 
-  // Estado para filtros y búsqueda
+  // Filters and search
   const [sortBy, setSortBy] = useState<SortDirection>("newest");
   const [timeSort, setTimeSort] = useState<TimeSort>("none");
   const [selectedCompany, setSelectedCompany] = useState<string>("");
@@ -40,7 +40,7 @@ const CallLogsTable: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Obtener rol de usuario
+  // The caller's role
   useEffect(() => {
     const fetchUserRole = async () => {
       try {
@@ -67,7 +67,7 @@ const CallLogsTable: React.FC = () => {
     void fetchUserRole();
   }, []);
 
-  // Obtener datos de logs de llamadas
+  // Load the call logs
   useEffect(() => {
     const fetchCallLogs = async () => {
       try {
@@ -98,13 +98,13 @@ const CallLogsTable: React.FC = () => {
     }
   }, [userRole]); // Re-fetch logs if userRole changes (e.g., if it was null and now has a value)
 
-  // Generar opciones de filtro únicas
+  // Distinct values for each filter
   const filterOptions = useMemo(
     () => generateFilterOptions(callLogs),
     [callLogs],
   );
 
-  // Filtrar y ordenar logs
+  // Filter, then sort
   const filteredLogs = useMemo(
     () =>
       filterAndSortLogs(
@@ -127,16 +127,16 @@ const CallLogsTable: React.FC = () => {
     ],
   );
 
-  // Obtener logs actuales para paginación
+  // The rows on the current page
   const indexOfLastLog = currentPage * LOGS_PER_PAGE;
   const indexOfFirstLog = indexOfLastLog - LOGS_PER_PAGE;
   const currentLogs = filteredLogs.slice(indexOfFirstLog, indexOfLastLog);
   const totalPages = Math.ceil(filteredLogs.length / LOGS_PER_PAGE);
 
-  // Cambiar página
+  // Change page
   const handlePageChange = (pageNumber: number) => setCurrentPage(pageNumber);
 
-  // Restablecer filtros
+  // Reset the filters
   const resetFilters = () => {
     setSelectedCompany("");
     setSelectedCategory("");
@@ -214,7 +214,7 @@ const CallLogsTable: React.FC = () => {
 
   return (
     <div className="w-full space-y-4 p-20">
-      {/* Indicador de rol */}
+      {/* Role badge */}
       {userRole && (
         <div className="mb-4 rounded-md bg-blue-50 p-3">
           <span className="font-semibold">Rol actual:</span>{" "}
@@ -231,7 +231,7 @@ const CallLogsTable: React.FC = () => {
         </div>
       )}
 
-      {/* Barra de filtros */}
+      {/* Filter bar */}
       <FilterBar
         filterOptions={filterOptions}
         sortBy={sortBy}
@@ -267,10 +267,10 @@ const CallLogsTable: React.FC = () => {
         onResetFilters={resetFilters}
       />
 
-      {/* Tabla de logs */}
+      {/* Logs table */}
       <LogsTable logs={currentLogs} />
 
-      {/* Mensaje sin resultados */}
+      {/* Empty result */}
       {filteredLogs.length === 0 && (
         <div className="py-4 text-center text-gray-500">
           No se encontraron registros que coincidan con tus filtros

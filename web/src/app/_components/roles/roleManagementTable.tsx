@@ -26,7 +26,7 @@ const UserManagementTable: React.FC = () => {
   const [supervisedUsers, setSupervisedUsers] = useState<number[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>("");
 
-  // Cargar todos los usuarios al inicio
+  // Load every user on mount
   useEffect(() => {
     const fetchUsers = async () => {
       try {
@@ -45,7 +45,7 @@ const UserManagementTable: React.FC = () => {
     void fetchUsers();
   }, []);
 
-  // Filtrar usuarios por término de búsqueda
+  // Filter users by the search term
   const filteredUsers = users.filter(
     (user) =>
       user.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -56,7 +56,7 @@ const UserManagementTable: React.FC = () => {
         .includes(searchTerm.toLowerCase()),
   );
 
-  // Cambiar el nivel de acceso de un usuario
+  // Change a user's access level
   const handleAccessLevelChange = async (
     userId: string,
     consultantId: number | undefined,
@@ -65,13 +65,13 @@ const UserManagementTable: React.FC = () => {
     try {
       setSaving(true);
 
-      // Si es supervisor, se necesitará abrir el modal para asignar supervisados
+      // A supervisor needs the modal, to choose who they supervise
       if (newLevel === "supervisor") {
         const user = users.find((u) => u.id === userId);
         if (user) {
           setSelectedSupervisor({ ...user, accessLevel: newLevel });
 
-          // Filtrar consultantes disponibles (excluir administradores y el propio usuario)
+          // Consultants who can be supervised: not administrators, not the user themself
           const consultants = users.filter(
             (u) =>
               u.consultantId &&
@@ -81,7 +81,7 @@ const UserManagementTable: React.FC = () => {
 
           setAvailableConsultants(consultants);
 
-          // Si ya tenía supervisados, cargarlos
+          // Preselect anyone they already supervise
           if (consultantId) {
             try {
               const supervised = await getSupervisedUsers(consultantId);
@@ -100,14 +100,14 @@ const UserManagementTable: React.FC = () => {
         }
       }
 
-      // Para otros roles, actualizar directamente
+      // Any other role is saved directly
       const updated = await updateUserAccess({
         userId,
         consultantId,
         accessLevel: newLevel,
       });
 
-      // Actualizar la lista de usuarios
+      // Reflect the change in the list
       setUsers((prevUsers) =>
         prevUsers.map((user) =>
           user.id === userId ? { ...user, ...updated } : user,
@@ -124,7 +124,7 @@ const UserManagementTable: React.FC = () => {
     }
   };
 
-  // Guardar asignaciones de supervisión desde el modal
+  // Save the supervision assignments chosen in the modal
   const handleSaveSupervisionAssignments = async () => {
     // This used to bail on `!selectedSupervisor.consultantId`. A brand-new
     // user has no consultant row yet — that is the whole point of promoting
@@ -190,7 +190,7 @@ const UserManagementTable: React.FC = () => {
     <div className="space-y-4" data-testid="role-management-container">
       <h1 className="text-2xl font-bold">Gestión de Usuarios</h1>
 
-      {/* Barra de búsqueda */}
+      {/* Search bar */}
       <div className="relative">
         <input
           type="text"
@@ -218,7 +218,7 @@ const UserManagementTable: React.FC = () => {
         </span>
       </div>
 
-      {/* Tabla de usuarios */}
+      {/* Users table */}
       <div className="overflow-x-auto">
         <table
           className="min-w-full border border-gray-200 bg-white"
@@ -315,7 +315,7 @@ const UserManagementTable: React.FC = () => {
         </div>
       )}
 
-      {/* Modal para gestionar supervisados */}
+      {/* Modal for choosing who a supervisor supervises */}
       {modalOpen && selectedSupervisor && (
         <SupervisedUsersModal
           supervisor={selectedSupervisor}

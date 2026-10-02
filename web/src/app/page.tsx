@@ -81,7 +81,7 @@ export default function Home() {
               </ul>
             </div>
           </div>
-          {/* Análisis de datos */}
+          {/* Data analysis */}
           <div className="rounded-lg bg-white p-6 shadow-sm">
             <h2 className="mb-6 text-2xl font-semibold text-gray-700">
               Análisis de datos

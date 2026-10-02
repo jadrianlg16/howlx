@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    // Verificar autenticación
+    // Signed in
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json(
@@ -43,14 +43,14 @@ export async function GET() {
       );
     }
 
-    // Obtener los consultores supervisados
+    // The supervised consultants
     const supervisedConsultants = await query(
       `SELECT supervised_id AS consultant_id FROM supervision 
        WHERE supervisor_id = $1`,
       [supervisorId],
     );
 
-    // Extraer solo los IDs de consultores
+    // Their ids only
     const consultants = supervisedConsultants.map((item) => item.consultant_id);
 
     return NextResponse.json({ consultants });

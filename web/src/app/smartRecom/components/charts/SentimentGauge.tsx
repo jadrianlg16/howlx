@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 
 // Paleta balanceada + gradientes suaves
 const SENTIMENT_COLORS = {
-  positive: "#22c55e", // Verde más puro y brillante
+  positive: "#22c55e",
   neutral: "#facc15", // Amarillo brillante
   negative: "#f43f5e", // Rojo fuerte
 };
@@ -91,7 +91,7 @@ export function SentimentGauge({
         Análisis de Sentimientos
       </h3>
 
-      {/* Panel principal: Gauge + Porcentaje */}
+      {/* Main panel: gauge and percentage */}
       <div className="flex flex-row items-center justify-center gap-6">
         <div className="h-28 w-48">
           <ResponsiveContainer width="100%" height="100%">
@@ -155,7 +155,7 @@ export function SentimentGauge({
           </ResponsiveContainer>
         </div>
 
-        {/* Porcentaje con gradiente */}
+        {/* Percentage, with a gradient */}
         <div className="text-center">
           <div
             className="bg-clip-text text-5xl font-extrabold leading-tight text-transparent"

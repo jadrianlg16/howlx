@@ -35,7 +35,7 @@ export async function chatClientController(
     threshold: 0.4,
   });
 
-  // Paso 1: IA interpreta si el mensaje es una solicitud de info + nombre
+  // Step 1: the model extracts the client name the message asks about
   const clientNames = clients
     .map((c) => `${c.firstname} ${c.lastname}`)
     .join(", ");

@@ -336,7 +336,7 @@ export default function MainPage() {
         ))}
       </nav>
 
-      {/* Historial de llamadas */}
+      {/* Call history */}
       <ResizablePanel
         width={leftPanelWidth}
         minWidth={253}
@@ -383,7 +383,7 @@ export default function MainPage() {
           />
         )}
       </main>
-      {/* Asistente de IA */}
+      {/* AI assistant */}
       <ResizablePanel
         width={rightPanelWidth}
         minWidth={200}
@@ -406,7 +406,7 @@ export default function MainPage() {
         />
       </ResizablePanel>
 
-      {/* Modal de carga */}
+      {/* Upload modal */}
       {showUploadModal && (
         <UploadModal
           onClose={closeUploadModal}

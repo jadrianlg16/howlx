@@ -2,10 +2,9 @@ import { auth } from "@/server/auth";
 import { NextResponse } from "next/server";
 import { getUserRoleFromDb } from "./utils";
 
-// Asegúrate de que esta función esté exportada como GET
 export async function GET(_request: Request) {
   try {
-    // Obtener la sesión del usuario autenticado
+    // The signed-in user
     const session = await auth();
 
     if (!session?.user?.id) {
@@ -17,7 +16,7 @@ export async function GET(_request: Request) {
 
     const userId = session.user.id;
 
-    // Usar la función de utilidad para obtener el rol
+    // Their role, from the consultant tables
     const userData = await getUserRoleFromDb(userId);
 
     if (!userData) {

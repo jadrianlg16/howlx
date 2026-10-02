@@ -541,7 +541,7 @@ const AIProviderSettings: React.FC = () => {
           🤖 AI Provider Settings
         </h1>
 
-        {/* Selección del Proveedor */}
+        {/* Provider */}
         <div className="mb-8 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-6">
           <div className="mb-4 flex items-center">
             <Settings className="mr-2 h-5 w-5 text-blue-600" />
@@ -591,7 +591,7 @@ const AIProviderSettings: React.FC = () => {
           )}
         </div>
 
-        {/* Configuración del Modelo */}
+        {/* Model */}
         <div className="mb-8 rounded-xl border border-green-200 bg-gradient-to-r from-green-50 to-emerald-50 p-6">
           <h2 className="mb-4 text-xl font-semibold text-gray-800">
             Model Configuration
@@ -775,7 +775,7 @@ const AIProviderSettings: React.FC = () => {
 
         {status && <StatusMessage status={status} />}
 
-        {/* Botones de Acción */}
+        {/* Actions */}
         <div className="flex flex-col gap-4 sm:flex-row">
           <button
             type="button"

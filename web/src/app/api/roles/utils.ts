@@ -5,7 +5,7 @@ export async function getUserRoleFromDb(
   userId: string,
 ): Promise<UserRoleData | null> {
   try {
-    // Primero, obtener el consultant.id que corresponde al user_id
+    // The consultant row for this user
     const consultantResult = await query<{ id: number }>(
       `SELECT id FROM consultant WHERE user_id = $1`,
       [userId],
@@ -21,7 +21,7 @@ export async function getUserRoleFromDb(
       return null;
     }
 
-    // Verificar roles basados en consultantId
+    // Their grants
     const isAdmin = await query(
       `SELECT 1 FROM administration WHERE administrator_id = $1`,
       [consultantId],
@@ -32,7 +32,7 @@ export async function getUserRoleFromDb(
       [consultantId],
     );
 
-    // Asignar el rol como UserRole explícitamente
+    // Administrator outranks supervisor
     let role: UserRole = "consultant";
     if (isAdmin.length > 0) role = "administrator";
     else if (isSupervisor.length > 0) role = "supervisor";

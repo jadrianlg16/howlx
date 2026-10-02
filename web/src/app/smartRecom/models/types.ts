@@ -44,7 +44,7 @@ export interface FeedbackMetrics {
     avg_duration: number;
     total_duration: number;
     calls_by_type: Record<string, number>;
-    ratings: number[]; // ✅ agregar esta línea
+    ratings: number[];
   };
   previous: {
     total_calls: number;

@@ -60,7 +60,7 @@ export default function EnhancedClientInsight({
     setShowReportModal(false);
   };
 
-  // Función para manejar el click en el backdrop
+  // Close when the backdrop itself is clicked
   const handleBackdropClick = (e: React.MouseEvent) => {
     if (e.target === e.currentTarget) {
       closeReportModal();
@@ -291,7 +291,7 @@ export default function EnhancedClientInsight({
           ></div>
           <div className="animate-scaleIn fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
             <div className="flex h-full max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-gray-200/50 bg-white/95 shadow-2xl backdrop-blur-md sm:max-h-[90vh]">
-              {/* Header del Modal - Fixed */}
+              {/* Modal header, fixed */}
               <div className="flex flex-shrink-0 items-center justify-between rounded-t-2xl bg-gradient-to-r from-[#B351FF] to-[#9d44e8] p-4 text-white sm:p-6">
                 <div className="mr-4 min-w-0 flex-1">
                   <h2 className="truncate text-xl font-semibold sm:text-2xl">
@@ -473,7 +473,7 @@ export default function EnhancedClientInsight({
                 </div>
               </div>
 
-              {/* Footer del Modal - Fixed */}
+              {/* Modal footer, fixed */}
               <div className="flex-shrink-0 rounded-b-2xl border-t border-gray-200/50 bg-gray-50/50 p-4 sm:p-6">
                 <div className="flex justify-end">
                   <button

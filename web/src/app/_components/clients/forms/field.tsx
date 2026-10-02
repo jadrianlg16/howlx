@@ -7,17 +7,6 @@ interface FieldProps {
   strong?: boolean;
 }
 
-// one page Plan
-// reporte de pruebas
-
-// por sprint
-// one page plan
-// pruebas que implementamos(mapeado)
-// Ejecucion de las pruebas
-// Unit testing
-// Prioridad e impacto
-//
-
 const Field = ({
   label,
   value,

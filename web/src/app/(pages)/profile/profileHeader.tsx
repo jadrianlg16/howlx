@@ -37,7 +37,7 @@ export function ProfileHeader({ user }: ProfileHeaderProps) {
           <div className="text-white">
             <h1 className="text-3xl font-bold">{user.name}</h1>
             <p className="mt-1 flex items-center text-indigo-100">
-              {/* icono de email */}
+              {/* email icon */}
               {user.email}
             </p>
           </div>

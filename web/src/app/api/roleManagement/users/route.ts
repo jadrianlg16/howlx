@@ -17,17 +17,17 @@ interface UserQueryResult {
   lastname: string | null;
 }
 
-// Obtener todos los usuarios con sus roles
+// Every user, with their role
 export async function GET(_request: Request) {
   try {
-    // Verificar autorización (solo administradores pueden ver todos los usuarios)
+    // Only administrators may list every user
     const session = await auth();
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    // Obtener rol del usuario actual
+    // The caller's role
     const userRole = await getUserRoleFromDb(session.user.id);
 
     if (!userRole || userRole.role !== "administrator") {
@@ -40,7 +40,7 @@ export async function GET(_request: Request) {
       );
     }
 
-    // Obtener todos los usuarios de la base de datos
+    // Every user, with their consultant row if they have one
     const usersQuery = `
       SELECT 
         u.id, 
@@ -57,13 +57,13 @@ export async function GET(_request: Request) {
 
     const users = (await query(usersQuery)) as UserQueryResult[];
 
-    // Para cada usuario, determinar su nivel de acceso
+    // Each user's access level
     const usersWithRoles: UserTableData[] = await Promise.all(
       users.map(async (user: UserQueryResult) => {
         let accessLevel: AccessLevel = "unassigned";
 
         if (user.consultant_id) {
-          // Verificar si es administrador
+          // Administrator?
           const adminCheck = await query(
             `SELECT 1 FROM administration WHERE administrator_id = $1`,
             [user.consultant_id],
@@ -72,7 +72,7 @@ export async function GET(_request: Request) {
           if (adminCheck.length > 0) {
             accessLevel = "administrator";
           } else {
-            // Verificar si es supervisor
+            // Supervisor?
             const supervisorCheck = await query(
               `SELECT 1 FROM supervision WHERE supervisor_id = $1`,
               [user.consultant_id],
