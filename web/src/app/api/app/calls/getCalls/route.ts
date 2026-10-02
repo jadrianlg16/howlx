@@ -11,7 +11,6 @@ export async function GET(req: Request) {
     if (sessionResponse.status === 200) {
         const sessionData = await sessionResponse.json();
         const calls = await callsController.getCalls(sessionData)
-        // console.log("Calls fetched successfully:", calls);
         return NextResponse.json(calls);
     }
 

@@ -5,12 +5,10 @@ import { NextResponse } from 'next/server';
 
 export async function GET(request: Request) {
   try {
-    console.log("Iniciando obtención de supervisados...");
     
     // Verificar autenticación
     const session = await auth();
     if (!session?.user?.id) {
-      console.log("Usuario no autenticado");
       return NextResponse.json(
         { error: "Usuario no autenticado" },
         { status: 401 }
@@ -51,17 +49,14 @@ export async function GET(request: Request) {
     }
 
     // Obtener los consultores supervisados
-    console.log("Consultando consultores supervisados...");
     const supervisedConsultants = await query(
       `SELECT supervised_id AS consultant_id FROM supervision 
        WHERE supervisor_id = $1`,
       [supervisorId]
     );
-    console.log("Consultores supervisados:", supervisedConsultants);
 
     // Extraer solo los IDs de consultores
     const consultants = supervisedConsultants.map(item => item.consultant_id);
-    console.log("IDs de consultores:", consultants);
 
     return NextResponse.json({ consultants });
   } catch (error) {

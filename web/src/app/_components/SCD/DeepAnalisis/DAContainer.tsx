@@ -53,10 +53,8 @@ const DAContainer = () => {
     const fetchUserRole = async () => {
       try {
         setLoadingCalls(true);
-        console.log("Obteniendo rol de usuario...");
         
         const data = await getUserRole();
-        console.log("Rol obtenido:", data);
         setUserRole(data);
         
         if (data.role === 'supervisor') {

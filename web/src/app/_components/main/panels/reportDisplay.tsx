@@ -194,8 +194,6 @@ export const ReportDisplay: React.FC<Props> = ({
       diarized_transcript: file.transcript
     };
 
-    /* Debug -------------------------------------------------------------- */
-    // console.log('➜ payload.duration', payload.duration);
     createCall.mutate(payload);
   };
 

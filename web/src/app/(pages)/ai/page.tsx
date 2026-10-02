@@ -35,17 +35,14 @@ export default function AI() {
     const checkUserRole = async () => {
       try {
         setLoading(true);
-        console.log("Verificando rol de usuario...");
         
         // Obtener el rol del usuario usando el servicio
         const roleData = await getUserRole();
-        console.log("Rol obtenido:", roleData);
         
         setUserRole(roleData);
         
         // Verificar si el usuario es administrador
         if (roleData.role !== 'administrator') {
-          console.log("Usuario no es administrador, redirigiendo...");
           // Redirigir o mostrar mensaje de acceso denegado
           setError('Acceso denegado. Solo los administradores pueden acceder a esta página.');
         }

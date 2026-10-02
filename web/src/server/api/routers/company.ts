@@ -38,7 +38,6 @@ export const companyRouter = createTRPCRouter({
             },
             
         })
-        console.log("RESULT", companies);
         
         return companies;
     }),

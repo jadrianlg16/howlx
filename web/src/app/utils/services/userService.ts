@@ -21,7 +21,6 @@ export const getUserRole = async (): Promise<UserRoleData> => {
   try {
     // Usar la API fetch nativa en lugar de axios para simplificar
     const apiUrl = '/api/roles';
-    console.log('Iniciando petición para obtener rol del usuario en URL:', apiUrl);
     
     const response = await fetch(apiUrl);
     if (!response.ok) {
@@ -30,7 +29,6 @@ export const getUserRole = async (): Promise<UserRoleData> => {
     }
     
     const data = await response.json();
-    console.log('Respuesta recibida:', data);
     return data;
   } catch (error) {
     console.error('Error obteniendo rol del usuario:', error);

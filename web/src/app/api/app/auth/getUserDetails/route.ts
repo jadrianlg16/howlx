@@ -8,7 +8,6 @@ export async function GET(req: Request) {
     if (sessionResponse.status === 200) {
         const sessionData = await sessionResponse.json();
         const userData = await sessionController.getUserDetails(sessionData);
-        console.log("User details fetched successfully:", userData);
         return NextResponse.json(userData);
     }
 

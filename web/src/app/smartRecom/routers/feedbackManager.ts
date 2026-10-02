@@ -26,8 +26,6 @@ export const feedbackManagerRouter = createTRPCRouter({
         input.interval
       );
 
-      console.log("Calls recibidas del SP:", calls);
-
       const today = new Date();
       const currentStart = new Date(today);
       const previousStart = new Date(today);

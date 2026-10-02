@@ -3,7 +3,6 @@ import { query } from '@/lib/database';
 
 export async function getUserRoleFromDb(userId: string): Promise<UserRoleData | null> {
   try {
-    console.log("Obteniendo rol desde la base de datos para userId:", userId);
     
     // Primero, obtener el consultant.id que corresponde al user_id
     const consultantResult = await query<{ id: number }>(
@@ -12,14 +11,12 @@ export async function getUserRoleFromDb(userId: string): Promise<UserRoleData | 
     );
     
     if (consultantResult.length === 0) {
-      console.log("Consultor no encontrado para este usuario");
       return null;
     }
     
     const consultantId = consultantResult[0]?.id;
     
     if (!consultantId) {
-      console.log("ID de consultor no encontrado");
       return null;
     }
     

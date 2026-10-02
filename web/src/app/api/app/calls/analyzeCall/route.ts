@@ -26,9 +26,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
 
-  console.log("Received file:", file.name);
-  console.log("Client ID:", clientId);
-  console.log("Session Data:", sessionData);
   try {
     // Forward file to HowlX server
     const forwardFormData = new FormData();
@@ -99,7 +96,6 @@ export async function POST(req: Request) {
     const finalData = validation.data;
 
     const savedCall = await callsController.createCall(finalData);
-    console.log("Call saved successfully:", savedCall);
 
     return NextResponse.json(savedCall, { status: 200 });
   } catch (err) {

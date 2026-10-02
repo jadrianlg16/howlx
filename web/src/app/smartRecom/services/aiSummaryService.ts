@@ -7,8 +7,6 @@ import { askAI } from "./aiService";
 export async function generateAISummaryFromMetrics(metrics: FeedbackMetrics, interval: "dia" | "semana" | "mes") {
   const { current, previous, deltas, sentiments, topClients } = metrics;
 
-  console.log("🧪 Generando summary con métricas:", { metrics, interval });
-
   // Verifica si no hay datos reales
   if (
     current.total_calls === 0 &&

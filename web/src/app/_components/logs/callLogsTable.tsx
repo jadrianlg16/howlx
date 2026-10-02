@@ -34,10 +34,8 @@ const CallLogsTable: React.FC = () => {
     const fetchUserRole = async () => {
       try {
         setLoading(true); // Start loading when fetching user role
-        console.log("Obteniendo rol de usuario...");
         
         const data = await getUserRole();
-        console.log("Rol obtenido:", data);
         setUserRole(data);
         
         if (data.role === 'supervisor') {
