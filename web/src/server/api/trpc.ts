@@ -109,6 +109,22 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
 });
 
 /**
+ * Procedure for members of the organisation chart
+ *
+ * Signup is public and creates a User with no consultant profile. Such an
+ * account is signed in but belongs to nobody's team, so it may read nothing
+ * beyond its own account: not the client directory, not the AI tools, not
+ * any call. This resolves the caller's consultant id once and hands it on, so
+ * a procedure never has to trust one sent by the client.
+ */
+export const consultantProcedure = protectedProcedure.use(
+  async ({ ctx, next }) => {
+    const consultantId = await requireConsultantId(ctx.db, ctx.session.user.id);
+    return next({ ctx: { ...ctx, consultantId } });
+  },
+);
+
+/**
  * Administrator-only procedure
  *
  * `protectedProcedure` asserts a session exists, which is authentication, not

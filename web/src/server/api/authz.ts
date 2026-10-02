@@ -74,6 +74,39 @@ export async function roleForConsultant(
 }
 
 /**
+ * Every consultant whose calls the caller may read, or `"all"`.
+ *
+ * The set form of {@link authorizeConsultantAccess}, for queries that span many
+ * calls at once and have to filter rather than check one owner: the caller,
+ * plus everyone they supervise, or everyone for an administrator. Throws
+ * FORBIDDEN for an account with no consultant profile, like
+ * {@link requireConsultantId}.
+ */
+export async function readableConsultantIds(
+  db: PrismaClient,
+  userId: string,
+): Promise<"all" | number[]> {
+  const callerId = await requireConsultantId(db, userId);
+  const role = await roleForConsultant(db, callerId);
+
+  if (role === "administrator") return "all";
+  if (role === "consultant") return [callerId];
+
+  const supervised = await db.supervision.findMany({
+    where: { supervisor_id: callerId },
+    select: { supervised_id: true },
+  });
+  return [
+    ...new Set([callerId, ...supervised.map((row) => row.supervised_id)]),
+  ];
+}
+
+/** A Prisma `where` on `calls` that keeps only rows in *scope*. */
+export function callsInScope(scope: "all" | number[]) {
+  return scope === "all" ? {} : { consultant_id: { in: scope } };
+}
+
+/**
  * Assert the caller may act on behalf of *targetConsultantId*.
  *
  * Consultants may only reach their own data. Supervisors may also reach anyone

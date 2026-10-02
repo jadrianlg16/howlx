@@ -17,10 +17,13 @@ const dynamicSuccessExamples = [
  * that name against the client list, so a misspelling still lands and a name
  * the model invents matches nothing. Returns either a plain-text reply or a
  * JSON string `{ type: "client", id, message }` the page acts on.
+ *
+ * Only names go into the prompt, and only for the clients the router passed
+ * in; the router decides which those are.
  */
 export async function chatClientController(
   message: string,
-  clients: client[],
+  clients: Pick<client, "id" | "firstname" | "lastname">[],
 ): Promise<string> {
   const clientsForFuse = clients.map((client) => ({
     id: client.id,

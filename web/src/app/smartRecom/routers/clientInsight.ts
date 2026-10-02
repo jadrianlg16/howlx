@@ -1,16 +1,33 @@
 import { z } from "zod";
-import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
+import { TRPCError } from "@trpc/server";
+import { createTRPCRouter, consultantProcedure } from "howl/server/api/trpc";
+import { callsInScope, readableConsultantIds } from "howl/server/api/authz";
 import { generateClientInsight } from "howl/app/smartRecom/services/clientInsightService";
 import type { FileData } from "../models/types";
 
 export const clientInsightRouter = createTRPCRouter({
-  getClientInsight: protectedProcedure
-    .input(z.object({ id: z.number() }))
+  /**
+   * A pre-call briefing on one client, built from that client's calls.
+   *
+   * Only the calls the caller may read go into it: their own, those of the
+   * consultants they supervise, or all of them for an administrator — the
+   * same rule `authorizeConsultantAccess` applies to a single call. The
+   * briefing returns each call's summary, feedback and transcript, so
+   * including a call the caller could not open in the workspace would hand it
+   * over here instead. A client shared by several consultants therefore
+   * produces a different briefing for each of them, drawn from what each may
+   * already see.
+   */
+  getClientInsight: consultantProcedure
+    .input(z.object({ id: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
+      const scope = await readableConsultantIds(ctx.db, ctx.session.user.id);
+
       const client = await ctx.db.client.findUnique({
         where: { id: input.id },
         include: {
           calls: {
+            where: callsInScope(scope),
             include: {
               // `emotions: []` was hardcoded below because nothing wrote these
               // rows. Calls saved from now on carry them.
@@ -19,7 +36,20 @@ export const clientInsightRouter = createTRPCRouter({
           },
         },
       });
-      if (!client) throw new Error("Client not found");
+      if (!client) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Client not found" });
+      }
+
+      // Checked here rather than left to generateClientInsight, so no model
+      // call is made, and so "none of the calls are yours" reads the same as
+      // "there are no calls": whether a colleague has spoken to this client is
+      // not something the briefing should reveal.
+      if (client.calls.length === 0) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "No calls found for this client",
+        });
+      }
 
       const callsFileData = client.calls.map((call) => ({
         client_name: client.firstname + " " + client.lastname,

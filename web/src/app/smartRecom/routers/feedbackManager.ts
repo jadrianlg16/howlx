@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
+import {
+  createTRPCRouter,
+  consultantProcedure,
+  protectedProcedure,
+} from "howl/server/api/trpc";
 import { authorizeConsultantAccess } from "howl/server/api/authz";
 import {
   getCallsByRangeSP,
@@ -52,7 +56,12 @@ export const feedbackManagerRouter = createTRPCRouter({
       return generateFeedbackMetrics(calls, currentStart, previousStart);
     }),
 
-  generateAISummary: protectedProcedure
+  /**
+   * A coaching summary of metrics the caller already holds. It reads no data,
+   * but it spends the organisation's model quota, so it is for members of
+   * the organisation chart, like every other AI tool.
+   */
+  generateAISummary: consultantProcedure
     .input(
       z.object({
         metrics: z.any(), // Puedes tipar esto mejor si lo deseas
