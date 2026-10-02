@@ -33,7 +33,6 @@ export async function GET(_request: Request) {
     return NextResponse.json(
       {
         error: "Internal Server Error",
-        details: error instanceof Error ? error.message : String(error),
       },
       { status: 500 },
     );
