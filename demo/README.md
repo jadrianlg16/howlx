@@ -2,7 +2,7 @@
 
 A static build of the HowlX call workspace, for embedding in a page that has no
 database, no API key and no FastAPI service behind it. It is what the portfolio
-at [adriangaona.dev](https://adriangaona.dev) runs on the HowlX card.
+runs as the [HowlX guided demo](https://www.adriangaona.dev/demos/howlx/).
 
 **It is not a mock.** There is no second copy of the interface here. The
 navigation bar and the workspace page are imported straight out of
@@ -56,8 +56,12 @@ separates a real pointer from the synthetic clicks the tour dispatches.
 
 ## Running and building
 
+The components are imported from `../web/src`, and their dependencies resolve
+from `../web/node_modules`, so install the web app's dependencies first:
+
 ```bash
-npm install
+(cd ../web && npm ci)
+npm ci
 npm run dev            # http://localhost:5173
 npm run build          # dist/
 ```

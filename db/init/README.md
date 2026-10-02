@@ -26,14 +26,19 @@ docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sq
 | `03-schema-drift.sql` | Reconciles `calls` with `prisma/schema.prisma` |
 | `04-missing-objects.sql` | The three objects that were missing from the repo |
 | `05-seed-calls.sql` | Three analysed calls so the UI has data |
+| `06-call-notes.sql` | `call_note`: notes on a call, optionally pinned to a moment |
+| `07-prompt-rubric.sql` | `prompt_rubric`: versions of the scoring rubric |
+| `08-api-tokens.sql` | `api_token`: personal API tokens (only the SHA-256 is stored) |
+| `09-ai-settings.sql` | `ai_settings`: the AI configuration the admin page saves |
 
 ## Demo login
 
-```
+```text
 demo@howlx.local / demo1234
 ```
 
-Seeded as an **administrator**. Auth is not bypassed and should not be: every
+Seeded as an **administrator**, for **local development only**: never run this
+seed against a database a real deployment uses. Auth is not bypassed and should not be: every
 gated page calls `auth()` and then `getUserRoleFromDb()`
 (`web/src/app/api/roles/utils.ts`), which resolves the role by finding a
 `consultant` row for the session user and then checking `administration` /
@@ -50,8 +55,8 @@ callers consume them, **not** from the originals:
 | Object | Consumer | Reconstruction |
 |---|---|---|
 | `companies` | **No consumer at HEAD.** Its only one, `web/src/app/api/callAnalysis/route.ts:38`, INNER JOINed it (the schema defines `company`, singular) and was deleted when the authorization holes were closed | A view over `company`, now orphaned |
-| `get_transcript_by_call_id(int)` | `api/app/services/rag.py:149-153`, as a scalar over a bound `int[]` | Returns `calls.diarized_transcript` as TEXT — `_decode_transcript` takes the string branch and JSON-parses it, tolerating a legacy `"TRANSCRIPT: "` prefix |
-| `get_calls_by_range_v3(int, date, text)` | `smartRecom/services/feedbackManagerService.ts:35` | Returns the twelve columns mapped at lines 40-52, over a **two-period** window — `generateFeedbackMetrics` splits the same result set at `currentStart` to compute deltas |
+| `get_transcript_by_call_id(int)` | `fetch_transcripts` in `api/app/services/rag.py`, as a scalar over a bound `int[]` | Returns `calls.diarized_transcript` as TEXT — `_decode_transcript` takes the string branch and JSON-parses it, tolerating a legacy `"TRANSCRIPT: "` prefix |
+| `get_calls_by_range_v3(int, date, text)` | `web/src/app/smartRecom/services/feedbackManagerService.ts` | Returns the twelve columns that service maps, over a **two-period** window — `generateFeedbackMetrics` splits the same result set at `currentStart` to compute deltas |
 
 The two functions are exercised end to end against the seeded data: Deep
 Analysis and the Feedback Manager (current/previous/deltas) both return real
@@ -66,5 +71,5 @@ missing, and `calls.risk_words` was `TEXT` where Prisma expects `String[]`.
 Prisma is the source of truth because it is what the running code is generated
 against.
 
-Note `satisfaction` is on a **0-10** scale — `callLogs/route.ts:83` classifies a
-call as Positive at `>= 7`.
+Note `satisfaction` is on a **0-10** scale: `web/src/app/api/callLogs/route.ts`
+classifies a call as Positive at `>= 7`.
