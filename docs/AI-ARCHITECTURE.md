@@ -162,8 +162,25 @@ not survive a restart.
 
 Only `GEMINI_API_KEY` and `OPENAI_API_KEY` come from the environment. A Claude
 or custom-endpoint key can only be entered on the settings page, and it lives in
-that row. With `HOWLX_SECRET_KEY` set, the row's two credential fields are
-encrypted with Fernet under a key derived from that secret
+that row.
+
+**Keys are stored per provider and endpoint**
+([`credentials.py`](../api/app/credentials.py)). The row used to hold one
+`api_key` for whichever provider was selected, and the form sends a key back
+masked to mean "keep it". Together those let an administrator, or anyone who
+reached the unpublished API, choose the custom provider, point it at an address
+of their own with the masked key, and have the saved Gemini key sent there,
+without ever seeing it; `/test_provider` and `/providers/models` did the same
+in a single request. Now each key is saved under the provider it was entered
+for and, where the provider takes a base URL, that URL. A masked key resolves
+only to the key saved for the backend being configured; anything else is a 400
+asking for a key for this provider. The environment's keys fill only their own
+slot: `OPENAI_API_KEY` is not sent to an OpenAI-compatible server elsewhere.
+Rows in the old single-key layout are migrated at startup, each key to the
+provider that row had selected.
+
+With `HOWLX_SECRET_KEY` set, each saved key is encrypted with Fernet under a
+key derived from that secret
 ([`storage/encryption.py`](../api/app/storage/encryption.py)), so a database
 dump carries ciphertext; a row written before the secret existed is
 re-encrypted at the next start. Without the secret, keys are stored as entered
@@ -664,5 +681,7 @@ transcription segment numbering, attribution rejection, and every
 `_with_retries` behaviour including the server hint, the 60s cap and giving up
 after the configured attempts. `test_rag.py` runs the answer pipeline end to
 end with the database and the embedding model faked, and
-`test_settings_encryption.py` covers the stored keys: round trip, tampering, a
-legacy plaintext row and a changed secret.
+`test_settings_encryption.py` covers encryption of the stored keys: round trip,
+tampering, plaintext rows and a changed secret. `test_provider_keys.py` drives
+the settings endpoints to prove a key is never sent to another provider or
+address, and covers the migration from the single-key layout.

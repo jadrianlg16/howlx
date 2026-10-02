@@ -125,8 +125,10 @@
 > vulnerable FastAPI/Starlette and python-multipart versions upgraded.
 > `02-seed-demo.sql` really is idempotent now. The static tooling pages are
 > gone, and so is `GET /testdb`, which returned call data. Keys saved from the
-> settings page are encrypted at rest when `HOWLX_SECRET_KEY` is set. Every
-> Gemini call has a deadline.
+> settings page are stored per provider and endpoint, so switching provider
+> can no longer send one provider's key to another's address, and are
+> encrypted at rest when `HOWLX_SECRET_KEY` is set. Every Gemini call has a
+> deadline.
 >
 > **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
 > Python service's seven configuration endpoints remain unauthenticated

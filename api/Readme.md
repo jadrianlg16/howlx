@@ -55,7 +55,7 @@ The suite needs no database, no API key and no network: providers, Postgres
 and HTTP are in-memory fakes (`tests/conftest.py`). It covers the providers
 (message mapping, JSON mode, timeouts, retries and backoff), the analysis
 pipeline and its schemas, prompt construction, retrieval and the answer
-pipeline, the rubric gate, the admin gate, encryption of stored keys, media
+pipeline, the rubric gate, the admin gate, per-provider key storage and its encryption, media
 extraction, background-job tracking and the in-app guide.
 
 Two groups of tests depend on the machine:
@@ -85,6 +85,7 @@ api/
 ├── app/
 │   ├── main.py          app factory, lifespan, CORS, router registration
 │   ├── config.py        Environment, RuntimeSettings and the SettingsStore
+│   ├── credentials.py   API keys stored per provider and endpoint, and their row layout
 │   ├── dependencies.py  per-request provider and analyzer construction, admin gate
 │   ├── tracking.py      in-process state for background uploads and RAG jobs
 │   ├── providers/       six model backends behind one interface
@@ -140,15 +141,36 @@ credentials are entered on the admin settings page. That configuration is
 stored in the `ai_settings` table and restored at startup, so it survives a
 restart.
 
-With `HOWLX_SECRET_KEY` set, the two credential fields in that row (`api_key`
-and `transcription_api_key`) are encrypted before they are written and
-decrypted when they are read
+**Each key belongs to one provider and endpoint**
+([`app/credentials.py`](app/credentials.py)). It is saved under the provider it
+was entered for and, for providers that take a base URL, that URL; it is only
+ever sent there. The form's `api_key` and `transcription_api_key` fields mean:
+
+| The form sends | The service uses |
+|---|---|
+| A new key | That key, saved for the selected provider and URL |
+| Nothing, or a "no key" placeholder | The key saved for the selected provider and URL, or the environment's |
+| A masked key (`********1234`) | The saved key it is the mask of, **only** if that key belongs to the selected provider and URL. Anything else is a 400: "Enter a key for this provider" |
+
+So switching provider, or pointing a provider at another address, never sends
+the previous key along: the new backend needs its own. `POST /test_provider`
+and `POST /providers/models` follow the same rule. Ollama is the exception
+only in that it never sends a key, so a masked one submitted for it is
+ignored. `GEMINI_API_KEY` fills only the Gemini slot, and `OPENAI_API_KEY` only
+OpenAI at `https://api.openai.com/v1`. `GET /settings` lists in
+`available_keys` which backends have a key, saved or from the environment,
+without the keys themselves.
+
+With `HOWLX_SECRET_KEY` set, every saved key is encrypted before it is written
+and decrypted when it is read
 ([`app/storage/encryption.py`](app/storage/encryption.py)), so a database dump
-does not carry usable keys. A row saved before the secret was set still loads,
-and is rewritten encrypted at the first start with the secret. If the secret
-changes or goes missing, the keys that cannot be decrypted are ignored, with an
-error in the log, and the ciphertext is left in place: restore the secret, or
-enter the keys again.
+does not carry usable keys. Rows written by earlier versions still load: one
+holding a single `api_key` (plaintext or encrypted) is migrated at startup to
+a key for the provider that row had selected, and nothing else, and is
+rewritten in the per-provider layout, encrypted when a secret is set. If the
+secret changes or goes missing, the keys that cannot be decrypted are ignored,
+with an error in the log, and their ciphertext is kept, through later saves
+too: restore the secret, or enter the keys again.
 
 ## Four things that look like bugs and are not
 
