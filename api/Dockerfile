@@ -17,6 +17,11 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
+# The base image's pip (25.0.1) has advisories about extracting crafted
+# archives (fixed by 26.2); it is only a build tool here, but it stays in the
+# image, so it is brought up to date before it installs anything.
+RUN pip install --no-cache-dir --upgrade pip==26.2.1
+
 # CPU-only torch first, so sentence-transformers resolves against it instead of
 # pulling the CUDA wheel (~2.5GB unpacked, 10-20 min of build time).
 RUN pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu

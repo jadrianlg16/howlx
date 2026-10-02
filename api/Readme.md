@@ -226,9 +226,11 @@ minutes to start while those checks retried.
 ## Dependencies
 
 `requirements.txt` lists exactly what `app/` imports or needs to run, pinned,
-plus `setuptools`: torch needs it, and the CPU wheel index would otherwise
-install 78.1.0, which has a path-traversal advisory fixed in 78.1.1.
-`pip-audit` against it reports advisories in two packages only, and fixing them
+plus `setuptools` 83.0.0: torch needs it, and the CPU wheel index would
+otherwise install 78.1.0, which has two advisories fixed by 83.0.0. The
+Dockerfile also upgrades the base image's pip, whose 25.0.1 has advisories
+about extracting crafted archives. `pip-audit` over the packages installed in
+the image reports advisories in two packages only, and fixing them
 needs a major upgrade: `sentence-transformers` 3.3.1 (fixed in 5.6.0) and the
 `transformers` 4.x it requires. Each concerns loading an untrusted model
 repository or checkpoint, or a training or saving utility; this service loads

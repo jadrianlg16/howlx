@@ -32,7 +32,9 @@ mutagen==1.47.0
 # Encrypts the API keys saved from the settings page (app/storage/encryption.py).
 cryptography==50.0.2
 
-# Not imported by app/. torch needs it on Python 3.12, and the CPU wheel index
-# resolves it to 78.1.0, which has a path traversal in PackageIndex
-# (CVE-2025-47273). Pinned to the fix in the same major version.
-setuptools==78.1.1
+# Not imported by app/. torch needs it on Python 3.12 (only for building C++
+# extensions, which this service never does), and the CPU wheel index resolves
+# it to 78.1.0. That release has a path traversal in PackageIndex
+# (CVE-2025-47273), and everything before 83.0.0 can ship files MANIFEST.in
+# excluded when building an sdist (PYSEC-2026-3447), so it is pinned to 83.0.0.
+setuptools==83.0.0
