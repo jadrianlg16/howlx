@@ -1,12 +1,13 @@
 # HowlX MCP server
 
-Exposes a person's calls, their notes and grounded search to an AI assistant —
-Claude Desktop, Claude Code, or anything else that speaks MCP.
+Exposes a person's calls, their notes and grounded search to any AI assistant
+that speaks the Model Context Protocol (MCP).
 
 ## Why it talks to the web app, not to the API
 
 The Python service has no identity. Its CORS list is empty and its only gate
-covers two settings endpoints; it was built to be unreachable except through
+is an optional admin token on the settings and rubric endpoints; it was built
+to be unreachable except through
 the web app's `/backend/*` rewrite. Every real authorization rule in this
 product — consultant, supervisor, administrator, who supervises whom — lives in
 the tRPC layer and is resolved from a session.
@@ -71,7 +72,7 @@ and delete clients even though the caller may be an administrator.
 
 Verified against a token belonging to a consultant who owns no calls:
 
-```
+```text
 200  whoami                        {"consultant_id":4,"role":"supervisor"}
 200  list_calls                    []
 403  get_call 4                    You do not have access to that consultant's data.
