@@ -14,7 +14,10 @@ const compat = new FlatCompat({
  */
 const config = [
   {
-    ignores: [".next/**", "node_modules/**", "next-env.d.ts", "eslint.config.mjs"],
+    // This file is linted too: `next build` decides whether the Next.js
+    // plugin is configured by resolving the config for this very file, and
+    // warns that it is missing when the file is ignored.
+    ignores: [".next/**", "node_modules/**", "next-env.d.ts"],
   },
   ...compat.config({
     parser: "@typescript-eslint/parser",
@@ -37,7 +40,10 @@ const config = [
         "warn",
         { prefer: "type-imports", fixStyle: "inline-type-imports" },
       ],
-      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { argsIgnorePattern: "^_" },
+      ],
       "@typescript-eslint/require-await": "off",
       "@typescript-eslint/no-misused-promises": [
         "error",
@@ -51,6 +57,13 @@ const config = [
       },
     },
   }),
+  {
+    // tsconfig.json does not include .mjs files, so this one is linted
+    // without type information, and the one rule here that needs it is off.
+    files: ["eslint.config.mjs"],
+    languageOptions: { parserOptions: { project: null } },
+    rules: { "@typescript-eslint/no-misused-promises": "off" },
+  },
 ];
 
 export default config;
