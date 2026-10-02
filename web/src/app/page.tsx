@@ -27,8 +27,9 @@ export default function Home() {
                     <span className="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">Soporte Técnico</span>
                   </div>
                 </div>
-                <div className="flex justify-end mt-1">
-                  <span className="text-xs text-gray-500">Calificación: <span className="font-medium">80</span></span>
+                <div className="flex justify-end gap-3 mt-1">
+                  <span className="text-xs text-gray-500">Agente: <span className="font-medium">4/5</span></span>
+                  <span className="text-xs text-gray-500">Satisfacción: <span className="font-medium">8/10</span></span>
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-gray-100">
@@ -36,8 +37,7 @@ export default function Home() {
                     <div className="bg-purple-400 text-white p-1 rounded w-6 h-6 flex items-center justify-center">
                       <span className="text-xs">+</span>
                     </div>
-                    <span className="text-xs font-medium">Feedback</span>
-                    <span className="text-xs text-gray-500">6 comentarios</span>
+                    <span className="text-xs font-medium">Retroalimentación</span>
                   </div>
 
                   <p className="text-xs text-gray-600 leading-relaxed">
@@ -74,8 +74,9 @@ export default function Home() {
                     <span className="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">Soporte Técnico</span>
                   </div>
                 </div>
-                <div className="flex justify-end mt-1">
-                  <span className="text-xs text-gray-500">Calificación: <span className="font-medium">80</span></span>
+                <div className="flex justify-end gap-3 mt-1">
+                  <span className="text-xs text-gray-500">Agente: <span className="font-medium">4/5</span></span>
+                  <span className="text-xs text-gray-500">Satisfacción: <span className="font-medium">8/10</span></span>
                 </div>
 
                 <div className="mt-3 pt-3 border-t border-gray-100">
@@ -83,8 +84,7 @@ export default function Home() {
                     <div className="bg-purple-400 text-white p-1 rounded w-6 h-6 flex items-center justify-center">
                       <span className="text-xs">+</span>
                     </div>
-                    <span className="text-xs font-medium">Feedback</span>
-                    <span className="text-xs text-gray-500">6 comentarios</span>
+                    <span className="text-xs font-medium">Retroalimentación</span>
                   </div>
 
                   <p className="text-xs text-gray-600 leading-relaxed">
@@ -96,15 +96,15 @@ export default function Home() {
 
             <div className="space-y-4">
               <h3 className="font-medium text-gray-800">
-                Colección de información más relevante. Gráficas al paso del tiempo, por cliente y por emleado.
-                Visualización de métricas.
+                Gráficas de volumen, satisfacción, categorías y sentimiento por empresa y periodo,
+                métricas por consultor y un resumen previo a la llamada para cada cliente.
               </h3>
             </div>
           </div>
 
           {/* AI Assistant */}
           <div className="bg-white p-6 rounded-lg shadow-sm">
-            <h2 className="text-2xl font-semibold text-gray-700 mb-6">Ai Assistant</h2>
+            <h2 className="text-2xl font-semibold text-gray-700 mb-6">Asistente IA</h2>
 
             <div className="border border-purple-200 rounded-lg overflow-hidden mb-8">
               <div className="p-6 flex flex-col items-center">
@@ -115,34 +115,24 @@ export default function Home() {
                   </svg>
                 </div>
 
-                <p className="font-medium text-sm mb-1">Hola, Héctor 👋</p>
-                <p className="text-xs mb-4">¿Qué haremos el día de hoy?</p>
+                <p className="font-medium text-sm mb-4">Pregunta sobre tus llamadas</p>
 
                 <div className="w-full bg-gray-100 p-2 rounded text-xs text-gray-400 mb-4 text-center">
-                  Haz una pregunta o busca información...
+                  ¿Qué quejas se repiten en estas llamadas?
                 </div>
 
                 <div className="w-full flex justify-between items-center text-xs">
-                  <div className="text-gray-500">Análisis Diario</div>
-                  <div className="text-gray-500">Análisis de Conversación</div>
-                  <div className="bg-purple-100 rounded-full p-1 text-purple-500">
-                    <span>+</span>
-                  </div>
-                </div>
-
-                <div className="mt-8 w-full flex justify-between">
-                  <div className="text-xs text-gray-400">Análisis de Llamada</div>
-                  <div className="text-xs text-gray-400">Análisis de Conversación</div>
-                  <div className="bg-purple-100 rounded-full w-5 h-5 flex items-center justify-center text-purple-500 text-xs">
-                    <span>+</span>
-                  </div>
+                  <div className="text-gray-500">Una llamada</div>
+                  <div className="text-gray-500">Varias llamadas</div>
+                  <div className="text-gray-500">Un cliente</div>
                 </div>
               </div>
             </div>
 
             <div className="space-y-4">
               <h3 className="font-medium text-gray-800">
-                Asistente para realizar preguntas o encontrar información de todas las llamadas.
+                Preguntas sobre una llamada, sobre las llamadas que elijas (con citas de la
+                transcripción) o sobre un cliente antes de atenderlo.
               </h3>
             </div>
           </div>
@@ -179,15 +169,15 @@ export default function Home() {
                   <div className="flex items-center gap-2 mb-4">
                     <div className="w-8 h-8 rounded-full bg-gray-200"></div>
                     <div>
-                      <p className="text-sm font-medium">Héctor, RG2</p>
-                      <p className="text-xs text-gray-500">Howl AI, redacta un correo de seguimiento</p>
+                      <p className="text-sm font-medium">Consultor</p>
+                      <p className="text-xs text-gray-500">¿Por qué llamó el cliente y quedó resuelto?</p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       <div className="bg-gray-100 rounded-lg p-3">
-                        <p className="text-sm text-gray-600">Claro! Aquí tienes un correo de seguimiento basado en el reporte de la llamada:</p>
+                        <p className="text-sm text-gray-600">Reportó un cargo duplicado en su factura. El agente abrió una aclaración y confirmó el reembolso, así que la llamada quedó resuelta.</p>
                       </div>
                     </div>
                     <button className="bg-purple-100 p-2 rounded-lg">
@@ -221,8 +211,7 @@ export default function Home() {
                   <div className="mt-4 space-y-2">
                     <div className="flex items-center gap-2">
                       <span className="bg-purple-400 text-white w-6 h-6 rounded flex items-center justify-center text-sm">+</span>
-                      <span className="text-sm font-medium">Feedback</span>
-                      <span className="text-xs text-gray-500">6 comentarios</span>
+                      <span className="text-sm font-medium">Retroalimentación</span>
                     </div>
                     <p className="text-sm text-gray-600">El agente atendió la llamada de manera cortés...</p>
                   </div>
@@ -233,7 +222,7 @@ export default function Home() {
               <div>
                 <div className="flex items-center gap-3 mb-4">
                   <span className="bg-purple-400 text-white w-8 h-8 rounded-lg flex items-center justify-center p-3">4</span>
-                  <h3 className="text-xl font-medium">Obtén visualización de datos y recomendaciones usando la información de todas las llamadas</h3>
+                  <h3 className="text-xl font-medium">Consulta tableros, métricas por consultor y análisis de varias llamadas a la vez</h3>
                 </div>
               </div>
             </div>
