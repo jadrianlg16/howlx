@@ -1,4 +1,3 @@
-// nav/navbar.tsx
 "use client";
 
 import { useState, useEffect, useRef } from "react";
@@ -10,8 +9,11 @@ import { useSession } from "next-auth/react";
 import NavDropdown from "./navDropDown";
 import Link from "next/link";
 
+/** Whether `pathname` is `href` or a page below it. */
+const isActive = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(`${href}/`);
+
 const NavBar = () => {
-  const [selected, setSelected] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const { data: session, status } = useSession();
@@ -22,14 +24,9 @@ const NavBar = () => {
   /**
    * Publish the navbar's real height as --navbar-height.
    *
-   * The bar sits in normal flow, so a page sized `h-screen` under it makes
-   * the document exactly one navbar taller than the viewport: measured at
-   * 1280x720 the workspace overflowed by 129px and the AI assistant's input
-   * box sat below the fold at load, on every viewport size. Pages that tried
-   * to compensate guessed at the height and guessed differently - the
-   * workspace used h-screen, the Feedback Manager subtracted 4rem - while
-   * the bar's own classes contradict each other (`pt-16 pb-16` beside `py-6`
-   * and `h-24`) and it actually renders 129px. Measuring beats guessing.
+   * The bar sits in normal flow, so full-height pages below it size
+   * themselves as `100vh - var(--navbar-height)`. The height changes with the
+   * breakpoint and with font loading, so it is measured, not hardcoded.
    */
   useEffect(() => {
     const node = navRef.current;
@@ -44,13 +41,8 @@ const NavBar = () => {
 
     publish();
 
-    // border-box, not the default content-box. What changes between
-    // breakpoints here is the PADDING (pt-2/pb-2 below md, pt-16/pb-16
-    // above it) — the content box barely moves, so a content-box observer
-    // never fires and the variable stays at the width it was first
-    // measured at. Caught live: resizing from mobile to desktop left
-    // --navbar-height at 67px while the bar rendered 129px, and the
-    // workspace overflowed by exactly the 62px difference.
+    // border-box, not the default content-box: what changes between
+    // breakpoints is the padding, which a content-box observer never sees.
     const observer = new ResizeObserver(publish);
     observer.observe(node, { box: "border-box" });
 
@@ -115,14 +107,12 @@ const NavBar = () => {
                 : "border-gray-200 bg-gray-50"
             }`}
           >
-            {routes.map((route, index) => (
+            {routes.map((route) => (
               <NavElement
-                id={route.id}
-                key={index}
+                key={route.id}
                 href={route.href}
                 label={route.label}
-                isSelected={route.id === selected}
-                setSelected={setSelected}
+                isSelected={isActive(pathname, route.href)}
                 icon={route.icon}
                 isLandingPage={isLandingPage}
                 isScrolled={isScrolled}

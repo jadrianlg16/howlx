@@ -4,12 +4,10 @@ import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 
 interface NavElementProps {
-  id: number;
   label: string;
   isSelected: boolean;
   href: string;
   icon?: LucideIcon;
-  setSelected: (key: number) => void;
   isLandingPage?: boolean;
   isScrolled?: boolean;
 }
@@ -18,8 +16,6 @@ const NavElement = ({
   label,
   isSelected,
   href,
-  setSelected,
-  id,
   icon: Icon,
   isLandingPage = false,
   isScrolled = false,
@@ -53,7 +49,7 @@ const NavElement = ({
   return (
     <Link
       href={href}
-      onClick={() => setSelected(id)}
+      aria-current={isSelected ? "page" : undefined}
       className={getButtonClasses()}
     >
       {Icon && <Icon className="h-5 w-5 md:h-4 md:w-4" />}
