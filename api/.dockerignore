@@ -14,20 +14,14 @@ temp_data/
 temp_audio/
 transcript_storage/
 model_cache/
-# tests run in CI or against the running container, not in the image
+# tests and tooling run outside the image, not in it
 tests/
 requirements-dev.txt
 pytest.ini
+ruff.toml
+.pytest_cache/
+.ruff_cache/
 htmlcov/
 .coverage
-.pytest_cache/
-# superseded by the consolidated requirements.txt
-app/requirements.txt
-app/requirements2.txt
-app/requirements3.txt
-app/requirements4.txt
-requirements-embeddings.txt
-app/Dockerfile
-app/.dockerignore
 Dockerfile
 .dockerignore
