@@ -12,14 +12,22 @@ import { requireConsultantId, roleForConsultant } from "howl/server/api/authz";
  * reach them, and the role is resolved here, from the session and the
  * database, with the same `roleForConsultant` the rest of the product uses.
  *
- * The API's own `HOWLX_ADMIN_TOKEN` check is a second layer for anyone who
- * publishes the service directly. It is off unless that variable is set, and
- * docker-compose.yml does not pass it through.
+ * `HOWLX_ADMIN_TOKEN` is the second layer. When it is set, the API refuses
+ * those endpoints to any request without it, and this proxy, the one caller
+ * that should reach them, sends it. Compose passes the same value to both
+ * services, so setting it in `.env` closes them to everything else on the
+ * container network as well.
  */
 
 export const runtime = "nodejs";
 
 const API_URL = process.env.HOWLX_API_URL ?? "http://localhost:8000";
+
+/** The bearer header the API's admin gate expects, when a token is set. */
+function adminAuthorization(): Record<string, string> {
+  const token = process.env.HOWLX_ADMIN_TOKEN?.trim();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 /**
  * What an administrator may reach. Explicit rather than "anything under
@@ -85,7 +93,7 @@ async function proxy(request: Request, path: string[]): Promise<NextResponse> {
   try {
     const upstream = await fetch(`${API_URL}/${target}${search}`, {
       method: request.method,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...adminAuthorization() },
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(300_000),

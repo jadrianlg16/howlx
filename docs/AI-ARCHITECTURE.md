@@ -640,14 +640,12 @@ negative answer, and the UI renders the reason.
 
 Documented rather than hidden.
 
-**The admin token is not wired up in the shipped stack.** `HOWLX_ADMIN_TOKEN`
-gates the mutating settings and rubric endpoints at the Python layer, but
-`docker-compose.yml` never forwards it to the `api` service, so those endpoints
-are open at that layer. The service logs a warning about exactly this on every
-boot. Today the real gate is the web app: `/api/admin/*` requires an
-administrator, and the middleware refuses the same paths under `/backend/*`.
-Setting the token is not a drop-in hardening either: the admin proxy sends no
-`Authorization` header, so Save and Test would start returning 401.
+**The admin token is opt-in.** `HOWLX_ADMIN_TOKEN` gates the mutating
+settings and rubric endpoints at the Python layer. Compose forwards it to both
+services and the web app's `/api/admin/*` proxy sends it, so setting it in
+`.env` is all it takes; left empty, those endpoints are open at that layer, the
+web app's administrator check is the only gate, and the service logs a warning
+on every boot.
 
 **Key encryption is opt-in.** `docker-compose.yml` forwards
 `HOWLX_SECRET_KEY`, but it is empty unless set in `.env`, and until it is set,

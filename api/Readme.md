@@ -125,7 +125,7 @@ for the annotated list. The service reads these:
 | `PROVIDER_URL_DENY_NETWORKS` | empty | yes | Extra CIDR ranges a provider base URL may not reach, comma-separated. A malformed range stops the service starting |
 | `MAX_UPLOAD_MB` | `500` | yes | Upload size ceiling; larger uploads get a 413 |
 | `HOWLX_SECRET_KEY` | empty | yes | Encrypts the API keys saved from the settings page (see below). Generate one with `openssl rand -base64 32`. Unset, keys are stored unencrypted and the service says so at boot |
-| `HOWLX_ADMIN_TOKEN` | empty | **no** | Gates the seven endpoints that change the AI settings or the scoring rubric at this layer. **When unset those endpoints are open here**; the service lists them at boot |
+| `HOWLX_ADMIN_TOKEN` | empty | yes | Recommended. Gates the seven endpoints that change the AI settings or the scoring rubric: they then need `Authorization: Bearer <token>`, which the web app's admin proxy sends. **When unset those endpoints are open here**; the service lists them at boot |
 | `AI_REQUEST_TIMEOUT_SECONDS` | `60` | yes | Deadline for each model call. Ollama gets at least 120s, and transcription 300s, or this value if it is longer |
 | `EMBEDDING_MODEL` | `intfloat/e5-small-v2` | no | Must match what the Dockerfile bakes. Pointing it elsewhere also needs `HF_HUB_OFFLINE=0`, so the container can download the model |
 | `HF_HUB_OFFLINE` | `1` in the image | no | Keeps Hugging Face offline: the embedding model is already in the image |

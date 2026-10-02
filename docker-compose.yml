@@ -52,6 +52,10 @@ services:
       # Encrypts the provider keys saved from the admin settings page before
       # they are written to the database. Unset, they are stored as entered.
       HOWLX_SECRET_KEY: ${HOWLX_SECRET_KEY:-}
+      # Recommended. When set, the endpoints that change the AI configuration
+      # or the scoring rubric require it as a bearer token. The web service
+      # gets the same value and sends it from its administrator-only proxy.
+      HOWLX_ADMIN_TOKEN: ${HOWLX_ADMIN_TOKEN:-}
       # Deadline for each model call, in seconds. Unset means 60.
       AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-}
       # Where to find Ollama when the AI settings page leaves the base URL
@@ -119,6 +123,8 @@ services:
       AUTH_MICROSOFT_ENTRA_ID_SECRET: ${AUTH_MICROSOFT_ENTRA_ID_SECRET:-}
       AUTH_MICROSOFT_ENTRA_ID_ISSUER: ${AUTH_MICROSOFT_ENTRA_ID_ISSUER:-}
       HOWLX_API_URL: http://api:8000
+      # Sent by /api/admin/* to the API; see the api service.
+      HOWLX_ADMIN_TOKEN: ${HOWLX_ADMIN_TOKEN:-}
       # How many reverse proxies in front of the app append to X-Forwarded-For,
       # which the sign-in throttle reads the client address from. Empty means
       # one: the nearest proxy, or Next.js itself when there is none.
