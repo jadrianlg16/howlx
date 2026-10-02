@@ -41,7 +41,7 @@ def _example(name: str, field: FieldInfo) -> str:
     if origin is typing.Literal:
         return json_quote("|".join(str(a) for a in typing.get_args(annotation)))
 
-    if origin in (list, typing.List):
+    if origin in (list, list):
         return '["..."]'
 
     if annotation is int:

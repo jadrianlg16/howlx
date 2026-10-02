@@ -45,7 +45,9 @@ class GenerateRequest(BaseModel):
 @router.post("/generate")
 async def generate(req: GenerateRequest, provider: ProviderDep) -> dict[str, str]:
     """Answer one prompt with the provider the operator configured."""
-    prompt = req.question if not req.context else f"Contexto:\n{req.context}\n\nPregunta:\n{req.question}"
+    prompt = (
+        f"Contexto:\n{req.context}\n\nPregunta:\n{req.question}" if req.context else req.question
+    )
 
     try:
         text = await provider.generate_text(

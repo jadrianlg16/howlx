@@ -21,6 +21,7 @@ __all__ = [
     "answer_question",
     "apply_speaker_mappings",
     "embeddings",
+    "guide",
     "media",
     "rag",
 ]

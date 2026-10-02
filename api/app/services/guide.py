@@ -109,7 +109,7 @@ def _split(text: str, source: str) -> list[Section]:
     text = _ACTION_MARKER.sub("", text)
 
     lines = text.splitlines()
-    doc_title = next((l[2:].strip() for l in lines if l.startswith("# ")), source)
+    doc_title = next((line[2:].strip() for line in lines if line.startswith("# ")), source)
 
     sections: list[Section] = []
     current_title = doc_title

@@ -259,7 +259,9 @@ class TestSeparateTranscriptionBackend:
     without also handing it the reasoning work.
     """
 
-    TRANSCRIPT = '{"segments": [{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0}]}'
+    TRANSCRIPT = (
+        '{"segments": [{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0}]}'
+    )
 
     def test_one_provider_still_does_both_by_default(self, fake_provider):
         provider = fake_provider()

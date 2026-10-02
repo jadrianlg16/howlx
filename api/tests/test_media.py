@@ -7,16 +7,14 @@ binary is absent, and synthesise their own input so nothing is checked in.
 
 from __future__ import annotations
 
+import itertools
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from app.services import media  # noqa: E402
+from app.services import media
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 needs_ffmpeg = pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg/ffprobe not on PATH")
@@ -33,7 +31,7 @@ class TestFfmpegCommand:
 
     def test_output_is_mono_speech_rate_opus(self):
         command = media.ffmpeg_command(Path("in.mov"), Path("out.ogg"))
-        pairs = dict(zip(command, command[1:]))
+        pairs = dict(itertools.pairwise(command))
         assert pairs["-ac"] == "1"
         assert pairs["-ar"] == str(media.SPEECH_SAMPLE_RATE)
         assert pairs["-c:a"] == "libopus"

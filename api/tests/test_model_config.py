@@ -90,7 +90,11 @@ TAGS_BODY = {
         {
             "name": "llama3.1:8b",
             "size": 4920753328,
-            "details": {"family": "llama", "parameter_size": "8.0B", "quantization_level": "Q4_K_M"},
+            "details": {
+                "family": "llama",
+                "parameter_size": "8.0B",
+                "quantization_level": "Q4_K_M",
+            },
             "capabilities": ["completion", "tools"],
         },
     ]

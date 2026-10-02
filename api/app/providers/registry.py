@@ -10,8 +10,8 @@ description of a provider could drift from what it actually did.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, Type
 
 from .anthropic import ClaudeProvider
 from .base import (
@@ -33,7 +33,7 @@ class ProviderSpec:
     """Everything the settings UI needs to describe one provider."""
 
     kind: ProviderKind
-    implementation: Type[AIProvider]
+    implementation: type[AIProvider]
     label: str
     #: Shown under the provider picker.
     description: str
