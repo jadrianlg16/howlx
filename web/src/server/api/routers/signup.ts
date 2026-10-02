@@ -2,16 +2,22 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 
 import { createTRPCRouter, publicProcedure } from "howl/server/api/trpc";
+import {
+  emailSchema,
+  nameSchema,
+  passwordSchema,
+} from "@/app/utils/schemas/authSchemas";
 
 export const signupRouter = createTRPCRouter({
   signup: publicProcedure
+    // The same rules the signup form shows. The server used to accept any
+    // six characters, so the form's policy held only for people who used the
+    // form.
     .input(
       z.object({
-        name: z.string().min(1, "Name is required"),
-        email: z.string().email("Invalid email"),
-        password: z
-          .string()
-          .min(6, "Password must be at least 6 characters long"),
+        name: nameSchema,
+        email: emailSchema,
+        password: passwordSchema,
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -26,9 +32,11 @@ export const signupRouter = createTRPCRouter({
       // Hash the password
       const hashedPassword = await bcrypt.hash(password, 10);
 
-      // Create the new user
+      // Create the new user. Only the public fields go back: the whole row
+      // used to, bcrypt hash included.
       const user = await ctx.db.user.create({
         data: { name, email, hashedPassword },
+        select: { id: true, name: true, email: true },
       });
 
       return { success: true, user };
