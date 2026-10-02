@@ -1,72 +1,43 @@
 """API keys saved from the settings page are encrypted at rest.
 
 The ``ai_settings`` row used to hold them exactly as typed, so a database dump
-carried every provider key. These tests run the real storage and settings code
-against an in-memory stand-in for the one table, which hands back JSONB as a
-string the way asyncpg does.
+carried every provider key. These tests run the real storage, credentials and
+settings code against an in-memory stand-in for the one table.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-from typing import Any
 
 import pytest
 from cryptography.fernet import InvalidToken
+from settings_table import install_table, make_store
 
-from app.config import Environment, RuntimeSettings, SettingsStore
-from app.storage import db
-from app.storage.encryption import PREFIX, SecretBox, is_encrypted, seal, unseal
+from app.config import RuntimeSettings
+from app.credentials import slot_for
+from app.storage.encryption import PREFIX, SecretBox, is_encrypted, open_value, seal_value
 
 SECRET = "test-secret-not-for-production"
+CLAUDE = ("claude", "https://api.anthropic.com/v1")
 
 
-class FakeTable:
-    """The single ``ai_settings`` row, behind the two db helpers that touch it."""
-
-    def __init__(self, payload: dict[str, Any] | None = None) -> None:
-        self.raw: str | None = json.dumps(payload) if payload is not None else None
-        self.writes = 0
-
-    async def fetch_one(self, sql: str, *args: Any) -> dict[str, Any] | None:
-        assert '"ai_settings"' in sql
-        return {"payload": self.raw} if self.raw is not None else None
-
-    async def execute(self, sql: str, *args: Any) -> str:
-        assert '"ai_settings"' in sql
-        _row_id, payload_json = args
-        self.raw = payload_json
-        self.writes += 1
-        return "INSERT 0 1"
-
-    @property
-    def stored(self) -> dict[str, Any]:
-        assert self.raw is not None
-        return json.loads(self.raw)
+def claude_settings(**overrides) -> RuntimeSettings:
+    return RuntimeSettings(ai_provider="claude", llm_model="claude-sonnet-4-5", **overrides)
 
 
-@pytest.fixture
-def table(monkeypatch):
-    def install(payload: dict[str, Any] | None = None) -> FakeTable:
-        fake = FakeTable(payload)
-        monkeypatch.setattr(db, "fetch_one", fake.fetch_one)
-        monkeypatch.setattr(db, "execute", fake.execute)
-        return fake
-
-    return install
+def stored_row(api_key: str, **settings) -> dict:
+    """A row in the per-provider layout holding one Claude key."""
+    row = claude_settings(**settings).model_dump(mode="json")
+    row.pop("api_key")
+    row.pop("transcription_api_key")
+    row["provider_keys"] = [{"provider": CLAUDE[0], "base_url": CLAUDE[1], "api_key": api_key}]
+    return row
 
 
-def store_with(monkeypatch, secret: str = "") -> SettingsStore:
-    monkeypatch.setenv("HOWLX_SECRET_KEY", secret)
-    monkeypatch.setenv("GEMINI_API_KEY", "")
-    return SettingsStore(Environment())
-
-
-def saved_row(**overrides: Any) -> dict[str, Any]:
-    return RuntimeSettings(
-        ai_provider="claude", llm_model="claude-sonnet-4-5", **overrides
-    ).model_dump(mode="json")
+async def save_claude_key(store, key: str) -> None:
+    settings, new_keys = store.resolve_submission(claude_settings(api_key=key))
+    store.apply(settings, new_keys)
+    assert await store.persist()
 
 
 class TestSecretBox:
@@ -93,123 +64,99 @@ class TestSecretBox:
         assert SecretBox.from_secret("") is None
 
 
-class TestSealAndUnseal:
-    def test_only_the_credentials_are_encrypted(self):
-        payload = {"ai_provider": "claude", "api_key": "sk-1", "transcription_api_key": "sk-2"}
-        sealed = seal(payload, SecretBox(SECRET))
-        assert sealed["ai_provider"] == "claude"
-        assert is_encrypted(sealed["api_key"]) and is_encrypted(sealed["transcription_api_key"])
+class TestSealAndOpen:
+    def test_a_value_is_sealed_when_there_is_a_box(self):
+        assert is_encrypted(seal_value("sk-1", SecretBox(SECRET)))
 
-    def test_empty_keys_stay_empty(self):
-        assert seal({"api_key": ""}, SecretBox(SECRET)) == {"api_key": ""}
+    def test_without_a_box_the_value_is_stored_as_before(self):
+        assert seal_value("sk-1", None) == "sk-1"
 
-    def test_without_a_box_the_payload_is_stored_as_before(self):
-        assert seal({"api_key": "sk-1"}, None) == {"api_key": "sk-1"}
+    def test_an_empty_value_stays_empty(self):
+        assert seal_value("", SecretBox(SECRET)) == ""
 
-    def test_a_plaintext_row_still_loads_and_asks_to_be_rewritten(self):
-        opened, needs_rewrite = unseal({"api_key": "sk-legacy"}, SecretBox(SECRET))
-        assert opened["api_key"] == "sk-legacy"
-        assert needs_rewrite is True
+    def test_plaintext_opens_as_itself(self):
+        assert open_value("sk-legacy", SecretBox(SECRET), "x") == "sk-legacy"
 
-    def test_nothing_to_rewrite_without_a_box(self):
-        _, needs_rewrite = unseal({"api_key": "sk-legacy"}, None)
-        assert needs_rewrite is False
-
-    def test_an_unreadable_key_is_dropped_not_passed_on(self, caplog):
-        sealed = seal({"api_key": "sk-1"}, SecretBox(SECRET))
+    def test_the_wrong_secret_opens_nothing(self, caplog):
+        sealed = seal_value("sk-1", SecretBox(SECRET))
         with caplog.at_level(logging.ERROR):
-            opened, _ = unseal(sealed, SecretBox("wrong-secret"))
-        assert opened["api_key"] == ""
+            assert open_value(sealed, SecretBox("wrong-secret"), "Claude") is None
         assert "cannot be decrypted" in caplog.text
 
-    def test_an_encrypted_key_without_a_secret_is_dropped(self, caplog):
-        sealed = seal({"api_key": "sk-1"}, SecretBox(SECRET))
+    def test_no_secret_opens_nothing(self, caplog):
+        sealed = seal_value("sk-1", SecretBox(SECRET))
         with caplog.at_level(logging.ERROR):
-            opened, _ = unseal(sealed, None)
-        assert opened["api_key"] == ""
+            assert open_value(sealed, None, "Claude") is None
         assert "HOWLX_SECRET_KEY is not set" in caplog.text
 
 
 class TestSettingsStore:
-    async def test_a_save_writes_ciphertext(self, monkeypatch, table):
-        fake = table()
-        store = store_with(monkeypatch, SECRET)
-        store.replace(RuntimeSettings(**saved_row(api_key="sk-ant-real")))
+    async def test_a_save_writes_ciphertext(self, monkeypatch):
+        table = install_table(monkeypatch)
+        store = make_store(monkeypatch, secret=SECRET)
 
-        assert await store.persist() is True
+        await save_claude_key(store, "sk-ant-real")
 
-        assert "sk-ant-real" not in fake.raw
-        assert is_encrypted(fake.stored["api_key"])
+        assert "sk-ant-real" not in table.raw
+        assert is_encrypted(table.keys()[CLAUDE])
         # The live configuration is untouched: requests still get the real key.
-        assert store.current.api_key == "sk-ant-real"
-
-    async def test_restore_decrypts(self, monkeypatch, table):
-        table(seal(saved_row(api_key="sk-ant-real"), SecretBox(SECRET)))
-        store = store_with(monkeypatch, SECRET)
-
-        assert await store.restore() is True
-        assert store.current.api_key == "sk-ant-real"
         assert store.provider_config().api_key == "sk-ant-real"
 
-    async def test_a_plaintext_row_is_encrypted_at_the_first_start_with_a_secret(
-        self, monkeypatch, table
-    ):
-        fake = table(saved_row(api_key="sk-legacy", transcription_api_key="sk-whisper"))
-        store = store_with(monkeypatch, SECRET)
+    async def test_restore_decrypts(self, monkeypatch):
+        install_table(monkeypatch, stored_row(SecretBox(SECRET).encrypt("sk-ant-real")))
+        store = make_store(monkeypatch, secret=SECRET)
 
         assert await store.restore() is True
+        assert store.provider_config().api_key == "sk-ant-real"
 
-        assert store.current.api_key == "sk-legacy"
-        assert fake.writes == 1
-        assert "sk-legacy" not in fake.raw and "sk-whisper" not in fake.raw
-        assert is_encrypted(fake.stored["api_key"])
-        assert is_encrypted(fake.stored["transcription_api_key"])
-
-    async def test_the_rewrite_does_not_copy_the_environment_key_into_the_table(
-        self, monkeypatch, table
-    ):
-        fake = table(saved_row(api_key="", transcription_api_key="sk-whisper"))
-        monkeypatch.setenv("HOWLX_SECRET_KEY", SECRET)
-        monkeypatch.setenv("GEMINI_API_KEY", "env-gemini-key")
-        store = SettingsStore(Environment())
+    async def test_plaintext_keys_are_encrypted_at_the_first_start_with_a_secret(self, monkeypatch):
+        table = install_table(monkeypatch, stored_row("sk-plain"))
+        store = make_store(monkeypatch, secret=SECRET)
 
         await store.restore()
 
-        # Live: the environment key fills the gap, as it always has...
-        assert store.current.api_key == "env-gemini-key"
-        # ...stored: only what was there, now encrypted.
-        assert fake.stored["api_key"] == ""
-        assert is_encrypted(fake.stored["transcription_api_key"])
-        assert "env-gemini-key" not in fake.raw
+        assert table.writes == 1
+        assert "sk-plain" not in table.raw
+        assert store.provider_config().api_key == "sk-plain"
 
-    async def test_an_encrypted_row_is_not_rewritten(self, monkeypatch, table):
-        fake = table(seal(saved_row(api_key="sk-ant-real"), SecretBox(SECRET)))
-        await store_with(monkeypatch, SECRET).restore()
-        assert fake.writes == 0
+    async def test_an_encrypted_row_is_not_rewritten(self, monkeypatch):
+        table = install_table(monkeypatch, stored_row(SecretBox(SECRET).encrypt("sk-ant-real")))
+        await make_store(monkeypatch, secret=SECRET).restore()
+        assert table.writes == 0
 
-    async def test_without_a_secret_keys_are_stored_as_before(self, monkeypatch, table):
-        fake = table(saved_row(api_key="sk-legacy"))
-        store = store_with(monkeypatch)
-
-        await store.restore()
-        assert fake.writes == 0
+    async def test_without_a_secret_keys_are_stored_as_entered(self, monkeypatch):
+        table = install_table(monkeypatch)
+        store = make_store(monkeypatch)
         assert store.encrypts_keys is False
 
-        await store.persist()
-        assert fake.stored["api_key"] == "sk-legacy"
+        await save_claude_key(store, "sk-ant-real")
 
-    async def test_a_changed_secret_falls_back_without_overwriting_the_row(
-        self, monkeypatch, table
-    ):
-        row = seal(saved_row(api_key="sk-ant-real"), SecretBox(SECRET))
-        fake = table(row)
-        store = store_with(monkeypatch, "a-rotated-secret")
+        assert table.keys()[CLAUDE] == "sk-ant-real"
+
+    async def test_the_environment_key_is_never_written(self, monkeypatch):
+        table = install_table(monkeypatch)
+        store = make_store(monkeypatch, secret=SECRET, gemini="env-gemini-key")
+
+        # Gemini is selected and its key comes from the environment.
+        assert store.provider_config().api_key == "env-gemini-key"
+        assert await store.persist()
+
+        assert "provider_keys" in table.stored
+        assert table.keys() == {}
+        assert "env-gemini-key" not in table.raw
+
+    async def test_a_changed_secret_keeps_the_ciphertext_through_a_save(self, monkeypatch):
+        sealed = SecretBox(SECRET).encrypt("sk-ant-real")
+        table = install_table(monkeypatch, stored_row(sealed))
+        store = make_store(monkeypatch, secret="a-rotated-secret")
 
         assert await store.restore() is True
 
-        # The configuration still loads, minus the key it cannot read...
+        # The configuration loads, minus the key it cannot read...
         assert store.current.ai_provider == "claude"
-        assert store.current.api_key == ""
-        # ...and the ciphertext is left for the right secret to recover.
-        assert fake.writes == 0
-        assert fake.stored == row
+        assert store.provider_config().api_key is None
+        assert store.keys.key_for(slot_for(*CLAUDE)) == ""
+        # ...and the ciphertext survives, even a save, for the right secret.
+        assert table.writes == 0
+        assert await store.persist()
+        assert table.keys()[CLAUDE] == sealed

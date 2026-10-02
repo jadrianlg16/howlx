@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from ..config import RuntimeSettings, environment, settings_store
+from ..credentials import KeyNotAvailable
 from ..dependencies import AdminDep
 from ..providers import (
     ProviderConfig,
@@ -24,13 +25,26 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["settings"])
 
 
-@router.get("/settings", response_model=RuntimeSettings)
-async def read_settings() -> RuntimeSettings:
-    """Return the live configuration, with the API key masked.
+def _settings_view() -> dict[str, Any]:
+    """The live configuration as the admin page sees it: keys masked.
+
+    ``available_keys`` says which backends have a key, saved or from the
+    environment, so the page can show "key saved" for a provider without the
+    key itself ever leaving the service.
+    """
+    return {
+        **settings_store.current.masked().model_dump(mode="json"),
+        "available_keys": settings_store.keys.available(),
+    }
+
+
+@router.get("/settings")
+async def read_settings() -> dict[str, Any]:
+    """Return the live configuration, with the API keys masked.
 
     The key used to be returned in full to any unauthenticated caller.
     """
-    return settings_store.current.masked()
+    return _settings_view()
 
 
 @router.post("/settings")
@@ -39,36 +53,22 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
 
     Guarded by :func:`require_admin` — this rewrites the provider and
     credentials used by every subsequent request.
+
+    Each key field is resolved for the backend the form selects: a new value is
+    a new key for that backend, an empty one keeps its saved key, and a masked
+    one must be the mask of that same backend's key. A masked key carried over
+    from another provider is refused, so switching provider can never send the
+    previous provider's key somewhere else.
     """
-    # An empty or masked api_key means "leave it alone". Without this, simply
-    # opening the settings page and pressing Save would wipe the stored key,
-    # because the form round-trips the masked value it was given.
-    incoming = payload.model_copy()
-    current = settings_store.current
-    # A no-key sentinel is treated exactly like an empty field: keep what is
-    # stored. Older builds of the admin page sent the literal "not-needed"
-    # whenever the chosen provider took no key, and it was written straight
-    # over a working GEMINI_API_KEY — a truthy string, so it beat the
-    # environment fallback too, and Gemini stayed broken until a restart.
-    if not incoming.api_key or incoming.api_key.startswith("*") or not incoming.effective_api_key:
-        incoming.api_key = current.api_key
-    # And a sentinel already sitting in the store is normalised away on the way
-    # past, so a row written by an older build stops carrying one.
-    if not incoming.effective_api_key:
-        incoming.api_key = ""
-    # The transcription backend has its own credential, and it round-trips
-    # through the same form in the same masked form.
-    if not incoming.transcription_api_key or incoming.transcription_api_key.startswith("*"):
-        incoming.transcription_api_key = current.transcription_api_key
+    try:
+        incoming, new_keys = settings_store.resolve_submission(payload)
+    except KeyNotAvailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
         # Construct once up front so a bad combination is rejected here, with a
         # clear message, rather than failing on the next upload.
-        provider = create_provider(
-            incoming.to_provider_config(
-                fallback_api_key=environment.default_api_key_for(incoming.ai_provider)
-            )
-        )
+        provider = create_provider(incoming.to_provider_config())
     except ProviderError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -79,13 +79,7 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
     # upload, which is minutes of the user's attention.
     if incoming.uses_separate_transcription_provider:
         try:
-            transcriber = create_provider(
-                incoming.to_transcription_config(
-                    fallback_api_key=environment.default_api_key_for(
-                        incoming.transcription_provider or incoming.ai_provider
-                    )
-                )
-            )
+            transcriber = create_provider(incoming.to_transcription_config())
         except ProviderError as exc:
             raise HTTPException(status_code=400, detail=f"Transcription backend: {exc}") from exc
 
@@ -101,7 +95,9 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
 
         await transcriber.aclose()
 
-    settings_store.replace(incoming)
+    # Keys are saved only now that the configuration they belong to has been
+    # accepted.
+    settings_store.apply(incoming, new_keys)
 
     # The configuration is live either way; whether it *stays* live across a
     # restart is a separate fact, and one the operator has to be told rather
@@ -110,8 +106,7 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
     # did.
     persisted = await settings_store.persist()
 
-    saved = settings_store.current.masked()
-    return {**saved.model_dump(mode="json"), "persisted": persisted}
+    return {**_settings_view(), "persisted": persisted}
 
 
 @router.get("/providers")
@@ -159,14 +154,13 @@ async def list_provider_models(payload: dict[str, Any], _: AdminDep) -> dict[str
     spec = get_spec(kind)
     base_url = str(payload.get("base_url") or "").strip() or None
 
-    api_key = str(payload.get("api_key") or "").strip()
-    # The form round-trips a masked key. Sending the mask back as a credential
-    # would fail the listing for a correctly configured provider, so the stored
-    # one is used instead — the same rule POST /settings applies.
-    if not api_key or api_key.startswith("*"):
-        api_key = settings_store.current.effective_api_key or environment.default_api_key_for(
-            provider_id
-        )
+    # The same rule POST /settings applies: a masked key means the key saved
+    # for this provider at this address, and nothing else. Without it, this
+    # endpoint would send a stored key to whatever base URL it was handed.
+    try:
+        api_key = settings_store.resolve_key(provider_id, base_url, payload.get("api_key"))
+    except KeyNotAvailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     result = await discover_models(
         ProviderConfig(
@@ -200,14 +194,16 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
     if not model:
         raise HTTPException(status_code=400, detail="A model is required")
 
-    api_key = str(payload.get("api_key") or "").strip()
-    if not api_key or api_key.startswith("*"):
-        api_key = settings_store.current.api_key or environment.default_api_key_for(provider_id)
-
     try:
         kind = ProviderKind(provider_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Unknown provider {provider_id!r}") from exc
+
+    base_url = payload.get("base_url") or None
+    try:
+        api_key = settings_store.resolve_key(provider_id, base_url, payload.get("api_key"))
+    except KeyNotAvailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     provider = None
     try:
@@ -217,7 +213,7 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
                 kind=kind,
                 model=model,
                 api_key=api_key or None,
-                base_url=payload.get("base_url") or None,
+                base_url=base_url,
                 # Tested with the context window that will actually be used.
                 # Without it the probe exercised a configuration nobody runs,
                 # and a window the loaded model cannot serve — the one failure

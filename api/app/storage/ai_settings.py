@@ -10,8 +10,8 @@ because "your change was saved" when nothing was written is the failure that
 wastes the most of someone's time. So: log loudly, report the outcome to the
 caller, never raise.
 
-The API keys in the row are encrypted at rest when a :class:`SecretBox` is
-given; see :mod:`app.storage.encryption`.
+This module moves the row's JSON in and out and nothing more. Its layout, the
+per-provider keys and their encryption, belong to :mod:`app.credentials`.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import db
-from .encryption import SecretBox, seal, unseal
 
 logger = logging.getLogger(__name__)
 
@@ -36,14 +35,12 @@ class Stored:
 
     #: False when the table could not be read at all.
     readable: bool
-    #: The configuration with its keys decrypted, or None if nothing is saved.
+    #: The stored JSON exactly as written, or None if nothing is saved.
     payload: dict[str, Any] | None = None
-    #: The row still holds a plaintext key that the next write would encrypt.
-    needs_rewrite: bool = False
 
 
-async def load(box: SecretBox | None = None) -> Stored:
-    """The stored configuration, with its keys decrypted.
+async def load() -> Stored:
+    """The stored configuration, as written.
 
     Two failure modes that look identical from the caller and are not: "nobody
     has saved anything yet" is normal, while "the table cannot be read" means
@@ -72,19 +69,15 @@ async def load(box: SecretBox | None = None) -> Stored:
         except ValueError:
             logger.warning("Stored AI settings are not valid JSON; ignoring them")
             return Stored(readable=True)
-    if not isinstance(payload, dict):
-        return Stored(readable=True)
-
-    opened, needs_rewrite = unseal(payload, box)
-    return Stored(readable=True, payload=opened, needs_rewrite=needs_rewrite)
+    return Stored(readable=True, payload=payload if isinstance(payload, dict) else None)
 
 
-async def save(payload: dict[str, Any], box: SecretBox | None = None) -> bool:
+async def save(payload: dict[str, Any]) -> bool:
     """Write the configuration. Returns whether it actually landed.
 
     The caller surfaces a false return to the operator: the change is live in
     this process either way, and they need to know it will not survive a
-    restart. With a *box*, the keys are written encrypted.
+    restart.
     """
     try:
         await db.execute(
@@ -96,7 +89,7 @@ async def save(payload: dict[str, Any], box: SecretBox | None = None) -> bool:
                     "updated_at" = now()
             """,
             _ROW_ID,
-            json.dumps(seal(payload, box)),
+            json.dumps(payload),
         )
         return True
     except Exception as exc:  # noqa: BLE001 — reported, never raised

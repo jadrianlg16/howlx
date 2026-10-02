@@ -57,6 +57,10 @@ class ProviderSpec:
     #: Note rendered under the base-URL field. Where a wrong-but-plausible URL
     #: is the likeliest mistake, saying so beats a blank box.
     base_url_hint_note: str = ""
+    #: Whether the implementation ever sends an API key. False only where there
+    #: is nothing to send it in (Ollama), so a key submitted for it can be
+    #: ignored rather than refused.
+    uses_api_key: bool = True
 
     @property
     def capabilities(self) -> Capabilities:
@@ -149,6 +153,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         default_model="",
         models=(),
         requires_api_key=False,
+        uses_api_key=False,
         accepts_base_url=True,
         base_url_hint_note=(
             "Pre-filled with the address that works from wherever HOWLX is "

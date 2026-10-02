@@ -1,7 +1,7 @@
-"""Encryption at rest for the credentials in the stored AI settings.
+"""Encryption at rest for the API keys in the stored AI settings.
 
 The admin page saves provider API keys, and they persist in the ``ai_settings``
-row. With ``HOWLX_SECRET_KEY`` set, those fields are encrypted before the row is
+row. With ``HOWLX_SECRET_KEY`` set, each key is encrypted before the row is
 written and decrypted when it is read, so a database dump or a backup carries
 ciphertext instead of usable keys. The secret itself never touches the
 database.
@@ -15,7 +15,8 @@ secret is random rather than a memorable password: generate one with
 An encrypted value is stored as ``enc:v1:<token>``. Anything without that
 prefix is a plaintext value written before encryption existed, or while no
 secret was configured; it still loads, and the store re-encrypts it on the next
-write.
+write. Which values are keys, and how they are laid out in the row, is
+:mod:`app.credentials`' business; this module only seals and opens strings.
 """
 
 from __future__ import annotations
@@ -30,10 +31,6 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 logger = logging.getLogger(__name__)
 
-#: The settings fields that hold credentials. Everything else in the row (the
-#: provider, the model, a base URL) is configuration and stays readable.
-SECRET_FIELDS = ("api_key", "transcription_api_key")
-
 #: Marks a value this module encrypted. Versioned so the scheme can change
 #: without guessing which rows were written by which one.
 PREFIX = "enc:v1:"
@@ -44,7 +41,7 @@ _HKDF_INFO = b"howlx ai_settings credentials v1"
 
 
 class SecretBox:
-    """Encrypts and decrypts the credential fields of a settings payload."""
+    """Encrypts and decrypts individual API keys."""
 
     def __init__(self, secret: str) -> None:
         if not secret:
@@ -75,55 +72,36 @@ def is_encrypted(value: Any) -> bool:
     return isinstance(value, str) and value.startswith(PREFIX)
 
 
-def seal(payload: dict[str, Any], box: SecretBox | None) -> dict[str, Any]:
-    """A copy of *payload* ready to store: credentials encrypted when possible.
+def seal_value(value: str, box: SecretBox | None) -> str:
+    """*value* as it should be stored: encrypted when a box is available.
 
-    Without a box the payload is stored as it is, which is how it was stored
+    Without a box the value is stored as it is, which is how keys were stored
     before this module existed.
     """
-    if box is None:
-        return dict(payload)
-    sealed = dict(payload)
-    for field in SECRET_FIELDS:
-        value = sealed.get(field)
-        if isinstance(value, str) and value and not is_encrypted(value):
-            sealed[field] = box.encrypt(value)
-    return sealed
+    if box is None or not value or is_encrypted(value):
+        return value
+    return box.encrypt(value)
 
 
-def unseal(payload: dict[str, Any], box: SecretBox | None) -> tuple[dict[str, Any], bool]:
-    """``(plaintext payload, needs_rewrite)`` for a stored payload.
+def open_value(value: str, box: SecretBox | None, what: str) -> str | None:
+    """Plaintext for a stored value, or ``None`` when it cannot be decrypted.
 
-    ``needs_rewrite`` is true when a box is available and the row still holds a
-    plaintext credential, so the caller can replace it with ciphertext.
-
-    A credential that cannot be decrypted (no secret configured, or a different
-    one) is dropped with an error in the log rather than passed on: the service
-    falls back to the environment's key, and the operator can re-enter it. The
-    stored ciphertext is left alone, so restoring the right secret recovers it.
+    A plaintext value is returned as it is. An encrypted one that cannot be
+    opened (no secret configured, or a different one) is reported in the log
+    and returned as ``None``: the caller must not use it, and should keep the
+    ciphertext so that restoring the right secret recovers it.
     """
-    opened = dict(payload)
-    needs_rewrite = False
-    for field in SECRET_FIELDS:
-        value = opened.get(field)
-        if not isinstance(value, str) or not value:
-            continue
-        if not is_encrypted(value):
-            needs_rewrite = needs_rewrite or box is not None
-            continue
-        if box is None:
-            logger.error(
-                "The stored %s is encrypted but HOWLX_SECRET_KEY is not set; ignoring it", field
-            )
-            opened[field] = ""
-            continue
-        try:
-            opened[field] = box.decrypt(value)
-        except InvalidToken:
-            logger.error(
-                "The stored %s cannot be decrypted with this HOWLX_SECRET_KEY; ignoring it. "
-                "Restore the previous secret, or enter the key again in AI settings.",
-                field,
-            )
-            opened[field] = ""
-    return opened, needs_rewrite
+    if not is_encrypted(value):
+        return value
+    if box is None:
+        logger.error("The stored key for %s is encrypted but HOWLX_SECRET_KEY is not set", what)
+        return None
+    try:
+        return box.decrypt(value)
+    except InvalidToken:
+        logger.error(
+            "The stored key for %s cannot be decrypted with this HOWLX_SECRET_KEY. "
+            "Restore the previous secret, or enter the key again in AI settings.",
+            what,
+        )
+        return None
