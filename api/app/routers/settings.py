@@ -9,8 +9,15 @@ from fastapi import APIRouter, HTTPException
 
 from ..config import RuntimeSettings, environment, settings_store
 from ..dependencies import AdminDep
-from ..providers import ProviderConfig, ProviderError, ProviderKind, create_provider
-from ..providers import describe_providers, discover_models, get_spec
+from ..providers import (
+    ProviderConfig,
+    ProviderError,
+    ProviderKind,
+    create_provider,
+    describe_providers,
+    discover_models,
+    get_spec,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +231,7 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
                 # a pre-flight check most needs to catch — passed here and
                 # failed on the next upload instead.
                 context_window=int(raw_context) if isinstance(raw_context, int) else None,
+                timeout_seconds=environment.request_timeout_seconds,
             )
         )
         reply = await provider.health_check()

@@ -38,6 +38,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .providers import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
+    DEFAULT_TIMEOUT_SECONDS,
     ProviderConfig,
     ProviderError,
     ProviderKind,
@@ -147,7 +148,12 @@ class RuntimeSettings(BaseModel):
             raise ValueError(str(exc)) from exc
         return value
 
-    def to_provider_config(self, *, fallback_api_key: str = "") -> ProviderConfig:
+    def to_provider_config(
+        self,
+        *,
+        fallback_api_key: str = "",
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> ProviderConfig:
         """Build the immutable config a provider is constructed from.
 
         ``fallback_api_key`` lets the environment supply GEMINI_API_KEY without
@@ -161,6 +167,7 @@ class RuntimeSettings(BaseModel):
             temperature=self.temperature,
             max_tokens=self.max_tokens,
             context_window=self.context_window or None,
+            timeout_seconds=timeout_seconds,
         )
 
     @property
@@ -174,14 +181,21 @@ class RuntimeSettings(BaseModel):
     def uses_separate_transcription_provider(self) -> bool:
         return bool(self.transcription_provider)
 
-    def to_transcription_config(self, *, fallback_api_key: str = "") -> ProviderConfig:
+    def to_transcription_config(
+        self,
+        *,
+        fallback_api_key: str = "",
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> ProviderConfig:
         """The config for the transcription backend.
 
         Returns the analysis config unchanged when no separate backend is
         configured, so one provider serving both stays the default.
         """
         if not self.transcription_provider:
-            return self.to_provider_config(fallback_api_key=fallback_api_key)
+            return self.to_provider_config(
+                fallback_api_key=fallback_api_key, timeout_seconds=timeout_seconds
+            )
 
         return ProviderConfig(
             kind=ProviderKind(self.transcription_provider),
@@ -195,6 +209,7 @@ class RuntimeSettings(BaseModel):
             base_url=self.transcription_base_url,
             temperature=0.0,
             max_tokens=self.max_tokens,
+            timeout_seconds=timeout_seconds,
         )
 
     def masked(self) -> "RuntimeSettings":
@@ -222,6 +237,24 @@ class RuntimeSettings(BaseModel):
         return self.model_copy(update=updates) if updates else self
 
 
+def _positive_float(name: str, default: float) -> float:
+    """Read a positive number from the environment, or fall back with a warning.
+
+    A typo in an optional tuning variable should not stop the service starting.
+    """
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0.0
+    if value <= 0:
+        logger.warning("%s=%r is not a positive number; using %s", name, raw, default)
+        return default
+    return value
+
+
 class Environment:
     """Process-level configuration, read once at import."""
 
@@ -237,6 +270,12 @@ class Environment:
         self.admin_token = os.getenv("HOWLX_ADMIN_TOKEN", "").strip()
 
         self.log_level = os.getenv("LOG_LEVEL", "INFO").upper()
+
+        #: Per-request ceiling for model calls, in seconds. Transcription keeps
+        #: its own longer one; model discovery keeps its own shorter one.
+        self.request_timeout_seconds = _positive_float(
+            "AI_REQUEST_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS
+        )
 
     def default_api_key_for(self, provider: str) -> str:
         """The environment-supplied key for a provider, if there is one."""
@@ -326,15 +365,18 @@ class SettingsStore:
         return self._settings
 
     def provider_config(self) -> ProviderConfig:
+        """Config for the analysis provider, as the live settings describe it."""
         return self._settings.to_provider_config(
-            fallback_api_key=self._environment.default_api_key_for(self._settings.ai_provider)
+            fallback_api_key=self._environment.default_api_key_for(self._settings.ai_provider),
+            timeout_seconds=self._environment.request_timeout_seconds,
         )
 
     def transcription_config(self) -> ProviderConfig:
         """Config for the transcription backend, which may be a different one."""
         provider = self._settings.transcription_provider or self._settings.ai_provider
         return self._settings.to_transcription_config(
-            fallback_api_key=self._environment.default_api_key_for(provider)
+            fallback_api_key=self._environment.default_api_key_for(provider),
+            timeout_seconds=self._environment.request_timeout_seconds,
         )
 
 
