@@ -104,11 +104,14 @@ export const authConfig = {
          * One answer for every way of being wrong.
          *
          * This used to throw "Usuario no encontrado" for an unknown address and
-         * "Credenciales inválidas" for a bad password. next-auth collapses both
-         * into a generic CredentialsSignin before the browser sees them, so the
-         * distinction bought nothing — but it is written into the server log,
-         * and any future change that surfaced the message would turn the login
-         * form into a way to ask which email addresses have accounts.
+         * "Credenciales inválidas" for a bad password. A plain Error reaches the
+         * browser only as next-auth's `error=Configuration`, so the distinction
+         * bought nothing — but it was written into the server log, and any
+         * future change that surfaced the message would turn the login form
+         * into a way to ask which email addresses have accounts. Both are now
+         * next-auth's own CredentialsSignin (code "credentials"), which also
+         * keeps a wrong password apart from a lockout and from a real
+         * configuration fault.
          *
          * The compare runs even when there is no user, against a fixed hash, so
          * an unknown address costs the same time as a wrong password. Skipping
@@ -122,7 +125,7 @@ export const authConfig = {
 
         if (!user?.hashedPassword || !isValid) {
           loginGate().recordFailure(email, address);
-          throw new Error("Credenciales inválidas");
+          throw new CredentialsSignin();
         }
 
         loginGate().recordSuccess(email);
