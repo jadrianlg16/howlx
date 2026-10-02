@@ -131,6 +131,19 @@ class FakeProvider(AIProvider):
         return self._transcript
 
 
+@pytest.fixture(autouse=True)
+def _no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a proxy configured on the machine out of the tests.
+
+    httpx honours HTTP(S)_PROXY, and a proxied request bypasses the in-process
+    fake transports the provider tests install, so the same suite would fail
+    behind a corporate proxy and pass everywhere else.
+    """
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+
+
 @pytest.fixture
 def fake_provider():
     return FakeProvider
