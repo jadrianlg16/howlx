@@ -338,8 +338,8 @@ What the current stack does, and the non-obvious reasons behind it.
 
 **Three services, one published port.** `web` publishes `5029:3000`. `api` and
 `db` have no `ports:` key at all — the browser reaches FastAPI same-origin
-through a `/backend/*` rewrite. That keeps the stack to one port (a Project
-Dashboard contract) and sidesteps CORS entirely.
+through a `/backend/*` rewrite. That keeps the stack to one published port and
+sidesteps CORS entirely.
 
 **`HOWLX_API_URL` must be a build ARG.** `next.config.js` rewrites are evaluated
 by `next build` and frozen into `routes-manifest.json`. Setting it only at
