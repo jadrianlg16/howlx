@@ -28,6 +28,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 # download (or a failure with no network).
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/e5-small-v2')"
 
+# The model is in the image, so the running service never needs Hugging Face.
+# Online, loading it would still check every file against huggingface.co at
+# each start; offline, those checks retried for over two minutes before
+# falling back to the copy here. Set HF_HUB_OFFLINE=0 to let a different
+# EMBEDDING_MODEL download at runtime.
+ENV HF_HUB_OFFLINE=1
+
 # Copied as a package (/app/app), not as loose top-level modules, so the code
 # can use package-relative imports and be imported by tests without path games.
 COPY app/ /app/app/
