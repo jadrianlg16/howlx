@@ -40,6 +40,7 @@ or entirely offline with local Whisper and a local model.
 - [Getting started](#getting-started)
 - [Tests and checks](#tests-and-checks)
 - [Configuration](#configuration)
+- [Security](#security)
 - [Project structure](#project-structure)
 - [Limitations](#limitations)
 - [Documentation](#documentation)
@@ -87,8 +88,8 @@ or entirely offline with local Whisper and a local model.
 - **API tokens and an MCP server.** A user can create a personal token and
   connect an AI assistant through [`mcp/`](mcp/README.md); it sees exactly what
   that user can see.
-- **Sign-in** with email and password, or Microsoft Entra ID. The layout works
-  on a phone.
+- **Sign-in** with email and password, or Microsoft Entra ID, with repeated
+  wrong passwords throttled. The layout works on a phone.
 
 ## How it works
 
@@ -155,7 +156,9 @@ retries, the pipeline, retrieval, prompts and the injection defence) is in
   multi-stage build that ships Next's standalone output and runs as a non-root
   user. [`api/Dockerfile`](api/Dockerfile) installs CPU-only PyTorch and bakes
   the embedding model into the image, so the first question is not a
-  90-second download.
+  90-second download, and its
+  [entrypoint](api/docker-entrypoint.sh) hands a transcript volume written by
+  an older, root-run image to the service user before dropping to it.
 - **Strict types, and tests that need no services.** TypeScript runs in
   `strict` mode with `noUncheckedIndexedAccess`
   ([`web/tsconfig.json`](web/tsconfig.json)). The API's pytest suite runs
@@ -267,7 +270,8 @@ pytest
 The suite covers the providers (message mapping, JSON mode, timeouts, retries
 and backoff), the analysis pipeline and its schemas, prompt construction,
 retrieval and the answer pipeline, the rubric and admin gates, encryption of
-stored keys, media extraction, background-job tracking and the in-app guide.
+stored keys, where a provider's base URL may point, media extraction,
+background-job tracking and the in-app guide.
 Providers, Postgres and HTTP are in-memory fakes, so it needs no API key, no
 database and no network. Two groups depend on the machine: the in-app guide's
 tests use the real `intfloat/e5-small-v2` embedding model and are skipped unless
@@ -289,9 +293,11 @@ SKIP_ENV_VALIDATION=1 npm run build
 `src/env.js` validates environment variables whenever Next loads its config, so
 the type check and the build need `SKIP_ENV_VALIDATION=1` outside Docker (the
 web Dockerfile sets it too). ESLint reports no errors and no warnings. The Jest
-tests cover the sign-in and sign-up forms, API-token minting and checking, the
-Markdown export, and how the AI settings page matches a provider and address
-to the key the API holds for it.
+tests run the tRPC routers against an in-memory database to check who may read
+which calls and which parts of the client directory, and cover sign-in
+throttling, the Content-Security-Policy, the sign-in and sign-up forms,
+API-token minting and checking, the Markdown export, and how the AI settings
+page matches a provider and address to the key the API holds for it.
 
 **CI.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to
 `main` and on pull requests, with four jobs: **web** (the commands above),
@@ -316,6 +322,9 @@ Copy `.env.example` to `.env`. The main variables compose reads:
 | `HOWLX_SECRET_KEY` | empty | Encrypts the provider keys saved from the admin settings page before they are stored. Unset, they are stored as entered |
 | `AI_REQUEST_TIMEOUT_SECONDS` | `60` | Deadline for each model call |
 | `OLLAMA_BASE_URL` | empty | Where Ollama is when the settings page leaves the base URL blank. Unset, a containerised API uses `host.docker.internal:11434` |
+| `PROVIDER_URL_DENY_HOSTS` | `db,web` | Host names a provider base URL may not use, refused by name and by address (see [Security](#security)) |
+| `PROVIDER_URL_DENY_NETWORKS` | empty | Extra CIDR ranges a provider base URL may not reach, e.g. `192.168.0.0/16` to keep providers off the LAN |
+| `TRUSTED_PROXY_HOPS` | `1` | How many reverse proxies append to `X-Forwarded-For`, which the sign-in throttle reads the client address from |
 | `AUTH_MICROSOFT_ENTRA_ID_ID`, `_SECRET`, `_ISSUER` | empty | Optional Microsoft Entra ID sign-in |
 
 Model choice, keys for Claude or a custom endpoint, and the transcription
@@ -323,6 +332,55 @@ backend are set at runtime on the admin AI settings page and stored in the
 `ai_settings` table, so they survive restarts. A few variables the API reads are
 not forwarded by `docker-compose.yml`; `.env.example` and
 [api/Readme.md](api/Readme.md#configuration) list them.
+
+## Security
+
+What is enforced, and where:
+
+- **Who may read a call.** Every procedure and route that returns calls,
+  transcripts, reports, notes or feedback resolves the caller from the session
+  and applies the same rule: consultants read their own calls, supervisors also
+  their team's, administrators everything
+  ([`web/src/server/api/authz.ts`](web/src/server/api/authz.ts) holds it for
+  tRPC, the MCP bridge and retrieval). A new sign-up has no consultant
+  profile, so it can read no calls or clients, and use none of the AI tools,
+  until an administrator gives it a role. Client Insight briefs only from the
+  calls the caller may read, and the client resolver puts only those clients
+  in the model's prompt. Client email addresses, the consultant roster and
+  client and company management are for administrators.
+- **Sign-in throttling**
+  ([`web/src/server/auth/loginThrottle.ts`](web/src/server/auth/loginThrottle.ts)).
+  The browser and iOS sign-in share one limit: five wrong passwords lock an
+  account for a minute, and each further failure doubles the wait, up to
+  fifteen; twenty failures from one client address do the same for that
+  address. The form says how long to wait, and the iOS route answers 429 with
+  `Retry-After`. The counts live in the web process's memory, which fits the
+  single web container; several instances would need a shared store such as
+  Redis.
+- **Where a provider may point**
+  ([`api/app/providers/egress.py`](api/app/providers/egress.py)). An
+  administrator sets each provider's base URL and the API connects there, so
+  the address is checked. Allowed: `http` and `https` to loopback, private and
+  public addresses, which is what Ollama or LM Studio on `localhost`,
+  `host.docker.internal` or the LAN, and the local Whisper container, need.
+  Refused: other schemes; link-local addresses (`169.254.0.0/16`,
+  `fe80::/10`), where cloud metadata services live, plus the other metadata
+  addresses and names; `0.0.0.0/8` and `::`; and the `db` and `web` services,
+  by name and by address. The check runs as the connection is opened, against
+  the address being connected to, so a DNS name that changes its answer cannot
+  get round it. Every refusal reads the same, as does every failure to
+  connect; the cause goes to the API's log.
+- **Response headers** ([`web/next.config.js`](web/next.config.js),
+  [`web/src/server/csp.ts`](web/src/server/csp.ts)). `nosniff`,
+  `strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a
+  Permissions-Policy that allows only the microphone and screen capture the
+  recorder uses, and on every page a Content-Security-Policy with
+  `frame-ancestors 'none'` whose scripts must carry a per-request nonce
+  (`'strict-dynamic'`, no `'unsafe-inline'`, no `eval`). Styles still allow
+  `'unsafe-inline'`: React style attributes, the charts, the toasts and the PDF
+  export depend on it, and a nonce cannot cover an attribute.
+- **Containers.** Both services run as unprivileged users, and only `web`
+  publishes a port.
 
 ## Project structure
 
@@ -341,7 +399,8 @@ howlx/
 │   │   ├── storage/        asyncpg pool, transcript cache, rubrics, AI settings
 │   │   └── help/           the in-app guide (Markdown, in Spanish)
 │   ├── tests/              pytest suite
-│   └── Dockerfile
+│   ├── Dockerfile
+│   └── docker-entrypoint.sh hands the transcript volume to the service user, then drops root
 ├── web/                    Next.js app
 │   ├── src/
 │   │   ├── app/            pages, components and route handlers (app/api/)
@@ -364,8 +423,21 @@ howlx/
 
 - **Not hardened for the open internet.** The FastAPI service has no
   authentication of its own and relies on not being published. Its optional
-  admin token is not forwarded by `docker-compose.yml`, and sign-up is public.
+  admin token is not forwarded by `docker-compose.yml`, and sign-up is public
+  (though a new account can read no calls or clients until an administrator
+  gives it a role).
   Run it locally or behind a network you control.
+- **Sign-in limits are per process, and the per-address one trusts a header.**
+  Each web instance counts failures on its own. The client address comes from
+  `X-Forwarded-For`; exposed with no proxy in front to set it, a client can
+  send its own and spread its attempts over invented addresses. The
+  per-account limit does not depend on it.
+- **A provider URL can still reach the host and the LAN, by design**, because
+  that is where local models run; `PROVIDER_URL_DENY_NETWORKS` closes ranges
+  you do not want reachable. How long a refused or failed connection takes
+  can still differ between a closed port and an open one. Provider calls do not
+  go through `HTTP(S)_PROXY`, so the API needs a direct route to a hosted
+  provider.
 - **Keys entered in the settings page are stored as entered unless
   `HOWLX_SECRET_KEY` is set**, in which case they are encrypted in the
   `ai_settings` table. Without it, a database dump contains them.

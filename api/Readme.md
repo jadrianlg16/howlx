@@ -97,6 +97,7 @@ api/
 │   └── help/            the in-app guide, as Markdown (in Spanish)
 ├── tests/               pytest, in-memory fakes
 ├── Dockerfile
+├── docker-entrypoint.sh hands the transcript volume to the service user, then drops root
 ├── requirements.txt     runtime dependencies, pinned
 ├── requirements-dev.txt pytest, pytest-asyncio and ruff
 ├── pytest.ini
@@ -120,6 +121,8 @@ for the annotated list. The service reads these:
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | none | yes | Postgres credentials |
 | `DB_SSL` | off | yes | `true` requires TLS to Postgres |
 | `OLLAMA_BASE_URL` | empty | yes | Where Ollama is when the settings page leaves the base URL blank. Unset, a containerised service uses `host.docker.internal:11434`, otherwise `localhost:11434` |
+| `PROVIDER_URL_DENY_HOSTS` | `db,web` | yes | Host names a provider base URL may not use, refused by name and by the addresses they resolve to. Empty means the default (see below) |
+| `PROVIDER_URL_DENY_NETWORKS` | empty | yes | Extra CIDR ranges a provider base URL may not reach, comma-separated. A malformed range stops the service starting |
 | `MAX_UPLOAD_MB` | `500` | yes | Upload size ceiling; larger uploads get a 413 |
 | `HOWLX_SECRET_KEY` | empty | yes | Encrypts the API keys saved from the settings page (see below). Generate one with `openssl rand -base64 32`. Unset, keys are stored unencrypted and the service says so at boot |
 | `HOWLX_ADMIN_TOKEN` | empty | **no** | Gates the seven endpoints that change the AI settings or the scoring rubric at this layer. **When unset those endpoints are open here**; the service lists them at boot |
@@ -171,7 +174,35 @@ secret changes or goes missing, the keys that cannot be decrypted are ignored,
 with an error in the log, and their ciphertext is kept, through later saves
 too: restore the secret, or enter the keys again.
 
-## Four things that look like bugs and are not
+### Where a base URL may point
+
+Every REST provider connects through
+[`app/providers/egress.py`](app/providers/egress.py). Allowed: `http` and
+`https` to loopback, private and public addresses, so Ollama and LM Studio on
+`localhost`, `host.docker.internal` or the LAN, and the Whisper container,
+keep working. Refused: any other scheme; link-local addresses
+(`169.254.0.0/16`, `fe80::/10`), which is where AWS, GCP and Azure serve
+instance metadata, plus `fd00:ec2::254`, `100.100.100.200` and the
+`metadata.google.internal` name; `0.0.0.0/8`, `::`, multicast and broadcast;
+and the hosts in `PROVIDER_URL_DENY_HOSTS`, by name and by the addresses they
+resolve to, so a container's IP is no way round its name.
+
+The rule is applied in the connection pool's network backend: it resolves the
+host once, refuses if any of its addresses is blocked, and connects to the
+address it checked. A name that resolves to an allowed address when the URL is
+saved and to a metadata address later is refused when it is used.
+`POST /settings` (400), `POST /test_provider` and `POST /providers/models`
+(200 with the error) also check up front. Every refusal carries the same
+message, and every failure to connect reads "the provider could not be reached
+at the configured base URL"; which one it was (refused, reset, not HTTP, timed
+out) is logged, not returned, so the settings page cannot be used to map ports.
+
+## Five things that look like bugs and are not
+
+**The image starts as root.** The entrypoint needs root for one step: a
+`howlx_transcripts` volume written by an earlier image holds root-owned files,
+created mode 0600, so it hands anything there to the `howlx` user, then drops
+to that user with `setpriv` before uvicorn starts. uvicorn never runs as root.
 
 **`--workers 1` in the Dockerfile CMD.** Background upload and RAG job state
 lives in a process-local dict. A second worker would 404 roughly half the
@@ -194,7 +225,9 @@ minutes to start while those checks retried.
 
 ## Dependencies
 
-`requirements.txt` lists exactly what `app/` imports or needs to run, pinned.
+`requirements.txt` lists exactly what `app/` imports or needs to run, pinned,
+plus `setuptools`: torch needs it, and the CPU wheel index would otherwise
+install 78.1.0, which has a path-traversal advisory fixed in 78.1.1.
 `pip-audit` against it reports advisories in two packages only, and fixing them
 needs a major upgrade: `sentence-transformers` 3.3.1 (fixed in 5.6.0) and the
 `transformers` 4.x it requires. Each concerns loading an untrusted model

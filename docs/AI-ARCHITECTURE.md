@@ -186,6 +186,19 @@ dump carries ciphertext; a row written before the secret existed is
 re-encrypted at the next start. Without the secret, keys are stored as entered
 and the service says so at boot.
 
+**A base URL is checked before anything connects to it**
+([`providers/egress.py`](../api/app/providers/egress.py)). The settings page
+accepted any address, and the service then connected to it from inside the
+deployment: `http://db:5432` reached the stack's own Postgres, and the error
+named the httpx exception, which told a closed port, an open non-HTTP one and a
+filtered one apart. Now every REST provider connects through a network backend
+that resolves the host once, refuses link-local and metadata addresses,
+`0.0.0.0`, non-HTTP schemes and the `db` and `web` services, and connects to
+the address it checked. Loopback, private and public addresses stay allowed,
+because local runtimes are the point of half the providers. Refusals share one
+message and connection failures another; the specifics are logged. The full
+rule is in [api/Readme.md](../api/Readme.md#where-a-base-url-may-point).
+
 ### Why the default model is pinned
 
 `gemini-2.5-flash`, deliberately, and **not** the moving `gemini-flash-latest`
@@ -218,7 +231,8 @@ set (`408, 409, 425, 429, 500, 502, 503, 504`) but never parses `Retry-After`;
 its backoff is purely exponential with jitter. Its error messages quote only
 the provider's own message field from the response body, capped at 200
 characters and with the configured API key redacted, because some provider
-error payloads echo the submitted key back.
+error payloads echo the submitted key back. When no HTTP response arrives at
+all, the message is the same whatever the cause, and the cause is logged.
 
 Both default to 2 retries (3 total attempts). Since `/generate` exists, Client
 Insight and the coaching summary inherit the same behaviour.
@@ -686,3 +700,7 @@ end with the database and the embedding model faked, and
 tampering, plaintext rows and a changed secret. `test_provider_keys.py` drives
 the settings endpoints to prove a key is never sent to another provider or
 address, and covers the migration from the single-key layout.
+`test_egress.py` covers where a base URL may point: the rule itself, refusal
+at connection time when a name's answer changes, identical errors for a closed
+port and a non-HTTP one, and a local backend on the loopback interface that
+still answers.

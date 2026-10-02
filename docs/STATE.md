@@ -7,6 +7,19 @@
 >
 > ---
 >
+> **SECURITY REVIEW — 2026-10-02.** Client Insight returned other
+> consultants' summaries and transcripts to any signed-in account; it now
+> briefs only from calls the caller may read. The client directory, the
+> consultant roster and the AI tools need a consultant profile, and client
+> emails are for administrators. Saving a call under another consultant's id is
+> refused. Provider base URLs can no longer reach metadata addresses or the
+> `db` and `web` services, and connection errors no longer tell ports apart.
+> Password sign-in is throttled, the web app sends a nonce-based
+> Content-Security-Policy and the other security headers, and the API runs as
+> an unprivileged user. See the [root README](../README.md#security).
+>
+> ---
+>
 > **SUPERSEDED IN PART — 2026-08-21.** Everything the tables below call
 > Broken has since been fixed, and most of what they call Partly works. The
 > narrative and the tables are left as written, because they record what the
