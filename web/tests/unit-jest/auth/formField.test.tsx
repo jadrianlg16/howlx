@@ -6,7 +6,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import FormField from "@/app/_components/auth/formField";
 
 /**
- * The password reveal was off by one click.
+ * Regression: the password reveal was off by one click.
  *
  * The handler read `view` before its own `setView` applied:
  *

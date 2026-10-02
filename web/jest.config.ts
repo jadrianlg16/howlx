@@ -6,15 +6,13 @@ const config: Config = {
   // `@jest-environment jsdom` docblock, so the pure tests keep the faster one.
   testEnvironment: "node",
   transform: {
-    // tsx as well as ts. React Testing Library and jsdom were both installed
-    // and unreachable, which is why the two files in tests/unit-jest/auth
-    // asserted that true is true and rendered nothing.
+    // tsx as well as ts, so component tests can render with React Testing
+    // Library.
     "^.+\\.tsx?$": ["ts-jest", { tsconfig: { jsx: "react-jsx" } }],
   },
-  moduleFileExtensions: ["js", "ts", "tsx"], // Extensions Jest will recognize
-  // The two tsconfig path aliases. Without these, anything under src/ that
-  // imports the way the application imports is unreachable from a test, which
-  // is why the suite only ever covered two files that avoid aliases entirely.
+  moduleFileExtensions: ["js", "ts", "tsx"],
+  // The two tsconfig path aliases, so a test can import any module under src/
+  // the way the application does.
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
     "^howl/(.*)$": "<rootDir>/src/$1",

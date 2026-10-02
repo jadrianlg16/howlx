@@ -5,10 +5,9 @@ import {
 } from "@/app/utils/schemas/authSchemas";
 
 /**
- * Signup validation used to live inside the card as three helpers that set an
- * error message as a side effect, two of which returned `undefined` rather than
- * `false`, chained with `&&`. A form with three problems reported them one
- * submit at a time and could not be tested without rendering a tRPC provider.
+ * validateSignup checks every field in one pass and returns every problem, so
+ * a form with three mistakes reports all three on one submit, and the rules
+ * can be tested without rendering the signup card.
  */
 
 const good = {
