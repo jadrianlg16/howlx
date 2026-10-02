@@ -168,7 +168,8 @@ class HttpTransport:
                     "%s: %s %s%s failed: %s: %s",
                     self._provider,
                     method,
-                    self._client.base_url,
+                    # httpx keeps the base URL with a trailing slash.
+                    str(self._client.base_url).rstrip("/"),
                     path,
                     type(exc).__name__,
                     exc,
