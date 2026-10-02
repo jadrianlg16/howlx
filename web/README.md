@@ -62,7 +62,8 @@ forwarding anything:
 - `/api/rag/*` checks every call id with `authorizeConsultantAccess`, the same
   rule the workspace and the logs use, before retrieval runs.
 - `/api/admin/*` requires an administrator and forwards only an explicit list
-  of settings and rubric endpoints.
+  of settings and rubric endpoints, with `HOWLX_ADMIN_TOKEN` as a bearer
+  token when it is set.
 - `/api/mcp` serves the [MCP server](../mcp/README.md)'s named operations
   through a tRPC caller for the token's user.
 
@@ -88,8 +89,11 @@ Authorization is resolved from the session in
 [`src/server/api/authz.ts`](src/server/api/authz.ts), and the tRPC procedures
 build on it: `protectedProcedure` (signed in), `consultantProcedure` (on the
 organisation chart) and `adminProcedure`. Password sign-in, in the browser and
-from the iOS client, is throttled per account and per address
+from the iOS client, is throttled per account and per address, and sign-up
+per address
 ([`src/server/auth/loginThrottle.ts`](src/server/auth/loginThrottle.ts)).
+Uploads and the two assistants need a consultant profile, checked in
+`/api/analyze/start` and in the middleware, since they spend model quota.
 The middleware gives every page a fresh CSP nonce
 ([`src/server/csp.ts`](src/server/csp.ts)) and `next.config.js` adds the
 other security headers; because the nonce is per request, the root layout

@@ -16,7 +16,11 @@
 > `db` and `web` services, and connection errors no longer tell ports apart.
 > Password sign-in is throttled, the web app sends a nonce-based
 > Content-Security-Policy and the other security headers, and the API runs as
-> an unprivileged user. See the [root README](../README.md#security).
+> an unprivileged user. Sign-up no longer reveals registered addresses and is
+> limited per address, every model-spending endpoint needs a consultant
+> profile, the admin token is wired through compose and the admin proxy, and a
+> role change is a real transaction. See the
+> [root README](../README.md#security).
 >
 > ---
 >

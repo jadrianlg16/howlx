@@ -320,6 +320,7 @@ Copy `.env.example` to `.env`. The main variables compose reads:
 | `SITE_URL` | `http://localhost:5029` | The public origin, passed to next-auth as `AUTH_URL`. Change it together with `WEB_PORT` |
 | `MAX_UPLOAD_MB` | `500` | Upload size ceiling |
 | `HOWLX_SECRET_KEY` | empty | Encrypts the provider keys saved from the admin settings page before they are stored. Unset, they are stored as entered |
+| `HOWLX_ADMIN_TOKEN` | empty (set it) | Bearer token the API requires on the endpoints that change the AI configuration or the rubric. Compose gives it to both services, and the web app's admin proxy sends it |
 | `AI_REQUEST_TIMEOUT_SECONDS` | `60` | Deadline for each model call |
 | `OLLAMA_BASE_URL` | empty | Where Ollama is when the settings page leaves the base URL blank. Unset, a containerised API uses `host.docker.internal:11434` |
 | `PROVIDER_URL_DENY_HOSTS` | `db,web` | Host names a provider base URL may not use, refused by name and by address (see [Security](#security)) |
@@ -379,6 +380,16 @@ What is enforced, and where:
   (`'strict-dynamic'`, no `'unsafe-inline'`, no `eval`). Styles still allow
   `'unsafe-inline'`: React style attributes, the charts, the toasts and the PDF
   export depend on it, and a nonce cannot cover an attribute.
+- **Model quota.** Everything that calls a model needs a consultant
+  profile: uploads, both assistants, Client Insight, the coaching summary and
+  Deep Analysis. A new sign-up cannot spend anything until it is given a role.
+- **Sign-up** answers the same way, after the same work, whether or not the
+  address already has an account, so it cannot be used to find out which
+  addresses do; and each client address may try ten sign-ups an hour.
+- **The API's admin endpoints.** With `HOWLX_ADMIN_TOKEN` set, which is
+  recommended, the API refuses configuration and rubric changes to any request
+  without it; the web app's administrator-only proxy is the one caller that
+  sends it.
 - **Containers.** Both services run as unprivileged users, and only `web`
   publishes a port.
 
@@ -421,14 +432,14 @@ howlx/
 
 ## Limitations
 
-- **Not hardened for the open internet.** The FastAPI service has no
-  authentication of its own and relies on not being published. Its optional
-  admin token is not forwarded by `docker-compose.yml`, and sign-up is public
-  (though a new account can read no calls or clients until an administrator
-  gives it a role).
-  Run it locally or behind a network you control.
-- **Sign-in limits are per process, and the per-address one trusts a header.**
-  Each web instance counts failures on its own. The client address comes from
+- **Not hardened for the open internet.** Apart from the admin token,
+  which covers only the configuration endpoints and only when it is set, the
+  FastAPI service has no authentication of its own and relies on not being
+  published. Sign-up is public, though a new account can read nothing and
+  spend nothing until an administrator gives it a role. Run it locally or
+  behind a network you control.
+- **Sign-in and sign-up limits are per process, and the per-address ones
+  trust a header.** Each web instance counts on its own. The client address comes from
   `X-Forwarded-For`; exposed with no proxy in front to set it, a client can
   send its own and spread its attempts over invented addresses. The
   per-account limit does not depend on it. Like any lockout, both can be
