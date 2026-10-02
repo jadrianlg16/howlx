@@ -114,7 +114,8 @@
 > `02-seed-demo.sql` idempotency, `npm run db:migrate` P3005, the hardcoded
 > `localhost:8000` in `api/app/static`, `/testtt2`, the CI workflow paths, the
 > monologue gate counting time slices rather than distinct speakers, and the
-> seeded calls carrying no emotions. Deep Analysis still re-embeds every chunk
+> seeded calls carrying no emotions. (All but the last two have since been
+> closed; see below.) Deep Analysis still re-embeds every chunk
 > per question (measured: 0.8s per 120 chunks). `HOWLX_ADMIN_TOKEN` still
 > cannot reach the api container — it appears nowhere in `docker-compose.yml`
 > — but it is no longer the only thing standing between a signed-in stranger
@@ -127,15 +128,20 @@
 > gone, and so is `GET /testdb`, which returned call data. Keys saved from the
 > settings page are stored per provider and endpoint, so switching provider
 > can no longer send one provider's key to another's address, and are
-> encrypted at rest when `HOWLX_SECRET_KEY` is set. Every Gemini call has a
-> deadline.
+> encrypted at rest when `HOWLX_SECRET_KEY` is set, which compose now
+> forwards. Every Gemini call has a deadline.
+>
+> **Closed since, in the web app (2026-10-02).** `/testtt2` is deleted, and the
+> Client Insight and Feedback Manager screens that lived in `testttt/` and
+> `testFM/` are now components under `web/src/app/_components/SCD/`, so the
+> paths cited in the walkthrough below no longer exist. `web/init.sql`, a copy
+> of `db/init/01-schema.sql`, is gone, as are the unused `googleapis`
+> dependency, the broken `npm run db:migrate` script, the uncalled
+> `/api/analyze` route and `api/.github/workflows/cicd.yml`.
 >
 > **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
 > Python service's seven configuration endpoints remain unauthenticated
-> behind the Next middleware; `HOWLX_SECRET_KEY` is likewise not forwarded yet.
-> `googleapis` is unused in the web app. `npm run db:migrate` fails with P3005.
-> `/testtt2` is an orphaned prototype, and `api/.github/workflows/cicd.yml`
-> points at paths that do not exist. Deep Analysis re-embeds every chunk on
+> behind the Next middleware. Deep Analysis re-embeds every chunk on
 > every question. The seeded calls carry no emotions, since they predate the
 > write path. A single-speaker recording can still be presented as a
 > fabricated two-person dialogue: the gate that is supposed to catch it counts
@@ -202,7 +208,7 @@ Three image cards launch the three real tools. This is where the engineering liv
 | Feature | What the user sees | Blocker |
 |---|---|---|
 | Sign in (seeded demo account) | Login card, toast, lands on `/main` | none |
-| Upload audio → analysis (`/api/analyze` → FastAPI `/upload`) | Full report + diarized transcript, auto-selected | none |
+| Upload audio → analysis (`/api/analyze/start` → FastAPI `/upload/start`) | Full report + diarized transcript, auto-selected | none |
 | Speaker diarization (Gemini, the default path) | Alternating Agent / Customer blocks, correct on real 2-party calls | none |
 | SPEAKER_00/01 → Agent/Customer relabeling | Role names, not raw speaker ids | none |
 | Graceful degradation when relabeling fails | Upload still succeeds, transcript shows raw `SPEAKER_00` | none |
@@ -245,7 +251,7 @@ Three image cards launch the three real tools. This is where the engineering liv
 | Client Insight — chat resolver | Identifies the client, shows the Client ID chip, then the insight | 6 Gemini calls per interaction; no `onError` anywhere |
 | Client Insight — the insight itself | Full card for 3 of 6 seeded clients; the other 3 spin then vanish | `clientInsightService.ts:52-54` throws for zero-call clients, unhandled |
 | Client Insight — per-report modal | Correct rating and sentiment pills; "126 min" for a 2-minute call; Emociones and Transcripción never appear | seconds shown as minutes; `emotions: []` and `transcript` commented out |
-| `/testtt2` orphaned prototype | Unlinked older Client Insight page; happy path works | dead route superseded by `/testttt` |
+| `/testtt2` orphaned prototype (deleted since) | Unlinked older Client Insight page; happy path works | dead route superseded by `/testttt` |
 | Diarized transcript rendering (Full Transcript tab) | Readable speaker cards, but both roles are the same colour, no timestamps, no audio | dead `'Alex'` colour test; tab unreachable for any stored call |
 | 3+ speakers on one call | Third speaker gets an invented role or is silently merged | no cardinality detection; report prompt assumes exactly 2 parties |
 | Monologue / single-speaker recording | Still transcribes; can be presented as a fabricated 2-person dialogue and scored as one | the single-speaker gate counts time slices, not speakers |

@@ -1,6 +1,6 @@
 -- Reconcile `calls` with web/prisma/schema.prisma.
 --
--- init.sql was dumped before three schema changes landed, so a database built
+-- 01-schema.sql was dumped before three schema changes landed, so a database built
 -- from it alone 500s the moment anything touches calls:
 --
 --     GET /api/callLogs  ->  column c.name does not exist

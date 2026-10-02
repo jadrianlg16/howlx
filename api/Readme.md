@@ -121,9 +121,9 @@ for the annotated list. The service reads these:
 | `DB_SSL` | off | yes | `true` requires TLS to Postgres |
 | `OLLAMA_BASE_URL` | empty | yes | Where Ollama is when the settings page leaves the base URL blank. Unset, a containerised service uses `host.docker.internal:11434`, otherwise `localhost:11434` |
 | `MAX_UPLOAD_MB` | `500` | yes | Upload size ceiling; larger uploads get a 413 |
-| `HOWLX_SECRET_KEY` | empty | **no** | Encrypts the API keys saved from the settings page (see below). Generate one with `openssl rand -base64 32`. Unset, keys are stored unencrypted and the service says so at boot |
+| `HOWLX_SECRET_KEY` | empty | yes | Encrypts the API keys saved from the settings page (see below). Generate one with `openssl rand -base64 32`. Unset, keys are stored unencrypted and the service says so at boot |
 | `HOWLX_ADMIN_TOKEN` | empty | **no** | Gates the seven endpoints that change the AI settings or the scoring rubric at this layer. **When unset those endpoints are open here**; the service lists them at boot |
-| `AI_REQUEST_TIMEOUT_SECONDS` | `60` | no | Deadline for each model call. Ollama gets at least 120s, and transcription 300s, or this value if it is longer |
+| `AI_REQUEST_TIMEOUT_SECONDS` | `60` | yes | Deadline for each model call. Ollama gets at least 120s, and transcription 300s, or this value if it is longer |
 | `EMBEDDING_MODEL` | `intfloat/e5-small-v2` | no | Must match what the Dockerfile bakes. Pointing it elsewhere also needs `HF_HUB_OFFLINE=0`, so the container can download the model |
 | `HF_HUB_OFFLINE` | `1` in the image | no | Keeps Hugging Face offline: the embedding model is already in the image |
 | `LOG_LEVEL` | `INFO` | no | |
@@ -131,8 +131,7 @@ for the annotated list. The service reads these:
 
 The ones marked "no" are read by the code but absent from the `api` service's
 `environment:` block, so putting them in `.env` does nothing; add them to
-`docker-compose.yml` to use them. Conversely, compose forwards `HF_TOKEN`,
-`PINECONE_KEY` and `OCI_SENTIMENT_ENABLED`, which no code under `app/` reads.
+`docker-compose.yml` to use them.
 
 ### Keys entered on the settings page
 

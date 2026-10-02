@@ -588,7 +588,7 @@ forwards, and the column on the right says how.
 | `POST` | `/rubric`, `/rubric/{id}/validate`, `/rubric/{id}/activate`, `/rubric/deactivate` | admin token, if set | `/api/admin/rubric…` |
 | `POST` | `/upload/start` | — | `/api/analyze/start` |
 | `GET` | `/upload/status/{id}` | — | `/api/analyze/status/{id}` |
-| `POST` | `/upload` | — | `/api/analyze` (synchronous; no browser caller today) and the token-authenticated `/api/app/calls/analyzeCall` |
+| `POST` | `/upload` | — | nothing from a browser; the token-authenticated `/api/app/calls/analyzeCall` calls it server-side |
 | `POST` | `/chat` | — | `/backend/chat` |
 | `POST` | `/generate` | — | nothing; called server-side by tRPC procedures |
 | `POST` | `/rag_chat` | — | nothing; `/api/mcp` calls it after authorizing |
@@ -604,8 +604,8 @@ everything else gets a 403 that names the route to use instead. A new Python
 endpoint is therefore unreachable from a browser until someone decides what may
 reach it. That allowlist replaced a session check alone, under which an account
 with no consultant profile could post call ids to `/backend/rag_chat` and read
-transcripts it had no right to. The Node routes under `/api/rag`, `/api/admin`
-and `/api/analyze` check the session themselves and resolve the caller's role
+transcripts it had no right to. The Node routes under `/api/rag/*`,
+`/api/admin/*` and `/api/analyze/*` check the session themselves and resolve the caller's role
 against the database, which the edge middleware cannot do.
 
 CORS on the FastAPI app is `allow_origins=[]`, because everything arrives
@@ -635,9 +635,10 @@ administrator, and the middleware refuses the same paths under `/backend/*`.
 Setting the token is not a drop-in hardening either: the admin proxy sends no
 `Authorization` header, so Save and Test would start returning 401.
 
-**`HOWLX_SECRET_KEY` is not forwarded either.** Until `docker-compose.yml`
-passes it to the `api` service, keys saved from the settings page are stored
-unencrypted in the shipped stack, and the service logs that at every boot.
+**Key encryption is opt-in.** `docker-compose.yml` forwards
+`HOWLX_SECRET_KEY`, but it is empty unless set in `.env`, and until it is set,
+keys saved from the settings page are stored unencrypted; the service logs that
+at every boot.
 
 **`/chat` and `/generate` are unfenced free text.** See the table at the top.
 

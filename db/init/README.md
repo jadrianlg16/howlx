@@ -23,7 +23,7 @@ docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sq
 | File | What it does |
 |---|---|
 | `00-extensions.sql` | Enables pgvector |
-| `01-schema.sql` | Copy of the Prisma-generated `web/init.sql` |
+| `01-schema.sql` | The base schema, as Prisma generated it |
 | `02-seed-demo.sql` | The demo login and reference companies/clients |
 | `03-schema-drift.sql` | Reconciles `calls` with `prisma/schema.prisma` |
 | `04-missing-objects.sql` | The three objects that were missing from the repo |
@@ -67,8 +67,8 @@ harder to undo than leaving it, but nothing reads it any more.
 
 ## Schema drift
 
-`03-schema-drift.sql` fixes where `web/init.sql` had fallen behind
-`prisma/schema.prisma` — `calls.name` and `calls.diarized_transcript` were
+`03-schema-drift.sql` fixes where that dumped schema had fallen behind
+`web/prisma/schema.prisma` — `calls.name` and `calls.diarized_transcript` were
 missing, and `calls.risk_words` was `TEXT` where Prisma expects `String[]`.
 Prisma is the source of truth because it is what the running code is generated
 against.

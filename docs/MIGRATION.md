@@ -128,9 +128,8 @@ embeddings must persist across requests. Neither is true yet.
 table has a vector column and no code queries one. It is forward-provisioning,
 so persisting embeddings later needs a migration rather than a new image.
 
-> If you read `.env.example` before this document: `PINECONE_KEY` no longer does
-> anything, and there is no "local pgvector store" to fall back to. Both were
-> stale comments; they have been corrected.
+> `.env.example` used to keep a `PINECONE_KEY` and describe a "local pgvector
+> store" to fall back to. Neither did anything, and both are gone.
 
 ---
 
@@ -312,7 +311,8 @@ guarded second pass on the Whisper path. See
 
 The original ran against a managed Aiven Postgres that no longer exists. Three
 database objects the code depends on existed **only in that instance** — not in
-`web/init.sql`, not in the Prisma schema, not anywhere in the repository:
+the dumped schema (`db/init/01-schema.sql`), not in the Prisma schema, not
+anywhere in the repository:
 
 | Object | Consumer |
 |---|---|
