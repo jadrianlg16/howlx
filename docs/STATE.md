@@ -134,9 +134,9 @@
 > seeded calls carrying no emotions. (All but the last two have since been
 > closed; see below.) Deep Analysis still re-embeds every chunk
 > per question (measured: 0.8s per 120 chunks). `HOWLX_ADMIN_TOKEN` still
-> cannot reach the api container — it appears nowhere in `docker-compose.yml`
-> — but it is no longer the only thing standing between a signed-in stranger
-> and the settings endpoint.
+> cannot reach the api container (closed 2026-10-02; see below) — it appears
+> nowhere in `docker-compose.yml` — but it is no longer the only thing standing
+> between a signed-in stranger and the settings endpoint.
 
 > **Closed since, in the API and the database scripts (2026-10-01).** The
 > Python dependencies are exactly what the code imports, pinned, with the
