@@ -61,7 +61,7 @@ api/
 │   ├── storage/         asyncpg pool, transcript cache, rubric versions, AI settings
 │   ├── help/            the in-app guide, as Markdown (in Spanish)
 │   └── static/          debug HTML pages
-├── static/              rag_chat_polling.html; the Dockerfile copies this into app/static/
+├── static/              rag_chat.html and rag_chat_polling.html; the Dockerfile copies both into app/static/
 ├── tests/               pytest, in-memory fakes
 ├── Dockerfile
 └── requirements.txt
@@ -93,7 +93,7 @@ for the annotated list. The service reads these:
 The four marked "no" are read by the code but absent from the `api` service's
 `environment:` block, so putting them in `.env` does nothing; add them to
 `docker-compose.yml` to use them. Conversely, compose forwards `HF_TOKEN`,
-`PINECONE_KEY` and `OCI_SENTIMENT_ENABLED`, which no module reads.
+`PINECONE_KEY` and `OCI_SENTIMENT_ENABLED`, which no code under `app/` reads.
 
 There is no `ANTHROPIC_API_KEY`. Claude, LM Studio and custom-endpoint
 credentials are entered on the admin settings page. That configuration is

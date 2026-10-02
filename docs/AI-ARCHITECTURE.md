@@ -6,6 +6,14 @@ which parts are load-bearing versus decorative.
 Everything here is stated against the code in this repository. Claims point at
 the file, and usually the function, that backs them.
 
+**Contents:** [One AI path](#one-ai-path) ·
+[The provider abstraction](#the-provider-abstraction) ·
+[The analysis pipeline](#the-analysis-pipeline) ·
+[RAG (Deep Analysis)](#rag-deep-analysis) ·
+[Prompts and the injection defence](#prompts-and-the-injection-defence) ·
+[Schemas](#schemas) · [The endpoint surface](#the-endpoint-surface) ·
+[Known gaps](#known-gaps) · [Tests](#tests)
+
 ---
 
 ## One AI path
@@ -163,9 +171,11 @@ alias. Pinned versions do rot (this project shipped on `gemini-1.5-flash`, and
 both that and `gemini-2.0-flash` now return 404), which makes the alias look
 like the safer choice. According to the note in
 [`registry.py`](../api/app/providers/registry.py), it is not, on a free key:
-when that note was written the alias resolved to `gemini-3.6-flash`, whose free
-tier allowed 20 requests. One upload costs three calls, so that is roughly
-**six uploads** before everything returns 429.
+when that note was written (August 2026) the alias resolved to
+`gemini-3.6-flash`, whose free tier allowed 20 requests. One upload costs three
+calls, so that was roughly **six uploads** before everything returned 429.
+Free-tier quotas change; check the current limits before relying on the
+number.
 
 Switch to an alias once you are on a paid key, where the quota stops mattering.
 
@@ -614,11 +624,9 @@ are never declared. See [MIGRATION.md](MIGRATION.md#dependency-inventory).
 ## Tests
 
 `api/tests/`. No database and no API key: the providers, the database layer and
-the network are replaced by in-memory fakes (`tests/conftest.py`).
-
-```bash
-cd api && pip install -r requirements-dev.txt && pytest
-```
+the network are replaced by in-memory fakes (`tests/conftest.py`). The setup
+and the command, including the CPU-only PyTorch step, are in the
+[root README](../README.md#tests-and-checks).
 
 Two caveats. The in-app guide's refusal tests (`tests/test_guide.py`) load the
 real `intfloat/e5-small-v2` embedding model, so the first run downloads it
@@ -631,6 +639,5 @@ They deliberately do not run inside the container: `api/.dockerignore` keeps
 `test_providers.py` covers the `Message` role fallback, history preservation,
 temperature override, JSON-mode branching, Gemini's system-prompt hoisting,
 Claude's leading-assistant-turn drop, transcription segment numbering,
-attribution rejection, and every
-`_with_retries` behaviour including the server hint, the 60s cap and giving up
-after the configured attempts.
+attribution rejection, and every `_with_retries` behaviour including the server
+hint, the 60s cap and giving up after the configured attempts.

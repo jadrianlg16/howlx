@@ -6,12 +6,13 @@ runs as the [HowlX guided demo](https://www.adriangaona.dev/demos/howlx/).
 
 **It is not a mock.** There is no second copy of the interface here. The
 navigation bar and the workspace page are imported straight out of
-`../web/src`, and what this project replaces is the four things underneath them
-that need a server:
+`../web/src`, and what this project replaces is the five things underneath
+them in the table below: four that need a server, and a PDF library the demo
+does not need:
 
 | Real module | Replaced by | Why |
 |---|---|---|
-| `@/trpc/react` | `src/stubs/trpc.tsx` | Seven procedures answered from fixtures. Writes refuse, loudly — `createCall` fires the component's own error toast rather than pretending a row was written |
+| `@/trpc/react` | `src/stubs/trpc.tsx` | Nine procedure hooks: five reads answered from fixtures, and four writes that refuse, loudly — `createCall` fires the component's own error toast rather than pretending a row was written |
 | `next-auth/react` | `src/stubs/next-auth-react.tsx` | Every gated screen resolves its role from the session; without one the demo would render `RestrictedAccess` |
 | `next/image`, `next/link`, `next/navigation` | thin shims | No image server, one page, nowhere to navigate |
 | `POST /api/analyze/start`, `GET /api/analyze/status/:id`, `POST /backend/chat` | `src/net.ts` | A `fetch` interceptor answering the same JSON the services return, on a timeline |
@@ -72,6 +73,6 @@ The portfolio builds it with a base path and copies the output:
 node scripts/build-demos.mjs howlx    # from the portfolio repo
 ```
 
-`dist/` is roughly 630KB — 405KB of JavaScript, a 121KB variable font and the
-logo. The font is `Alexandria`, converted to woff2 from the TTF the Next app
+`dist/` is roughly 627KB: 406KB of JavaScript, 67KB of CSS, a 121KB variable
+font and two logo images (32KB). The font is `Alexandria`, converted to woff2 from the TTF the Next app
 serves out of `../web/public/fonts`.

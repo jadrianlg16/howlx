@@ -1,7 +1,8 @@
 # Database bootstrap
 
 These run **once**, in filename order, when Postgres initialises an empty data
-directory (`docker-entrypoint-initdb.d`). To re-run them all:
+directory (`docker-entrypoint-initdb.d`). To re-run them all (`down -v` deletes
+the database volume and everything in it):
 
 ```bash
 docker compose down -v && docker compose up -d
@@ -54,7 +55,7 @@ callers consume them, **not** from the originals:
 
 | Object | Consumer | Reconstruction |
 |---|---|---|
-| `companies` | **No consumer at HEAD.** Its only one, `web/src/app/api/callAnalysis/route.ts:38`, INNER JOINed it (the schema defines `company`, singular) and was deleted when the authorization holes were closed | A view over `company`, now orphaned |
+| `companies` | **No consumer in the current code.** Its only one, `web/src/app/api/callAnalysis/route.ts:38`, INNER JOINed it (the schema defines `company`, singular) and was deleted when the authorization holes were closed | A view over `company`, now orphaned |
 | `get_transcript_by_call_id(int)` | `fetch_transcripts` in `api/app/services/rag.py`, as a scalar over a bound `int[]` | Returns `calls.diarized_transcript` as TEXT — `_decode_transcript` takes the string branch and JSON-parses it, tolerating a legacy `"TRANSCRIPT: "` prefix |
 | `get_calls_by_range_v3(int, date, text)` | `web/src/app/smartRecom/services/feedbackManagerService.ts` | Returns the twelve columns that service maps, over a **two-period** window — `generateFeedbackMetrics` splits the same result set at `currentStart` to compute deltas |
 

@@ -26,6 +26,10 @@ Cloud sandbox and Pinecone; it now runs from one `docker compose up` with one
 API key. [docs/MIGRATION.md](docs/MIGRATION.md) records what each of those
 services was actually doing.
 
+After the capstone, Adrián Gaona (Jesús Adrián López Gaona in the team list)
+rebuilt it to run from a single `docker compose` on any of six model providers,
+or entirely offline with local Whisper and a local model.
+
 ## Contents
 
 - [Features](#features)
@@ -54,8 +58,7 @@ services was actually doing.
   shared screen carries no audio.
 - **Staged analysis.** The upload runs as a background job and reports which
   stage it is in: receiving, extracting audio, transcribing, naming the
-  speakers, writing the report. A failure names the stage and the reason; it
-  never stores a placeholder result.
+  speakers, writing the report.
 - **Diarized transcript.** Speaker turns with timings, relabelled from
   `SPEAKER_00`/`SPEAKER_01` to the agent and the customer.
 - **A structured report.** Every field is validated against a Pydantic schema.
@@ -98,39 +101,23 @@ flowchart LR
     api --> providers["Provider abstraction<br/>Gemini · OpenAI · Claude<br/>Ollama · LM Studio · custom"]
 ```
 
-Three containers: `web`, `api` and `db`, plus an optional local Whisper
-service. Only `web` publishes a port. The browser reaches the FastAPI service
-through the web origin, and only through routes the web app has decided to
-forward.
+Three containers, `web`, `api` and `db`, plus an optional local Whisper
+service. Only `web` publishes a port; the FastAPI service is reachable only
+through routes the web app chooses to forward.
 
 **An upload, end to end.** The browser posts the file to `/api/analyze/start`,
 a Node route that checks the session and streams the body to FastAPI. FastAPI
 extracts the speech audio with ffmpeg (16 kHz mono Opus, about 11MB per hour),
 then, on the default Gemini setup, makes three model calls: transcription with
-diarization, a speaker relabelling pass, and the report. The browser polls for the stage until the
-report is ready, and the user saves it against a company and a client.
+diarization, a speaker relabelling pass, and the report. The browser polls for
+the stage until the report is ready, and the user saves it against a company
+and a client.
 
-Key design decisions:
-
-- **Authorization lives in one place.** Every rule about who may see what
-  (consultant, supervisor, administrator, who supervises whom) is resolved from
-  the session in the web app. The Python service has no notion of identity, so
-  it is never published, and anything that needs authorization (retrieval over
-  call ids, admin settings) goes through a Node route that resolves the caller
-  first. The MCP endpoint reuses the same tRPC procedures instead of
-  reimplementing the rules.
-- **One AI path.** Every model call goes through one provider interface in
-  Python, including the TypeScript features, which call `POST /generate`. The
-  provider chosen in the settings page applies everywhere, and retries and
-  errors behave the same everywhere.
-- **No vector database.** Deep Analysis searches only the handful of calls the
-  user selected, so it embeds them per request and ranks with an exact
-  in-memory dot product. pgvector is enabled in the database for when the
-  corpus outgrows memory; no table uses it yet
-  ([why](docs/MIGRATION.md#why-not-just-move-to-pgvector)).
-- **Fail loudly.** A transcription or report failure is an error with a stage
-  and a reason. The original pipeline stored placeholder reports that then
-  counted in every dashboard average.
+**Retrieval without a vector database.** Deep Analysis searches only the
+handful of calls the user selected, so it embeds them per request and ranks
+with an exact in-memory dot product. pgvector is enabled for when the corpus
+outgrows memory; no table uses it yet
+([why](docs/MIGRATION.md#why-not-just-move-to-pgvector)).
 
 The full design of the AI layer (the provider interface, the capability matrix,
 retries, the pipeline, retrieval, prompts and the injection defence) is in
@@ -138,26 +125,31 @@ retries, the pipeline, retrieval, prompts and the injection defence) is in
 
 ## Engineering highlights
 
-- **Deny-by-default access to the AI service.**
-  [`web/src/middleware.ts`](web/src/middleware.ts) lets signed-in users reach
-  only `help/*`, `providers` and `chat` through the `/backend/*` rewrite;
-  everything else is refused with a 403 that names the route to use instead. A
-  new Python endpoint is unreachable from a browser until someone decides who
-  may call it. FastAPI's CORS list is empty, because nothing should arrive
-  cross-origin ([`api/app/main.py`](api/app/main.py)).
-- **A layered API with dependency injection.** `providers/` (model backends),
-  `services/` (the pipeline, retrieval, media), `routers/` (HTTP only) and
-  `storage/` (Postgres and the transcript cache).
-  [`api/app/dependencies.py`](api/app/dependencies.py) builds a provider per
-  request from the settings in force when the request arrived, so a settings
-  change cannot alter an analysis already running, and tests swap in a fake
-  provider without touching the network.
+- **Authorization in one place, deny-by-default.** Who may see what is resolved
+  from the session in the web app; the Python service has no notion of
+  identity. [`web/src/middleware.ts`](web/src/middleware.ts) lets signed-in
+  users reach only `help/*`, `providers` and `chat` through the `/backend/*`
+  rewrite and refuses everything else with a 403, so a new Python endpoint is
+  unreachable from a browser until someone decides who may call it. Retrieval
+  and admin settings go through Node routes that resolve the caller first; the
+  MCP endpoint reuses the same tRPC procedures. FastAPI's CORS list is empty
+  ([`api/app/main.py`](api/app/main.py)).
+- **One AI path, through a layered API.** Every model call, including the
+  TypeScript features (which call `POST /generate`), goes through one provider
+  interface, so the provider chosen in the settings page applies everywhere.
+  The API is split into `providers/`, `services/`, `routers/` (HTTP only) and
+  `storage/`; [`api/app/dependencies.py`](api/app/dependencies.py) builds a
+  provider per request from the settings in force when it arrived, so a
+  settings change cannot alter an analysis already running, and tests swap in a
+  fake provider without touching the network.
 - **Validated output that fails loudly.**
   [`api/app/schemas/analysis.py`](api/app/schemas/analysis.py) rejects an
   out-of-range score outright and coerces an unknown category, so a model that
   has been talked into misbehaving cannot write a bad number into the
-  dashboards. [`api/app/services/analysis.py`](api/app/services/analysis.py)
-  raises instead of returning placeholders.
+  dashboards. A failed stage is an error with the stage and the reason
+  ([`api/app/services/analysis.py`](api/app/services/analysis.py)); the
+  original pipeline stored placeholder reports that then counted in every
+  dashboard average.
 - **Production-shaped containers.** [`web/Dockerfile`](web/Dockerfile) is a
   multi-stage build that ships Next's standalone output and runs as a non-root
   user. [`api/Dockerfile`](api/Dockerfile) installs CPU-only PyTorch and bakes
@@ -203,16 +195,15 @@ docker compose up --build
 
 Open **http://localhost:5029** and sign in with the seeded administrator,
 `demo@howlx.local` / `demo1234`. **That account is for local development only.**
-It is created by `db/init/02-seed-demo.sql` along with sample companies, clients
-and three analysed calls; never deploy the seed to a reachable server. See
-[db/init/README.md](db/init/README.md).
+It is created by `db/init/02-seed-demo.sql` along with sample companies and
+clients; `05-seed-calls.sql` adds three analysed calls. Never deploy the seed to
+a reachable server. See [db/init/README.md](db/init/README.md).
 
 The first build takes a while: it installs CPU-only PyTorch and downloads the
 embedding model into the image.
 
-FastAPI is not published to the host, and the web app forwards only an
-allowlist of its routes, so FastAPI's own `/docs` page is not reachable in this
-setup. The route table is in
+FastAPI's own `/docs` page is not on the web app's allowlist, so it is not
+reachable in this setup; the route table is in
 [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md#the-endpoint-surface).
 
 **If the sign-in fails or Logs is empty, you have a stale database volume.**
@@ -249,8 +240,8 @@ from the words by the analysis model.
 
 [`demo/`](demo/README.md) builds the call workspace as a static page with no
 server. It imports the real components from `web/src` and replaces only tRPC,
-next-auth, a few Next modules and three HTTP endpoints with fixtures, so it
-changes whenever the app does. Because it imports from `web/src`, the web
+next-auth, a few Next modules, three HTTP endpoints and the PDF library with
+fixtures and stubs, so it changes whenever the app does. Because it imports from `web/src`, the web
 dependencies must be installed first:
 
 ```bash
@@ -299,7 +290,7 @@ There is no CI. The tests are run by hand.
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Compose reads these:
+Copy `.env.example` to `.env`. The main variables compose reads:
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -318,7 +309,8 @@ Model choice, keys for Claude or a custom endpoint, and the transcription
 backend are set at runtime on the admin AI settings page and stored in the
 `ai_settings` table, so they survive restarts. A few variables the API reads are
 not forwarded by `docker-compose.yml`; [api/Readme.md](api/Readme.md#configuration)
-lists them.
+lists them. Compose also forwards `SITE_NAME` (default `HowlX`) to the web
+container, but no code reads it.
 
 ## Project structure
 

@@ -5,8 +5,9 @@ the product does and how to run the stack; this file covers the web app
 specifically.
 
 > **Note on history.** This file used to be the original course README. It
-> described integrations that were scoped but never built (Microsoft
-> Graph/Teams, webhooks, KeyBERT, PyAnnotate), and listed Pinecone as the
+> described features that were scoped but never built (real-time transcription,
+> Microsoft Graph/Teams integration, webhooks, KeyBERT, PyAnnotate), and listed
+> Pinecone as the
 > semantic-search engine, though no module ever imported it (see
 > [docs/MIGRATION.md](../docs/MIGRATION.md#pinecone-a-hard-boot-gate-on-an-unused-code-path)).
 > The original project description is preserved at the bottom.
