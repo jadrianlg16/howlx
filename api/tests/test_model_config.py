@@ -176,9 +176,7 @@ class TestContextWindow:
         assert "num_ctx" not in OllamaProvider(ollama_cfg())._options(None)
 
     def test_settings_carry_it_into_the_provider_config(self):
-        settings = RuntimeSettings(
-            ai_provider="ollama", llm_model="qwen3:30b", context_window=8192
-        )
+        settings = RuntimeSettings(ai_provider="ollama", llm_model="qwen3:30b", context_window=8192)
         assert settings.to_provider_config().context_window == 8192
 
     def test_zero_means_the_backend_default(self):

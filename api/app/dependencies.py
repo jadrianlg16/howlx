@@ -133,9 +133,7 @@ def admin_gated_routes(routers: Iterable[APIRouter]) -> list[str]:
     """
 
     def gated(dependant: Dependant) -> bool:
-        return any(
-            dep.call is require_admin or gated(dep) for dep in dependant.dependencies
-        )
+        return any(dep.call is require_admin or gated(dep) for dep in dependant.dependencies)
 
     found: list[str] = []
     for router in routers:

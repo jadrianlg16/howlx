@@ -104,9 +104,7 @@ class FakeProvider(AIProvider):
         # analyst half of a split transcription/analysis setup.
         capabilities: Capabilities | None = None,
     ) -> None:
-        super().__init__(
-            ProviderConfig(kind=ProviderKind.GOOGLE, model="fake-model", api_key="k")
-        )
+        super().__init__(ProviderConfig(kind=ProviderKind.GOOGLE, model="fake-model", api_key="k"))
         self._responses = list(responses)
         self._transcript = transcript
         if capabilities is not None:

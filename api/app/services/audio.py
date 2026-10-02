@@ -67,8 +67,13 @@ def _from_ffprobe(path: Path) -> float | None:
     try:
         result = subprocess.run(
             [
-                "ffprobe", "-v", "quiet", "-print_format", "json",
-                "-show_format", str(path),
+                "ffprobe",
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
+                "-show_format",
+                str(path),
             ],
             capture_output=True,
             text=True,

@@ -49,9 +49,9 @@ class SecretBox:
     def __init__(self, secret: str) -> None:
         if not secret:
             raise ValueError("an empty secret cannot encrypt anything")
-        key = HKDF(
-            algorithm=hashes.SHA256(), length=32, salt=None, info=_HKDF_INFO
-        ).derive(secret.encode("utf-8"))
+        key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_HKDF_INFO).derive(
+            secret.encode("utf-8")
+        )
         self._fernet = Fernet(base64.urlsafe_b64encode(key))
 
     @classmethod

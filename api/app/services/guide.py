@@ -211,12 +211,7 @@ NOT_COVERED_ANSWER = (
 
 def _prompt(question: str, sections: list[Section]) -> str:
     blocks = "\n\n".join(f"### {s.title}\n{s.body}" for s in sections)
-    return (
-        "Fragmentos de la guía:\n\n"
-        f"{blocks}\n\n"
-        "---\n"
-        f"Pregunta del usuario: {question}"
-    )
+    return f"Fragmentos de la guía:\n\n{blocks}\n\n---\nPregunta del usuario: {question}"
 
 
 async def answer(question: str, provider: AIProvider) -> dict[str, Any]:
@@ -268,8 +263,7 @@ async def answer(question: str, provider: AIProvider) -> dict[str, Any]:
     return {
         "answer": text,
         "sources": [
-            {"title": section.title, "score": round(score, 3)}
-            for section, score in relevant
+            {"title": section.title, "score": round(score, 3)} for section, score in relevant
         ],
         "actions": actions[:3],
     }

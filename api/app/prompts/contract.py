@@ -82,7 +82,7 @@ def report_shape(model: type[BaseModel] = CallReport) -> str:
         # or the object stops being copy-pasteable JSON.
         if "  //" in value:
             literal, note = value.split("  //", 1)
-            lines.append(f'  {json_quote(name)}: {literal}{comma}  //{note}')
+            lines.append(f"  {json_quote(name)}: {literal}{comma}  //{note}")
         else:
             lines.append(f"  {json_quote(name)}: {value}{comma}")
     lines.append("}")

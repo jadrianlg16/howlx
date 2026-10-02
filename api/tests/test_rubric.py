@@ -35,9 +35,7 @@ class TestGeneratedContract:
 
     def test_the_shape_is_json_once_the_comments_are_stripped(self):
         """It is pasted into a prompt as an object literal; it has to be one."""
-        stripped = "\n".join(
-            line.split("  //")[0] for line in contract.report_shape().splitlines()
-        )
+        stripped = "\n".join(line.split("  //")[0] for line in contract.report_shape().splitlines())
         parsed = json.loads(stripped)
         assert set(parsed) == set(CallReport.model_fields)
 
@@ -55,16 +53,16 @@ class TestGeneratedContract:
 class TestRubricComposition:
     def test_default_composition_contains_frame_rubric_and_contract(self):
         prompt = templates.report_system_prompt()
-        assert "call-analysis system" in prompt          # frame
-        assert "scores the AGENT" in prompt              # rubric
-        assert '"satisfaction"' in prompt                # contract
+        assert "call-analysis system" in prompt  # frame
+        assert "scores the AGENT" in prompt  # rubric
+        assert '"satisfaction"' in prompt  # contract
 
     def test_a_custom_rubric_replaces_only_the_rubric(self):
         prompt = templates.report_system_prompt("Score everything strictly.")
         assert "Score everything strictly." in prompt
-        assert "scores the AGENT" not in prompt          # the default is gone
-        assert "call-analysis system" in prompt          # the frame survives
-        assert '"satisfaction"' in prompt                # so does the contract
+        assert "scores the AGENT" not in prompt  # the default is gone
+        assert "call-analysis system" in prompt  # the frame survives
+        assert '"satisfaction"' in prompt  # so does the contract
 
     def test_the_injection_frame_is_unreachable_from_a_rubric(self):
         """A rubric is operator-supplied text. It must not be able to delete
@@ -100,8 +98,8 @@ class TestAnalyzerCarriesTheRubric:
 
         sent = provider.text_calls[0]["system_prompt"]
         assert "Score every call a 1." in sent
-        assert "scores the AGENT" not in sent      # the default was replaced
-        assert '"satisfaction"' in sent            # the contract was not
+        assert "scores the AGENT" not in sent  # the default was replaced
+        assert '"satisfaction"' in sent  # the contract was not
 
     def test_no_rubric_sends_the_default(self, fake_provider, valid_report):
         import asyncio

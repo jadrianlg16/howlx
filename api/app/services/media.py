@@ -63,8 +63,15 @@ def _has_audio_stream(path: Path) -> bool | None:
     try:
         result = subprocess.run(
             [
-                "ffprobe", "-v", "quiet", "-print_format", "json",
-                "-show_streams", "-select_streams", "a", str(path),
+                "ffprobe",
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
+                "-show_streams",
+                "-select_streams",
+                "a",
+                str(path),
             ],
             capture_output=True,
             text=True,
@@ -86,18 +93,25 @@ def ffmpeg_command(source: Path, target: Path) -> list[str]:
         # Never wait on stdin: without this a prompt from ffmpeg blocks until
         # the timeout instead of failing.
         "-nostdin",
-        "-loglevel", "error",
+        "-loglevel",
+        "error",
         "-y",
-        "-i", str(source),
+        "-i",
+        str(source),
         # Drop the video stream rather than decode and discard it.
         "-vn",
-        "-ac", "1",
-        "-ar", str(SPEECH_SAMPLE_RATE),
-        "-c:a", "libopus",
-        "-b:a", SPEECH_BITRATE,
+        "-ac",
+        "1",
+        "-ar",
+        str(SPEECH_SAMPLE_RATE),
+        "-c:a",
+        "libopus",
+        "-b:a",
+        SPEECH_BITRATE,
         # Speech-tuned Opus: better intelligibility per bit than the default
         # generic-audio mode.
-        "-application", "voip",
+        "-application",
+        "voip",
         str(target),
     ]
 
@@ -147,8 +161,7 @@ async def to_speech_audio(path: Path, *, source_mime: str) -> tuple[bytes, str]:
 
     if has_audio is False:
         raise NoAudioTrack(
-            "That file has no audio track. Upload a recording, or a video that "
-            "contains one."
+            "That file has no audio track. Upload a recording, or a video that contains one."
         )
 
     extracted = await run_blocking(_transcode, path)

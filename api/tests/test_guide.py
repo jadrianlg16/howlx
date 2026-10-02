@@ -30,7 +30,7 @@ class TestParsing:
             assert "action:" not in section.body
 
     def test_a_section_title_carries_its_document(self):
-        """"Notas" alone retrieves very differently from "Tomar notas sobre
+        """ "Notas" alone retrieves very differently from "Tomar notas sobre
         una llamada — Notas"; the heading trail is part of what is embedded."""
         titled = [s for s in guide.load_sections() if " — " in s.title]
         assert titled, "expected sub-sections to be qualified by their document"

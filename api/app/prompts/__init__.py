@@ -1,5 +1,7 @@
 """Prompt text and prompt builders.
 
+Import the templates module and call its builders::
+
     from app.prompts import templates
     prompt = templates.report_prompt(transcript)
 """

@@ -164,8 +164,7 @@ def _reject_unimplemented_engine() -> None:
         raise HTTPException(
             status_code=501,
             detail=(
-                f"Transcription engine '{settings.transcription_engine.value}' "
-                "is not implemented"
+                f"Transcription engine '{settings.transcription_engine.value}' is not implemented"
             ),
         )
 

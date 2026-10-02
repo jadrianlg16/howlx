@@ -100,12 +100,27 @@ class TestCitationNumbering:
         than the third thing shown. Dormant only because the old 0.3 threshold
         never fired against measured scores of 0.73-0.84."""
         ranked = [
-            rag.Source(call_id=1, score=0.90, segments=[{"speaker": "A", "text": "uno"}],
-                       start_segment=0, end_segment=0),
-            rag.Source(call_id=1, score=0.20, segments=[{"speaker": "A", "text": "dos"}],
-                       start_segment=1, end_segment=1),
-            rag.Source(call_id=1, score=0.85, segments=[{"speaker": "A", "text": "tres"}],
-                       start_segment=2, end_segment=2),
+            rag.Source(
+                call_id=1,
+                score=0.90,
+                segments=[{"speaker": "A", "text": "uno"}],
+                start_segment=0,
+                end_segment=0,
+            ),
+            rag.Source(
+                call_id=1,
+                score=0.20,
+                segments=[{"speaker": "A", "text": "dos"}],
+                start_segment=1,
+                end_segment=1,
+            ),
+            rag.Source(
+                call_id=1,
+                score=0.85,
+                segments=[{"speaker": "A", "text": "tres"}],
+                start_segment=2,
+                end_segment=2,
+            ),
         ]
 
         shown = [s for s in ranked if s.score >= rag.MIN_SOURCE_SCORE]
@@ -118,8 +133,13 @@ class TestCitationNumbering:
 
     def test_excerpt_numbers_start_at_one_and_run_consecutively(self):
         sources = [
-            rag.Source(call_id=1, score=0.9, segments=[{"speaker": "A", "text": str(i)}],
-                       start_segment=i, end_segment=i)
+            rag.Source(
+                call_id=1,
+                score=0.9,
+                segments=[{"speaker": "A", "text": str(i)}],
+                start_segment=i,
+                end_segment=i,
+            )
             for i in range(4)
         ]
         blocks = rag._context_blocks(sources)

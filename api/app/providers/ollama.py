@@ -159,9 +159,7 @@ class OllamaProvider(AIProvider):
             "options": self._options(temperature),
         }
         data = await self._transport.post_json("/api/chat", payload)
-        return extract_text(
-            data, "message", "content", provider=self.name, model=self.model
-        )
+        return extract_text(data, "message", "content", provider=self.name, model=self.model)
 
     async def list_models(self) -> list[ModelInfo]:
         """Everything pulled on the host, as ``ollama list`` would show it.

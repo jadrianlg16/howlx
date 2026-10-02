@@ -100,9 +100,7 @@ async def load(transcript_id: str) -> dict[str, Any]:
         return await run_blocking(_read, path)
     except (json.JSONDecodeError, OSError) as exc:
         logger.error("Cached analysis %s is unreadable: %s", transcript_id, exc)
-        raise TranscriptNotFound(
-            f"Cached analysis for id {transcript_id!r} is corrupt"
-        ) from exc
+        raise TranscriptNotFound(f"Cached analysis for id {transcript_id!r} is corrupt") from exc
 
 
 def ensure_storage_dir() -> None:

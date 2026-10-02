@@ -105,8 +105,7 @@ class Source:
     def formatted_text(self) -> str:
         lines = [f"**Source: Call {self.call_id} (Relevance: {self.score:.1%})**", ""]
         lines += [
-            f"**{seg.get('speaker', 'UNKNOWN')}:** {seg.get('text', '')}"
-            for seg in self.segments
+            f"**{seg.get('speaker', 'UNKNOWN')}:** {seg.get('text', '')}" for seg in self.segments
         ]
         return "\n".join(lines)
 

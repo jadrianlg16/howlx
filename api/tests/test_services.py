@@ -21,9 +21,7 @@ class TestCallAnalyzer:
         assert report.category == "Finance"
 
     @pytest.mark.asyncio
-    async def test_non_json_response_raises_instead_of_inventing_a_report(
-        self, fake_provider
-    ):
+    async def test_non_json_response_raises_instead_of_inventing_a_report(self, fake_provider):
         """The behaviour change that matters most: failures never become data.
 
         The old code returned a rating-0 report reading "Report generation
@@ -51,9 +49,7 @@ class TestCallAnalyzer:
             await CallAnalyzer(fake_provider()).generate_report("   ")
 
     @pytest.mark.asyncio
-    async def test_report_prompt_carries_the_transcript_fenced(
-        self, fake_provider, valid_report
-    ):
+    async def test_report_prompt_carries_the_transcript_fenced(self, fake_provider, valid_report):
         provider = fake_provider(responses=[json.dumps(valid_report)])
         await CallAnalyzer(provider).generate_report("Agent: refund please")
         call = provider.text_calls[0]
@@ -176,8 +172,7 @@ class TestChunking:
     @staticmethod
     def _segments(count):
         return [
-            {"speaker": "A", "text": f"line {i}", "start": i, "end": i + 1}
-            for i in range(count)
+            {"speaker": "A", "text": f"line {i}", "start": i, "end": i + 1} for i in range(count)
         ]
 
     def test_chunks_overlap(self):
@@ -321,13 +316,13 @@ class TestUndiarizedTranscriptionIsAttributedByTheAnalyst:
         '{"segments": ['
         '{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0},'
         '{"speaker": "SPEAKER_00", "text": "buenas", "start": 1.0, "end": 2.0}'
-        ']}'
+        "]}"
     )
     ATTRIBUTED = (
         '{"segments": ['
         '{"speaker": "SPEAKER_00", "text": "hola", "start": 0.0, "end": 1.0},'
         '{"speaker": "SPEAKER_01", "text": "buenas", "start": 1.0, "end": 2.0}'
-        ']}'
+        "]}"
     )
 
     async def test_the_analyst_attributes_when_the_transcriber_cannot(self, fake_provider):
@@ -367,7 +362,7 @@ class TestUndiarizedTranscriptionIsAttributedByTheAnalyst:
             '{"segments": ['
             '{"speaker": "SPEAKER_00", "text": "hello", "start": 0.0, "end": 1.0},'
             '{"speaker": "SPEAKER_01", "text": "hi", "start": 1.0, "end": 2.0}'
-            ']}'
+            "]}"
         )
         analyst = fake_provider(responses=[rewritten])
 

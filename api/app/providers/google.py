@@ -113,7 +113,11 @@ async def _with_retries[T](
             delay = _retry_delay(exc, attempt)
             logger.warning(
                 "Gemini %s failed with %s; retrying in %.1fs (attempt %d/%d)",
-                what, status, delay, attempt + 1, attempts,
+                what,
+                status,
+                delay,
+                attempt + 1,
+                attempts,
             )
             await asyncio.sleep(delay)
 
@@ -281,9 +285,9 @@ class GoogleProvider(AIProvider):
         # prompts arrived as though Gemini had produced them itself — the model
         # was reading its own instructions as prior output rather than as
         # direction, which is exactly as unreliable as it sounds.
-        system_prompt = "\n\n".join(
-            m.content for m in messages if m.role is Role.SYSTEM
-        ).strip() or None
+        system_prompt = (
+            "\n\n".join(m.content for m in messages if m.role is Role.SYSTEM).strip() or None
+        )
 
         history = [
             {"role": "model" if m.role is Role.ASSISTANT else "user", "parts": [m.content]}

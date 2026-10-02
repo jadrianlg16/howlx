@@ -90,9 +90,21 @@ class TestAgainstRealFfmpeg:
         self._make(
             video,
             [
-                "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=2",
-                "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=2",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=2",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-shortest",
             ],
         )
 
@@ -109,8 +121,14 @@ class TestAgainstRealFfmpeg:
         self._make(
             video,
             [
-                "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=1",
-                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=160x120:rate=10:duration=1",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
             ],
         )
 

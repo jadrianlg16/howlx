@@ -147,8 +147,14 @@ class CallReport(BaseModel):
     def _coerce_category(cls, value: object) -> object:
         """Same reasoning as sentiment: unknown categories become Other."""
         allowed = {
-            "Sales", "Technology", "HR", "Customer Support",
-            "Finance", "Marketing", "Operations", "Other",
+            "Sales",
+            "Technology",
+            "HR",
+            "Customer Support",
+            "Finance",
+            "Marketing",
+            "Operations",
+            "Other",
         }
         if isinstance(value, str):
             match = next((a for a in allowed if a.lower() == value.strip().lower()), None)

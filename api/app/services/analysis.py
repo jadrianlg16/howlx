@@ -63,8 +63,7 @@ def _validate[T: BaseModel](model: type[T], payload: Any, *, stage: str) -> T:
         return model.model_validate(payload)
     except ValidationError as exc:
         problems = "; ".join(
-            f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}"
-            for err in exc.errors()[:5]
+            f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors()[:5]
         )
         raise AnalysisError(
             stage, f"response did not match the expected shape ({problems})"
@@ -82,8 +81,7 @@ def _attribution_is_consistent(original: list[dict[str, Any]], attributed: Any) 
     if not isinstance(attributed, list) or len(attributed) != len(original):
         return False
     return all(
-        isinstance(new, dict)
-        and (new.get("text") or "").strip() == (old.get("text") or "").strip()
+        isinstance(new, dict) and (new.get("text") or "").strip() == (old.get("text") or "").strip()
         for old, new in zip(original, attributed, strict=True)
     )
 
@@ -140,9 +138,7 @@ class CallAnalyzer:
             raise AnalysisError("transcription", str(exc)) from exc
 
         payload = (
-            raw
-            if isinstance(raw, (dict, list))
-            else _parse_json_object(raw, stage="transcription")
+            raw if isinstance(raw, (dict, list)) else _parse_json_object(raw, stage="transcription")
         )
         transcript = _validate(Transcript, payload, stage="transcription")
 
@@ -228,9 +224,7 @@ class CallAnalyzer:
             return []
 
 
-def apply_speaker_mappings(
-    transcript: Transcript, mappings: list[SpeakerMapping]
-) -> Transcript:
+def apply_speaker_mappings(transcript: Transcript, mappings: list[SpeakerMapping]) -> Transcript:
     """Return a copy of *transcript* with speaker labels renamed.
 
     Unmapped labels are left untouched, so a partial mapping degrades to

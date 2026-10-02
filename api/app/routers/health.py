@@ -58,6 +58,5 @@ async def test_database() -> list[dict[str, object]]:
     a real database.
     """
     return await db.fetch(
-        "SELECT id, name, date, duration, satisfaction, type "
-        "FROM calls ORDER BY id DESC LIMIT 50"
+        "SELECT id, name, date, duration, satisfaction, type FROM calls ORDER BY id DESC LIMIT 50"
     )

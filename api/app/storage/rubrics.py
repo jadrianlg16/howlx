@@ -68,9 +68,7 @@ async def active_body() -> str:
         return _cache or templates.DEFAULT_RUBRIC
 
     try:
-        row = await db.fetch_one(
-            "SELECT body FROM prompt_rubric WHERE is_active LIMIT 1"
-        )
+        row = await db.fetch_one("SELECT body FROM prompt_rubric WHERE is_active LIMIT 1")
         _cache = row["body"] if row else None
         _cache_loaded = True
     except Exception as exc:  # noqa: BLE001 - see docstring

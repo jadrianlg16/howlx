@@ -50,11 +50,7 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
     # whenever the chosen provider took no key, and it was written straight
     # over a working GEMINI_API_KEY — a truthy string, so it beat the
     # environment fallback too, and Gemini stayed broken until a restart.
-    if (
-        not incoming.api_key
-        or incoming.api_key.startswith("*")
-        or not incoming.effective_api_key
-    ):
+    if not incoming.api_key or incoming.api_key.startswith("*") or not incoming.effective_api_key:
         incoming.api_key = current.api_key
     # And a sentinel already sitting in the store is normalised away on the way
     # past, so a row written by an older build stops carrying one.
@@ -91,9 +87,7 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
                 )
             )
         except ProviderError as exc:
-            raise HTTPException(
-                status_code=400, detail=f"Transcription backend: {exc}"
-            ) from exc
+            raise HTTPException(status_code=400, detail=f"Transcription backend: {exc}") from exc
 
         if not transcriber.capabilities.audio_transcription:
             await transcriber.aclose()
@@ -170,9 +164,8 @@ async def list_provider_models(payload: dict[str, Any], _: AdminDep) -> dict[str
     # would fail the listing for a correctly configured provider, so the stored
     # one is used instead — the same rule POST /settings applies.
     if not api_key or api_key.startswith("*"):
-        api_key = (
-            settings_store.current.effective_api_key
-            or environment.default_api_key_for(provider_id)
+        api_key = settings_store.current.effective_api_key or environment.default_api_key_for(
+            provider_id
         )
 
     result = await discover_models(

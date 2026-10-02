@@ -221,6 +221,7 @@ class RuntimeSettings(BaseModel):
         Anyone who could reach the service could read the credential straight
         out of the response.
         """
+
         def mask(secret: str) -> str:
             tail = secret[-4:] if len(secret) > 4 else ""
             # ASCII, not a bullet: the masked value round-trips through the
@@ -371,8 +372,10 @@ class SettingsStore:
         if previous.ai_provider != settings.ai_provider or previous.llm_model != settings.llm_model:
             logger.info(
                 "AI configuration changed: %s/%s -> %s/%s",
-                previous.ai_provider, previous.llm_model,
-                settings.ai_provider, settings.llm_model,
+                previous.ai_provider,
+                previous.llm_model,
+                settings.ai_provider,
+                settings.llm_model,
             )
         return self._settings
 
