@@ -25,7 +25,7 @@ import {
 import { ReportSection } from "../reportSection";
 import TranscriptSection from "../transcriptSection";
 import { NotesPanel } from "../notesPanel";
-import { callToMarkdown, markdownFilename } from "@/app/utils/reportMarkdown";
+import { downloadMarkdown, downloadPdf } from "./reportExport";
 import { api } from "@/trpc/react";
 import toast from "react-hot-toast";
 
@@ -196,35 +196,18 @@ export const ReportDisplay: React.FC<Props> = ({
     createCall.mutate(payload);
   };
 
-  /**
-   * Download the whole call as Markdown.
-   *
-   * Everything the screen knows, in a format something else can read — which
-   * the PDF, being a rasterised picture of the DOM, never was. It also carries
-   * the two things that export could not reach: the transcript's timings and
-   * the reviewer's notes.
-   */
-  const handleDownloadMarkdown = () => {
-    const text = callToMarkdown({
-      title: reportTitle,
-      date: file?.date ?? "",
-      duration: file?.duration ?? "",
-      type: reportType,
-      report,
-      transcript,
-      notes: notes ?? [],
-    });
+  /** What the downloads need to know about this call. */
+  const exportedCall = () => ({
+    title: reportTitle,
+    date: file?.date ?? "",
+    duration: file?.duration ?? "",
+    type: reportType,
+    report,
+    transcript,
+  });
 
-    const url = URL.createObjectURL(
-      new Blob([text], { type: "text/markdown;charset=utf-8" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = markdownFilename(reportTitle);
-    link.click();
-    // Revoking immediately can race the download in some browsers; a tick is
-    // enough and the object is small.
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const handleDownloadMarkdown = () => {
+    downloadMarkdown(exportedCall(), notes ?? []);
     toast.success("Markdown descargado");
   };
 
@@ -232,82 +215,10 @@ export const ReportDisplay: React.FC<Props> = ({
     if (!contentRef.current) return;
     setIsDownloading(true);
     try {
-      const html2pdf = (await import("html2pdf.js")).default;
-      const element = contentRef.current;
-
-      /* clone so we can strip form controls -------------------------------- */
-      const cloned = element.cloneNode(true) as HTMLElement;
-      cloned
-        .querySelectorAll("button, select, input")
-        .forEach((n) => n.remove());
-
-      /* add header --------------------------------------------------------- */
-      // Built with textContent, never innerHTML: the title and the sentiment
-      // come from the model and the user, and html2pdf renders this subtree
-      // in the live document, where markup in them would run.
-      const line = (tag: string, style: string, text: string) => {
-        const node = document.createElement(tag);
-        node.setAttribute("style", style);
-        node.textContent = text;
-        return node;
-      };
-      const header = document.createElement("div");
-      header.append(
-        line(
-          "h1",
-          "font-size:24px;font-weight:bold;margin-bottom:8px;color:#111827;",
-          reportTitle,
-        ),
-        line(
-          "p",
-          "font-size:14px;color:#6b7280;margin-bottom:12px;",
-          `${TAB_LABELS[activeTab]} – Generado el ${new Date().toLocaleDateString("es-MX")}`,
-        ),
-      );
-      const meta = document.createElement("div");
-      meta.setAttribute(
-        "style",
-        "font-size:12px;color:#6b7280;margin-bottom:24px;",
-      );
-      meta.append(
-        line("div", "", `Fecha de llamada: ${formatCallDate(file?.date)}`),
-        line("div", "", `Duración: ${file?.duration ?? "—"}`),
-        line("div", "", `Tipo: ${reportType}`),
-        line("div", "", `Sentimiento: ${report?.sentiment ?? "—"}`),
-      );
-      header.append(
-        meta,
-        line(
-          "hr",
-          "margin-bottom:24px;border:0;border-top:1px solid #e5e7eb;",
-          "",
-        ),
-      );
-      cloned.insertBefore(header, cloned.firstChild);
-
-      /* generate ----------------------------------------------------------- */
-      const opt = {
-        margin: 0.75,
-        filename: `${reportTitle.replace(/[^a-z0-9]/gi, "_")}_${activeTab}_${
-          new Date().toISOString().split("T")[0]
-        }.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          letterRendering: true,
-          scrollY: -window.scrollY,
-        },
-        jsPDF: {
-          unit: "in",
-          format: "letter",
-          orientation: "portrait" as const,
-          compress: true,
-        },
-        pagebreak: { mode: ["avoid-all", "css", "legacy"] },
-      };
-
-      await html2pdf().set(opt).from(cloned).save();
+      await downloadPdf(contentRef.current, exportedCall(), {
+        key: activeTab,
+        label: TAB_LABELS[activeTab],
+      });
       toast.success("PDF descargado exitosamente");
     } catch (err) {
       console.error("Error generating PDF", err);
