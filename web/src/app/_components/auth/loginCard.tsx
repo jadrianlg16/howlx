@@ -8,6 +8,7 @@ import FormField from "./formField";
 import LoginWith from "./loginWith";
 import Button from "../button";
 import ErrorMessage from "./errorMessage";
+import { lockoutMessage, parseLockoutCode } from "@/app/utils/loginLockout";
 
 const LoginCard = () => {
   const searchParams = useSearchParams();
@@ -39,6 +40,13 @@ const LoginCard = () => {
       // next-auth reports a bad credential as `error` on the result; some
       // versions throw instead, which is why this is inside a try.
       if (!res || res.error) {
+        // Too many failures: the password was not even checked, so "wrong
+        // password" would be untrue, and the person needs to know to wait.
+        const waitSeconds = parseLockoutCode(res?.code);
+        if (waitSeconds !== null) {
+          setError(lockoutMessage(waitSeconds));
+          return;
+        }
         setError("Usuario o contraseña incorrectos");
         // The password is wrong far more often than the address, and clearing
         // both means retyping an email that was fine.

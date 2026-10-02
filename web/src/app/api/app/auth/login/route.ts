@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/server/db";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { clientAddress, loginGate } from "@/server/auth/loginThrottle";
+import { lockoutMessage } from "@/app/utils/loginLockout";
 
 /**
  * Token login for the iOS client.
@@ -15,6 +17,10 @@ import jwt from "jsonwebtoken";
  * distinguishable by response time even once the wording matched.
  *
  * One answer, one cost, either way.
+ *
+ * Attempts count against the same per-account and per-address limits as the
+ * browser's sign-in (server/auth/loginThrottle.ts); past them the answer is a
+ * 429 with Retry-After, before any password is checked.
  */
 
 /**
@@ -54,6 +60,21 @@ export async function POST(req: Request) {
       );
     }
 
+    const address = clientAddress(req.headers);
+    const gate = loginGate().check(email, address);
+    if (!gate.allowed) {
+      return NextResponse.json(
+        {
+          error: lockoutMessage(gate.retryAfterSeconds),
+          retryAfterSeconds: gate.retryAfterSeconds,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(gate.retryAfterSeconds) },
+        },
+      );
+    }
+
     const user = await db.user.findUnique({ where: { email } });
 
     const isValid = await bcrypt.compare(
@@ -61,8 +82,11 @@ export async function POST(req: Request) {
       user?.hashedPassword ?? NO_SUCH_USER_HASH,
     );
     if (!user?.hashedPassword || !isValid) {
+      loginGate().recordFailure(email, address);
       return NextResponse.json({ error: INVALID_CREDENTIALS }, { status: 401 });
     }
+
+    loginGate().recordSuccess(email);
 
     const token = jwt.sign(
       { id: user.id, email: user.email, name: user.name },

@@ -1,10 +1,16 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { type DefaultSession, type NextAuthConfig } from "next-auth";
+import {
+  CredentialsSignin,
+  type DefaultSession,
+  type NextAuthConfig,
+} from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { env } from "howl/env";
 import { db } from "howl/server/db";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
+import { clientAddress, loginGate } from "./loginThrottle";
+import { lockoutCode } from "@/app/utils/loginLockout";
 
 /**
  * Module augmentation for `next-auth` types. Allows us to add custom properties to the `session`
@@ -31,6 +37,18 @@ declare module "next-auth" {
  */
 const NO_SUCH_USER_HASH =
   "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
+/**
+ * A sign-in refused by the throttle, not by the password. The code is the
+ * one part of a credentials error next-auth hands to the browser; it carries
+ * the wait so the form can say how long.
+ */
+class TooManyAttempts extends CredentialsSignin {
+  constructor(retryAfterSeconds: number) {
+    super();
+    this.code = lockoutCode(retryAfterSeconds);
+  }
+}
 
 export const authConfig = {
   // Behind Docker / any reverse proxy the request host isn't one next-auth v5
@@ -64,13 +82,22 @@ export const authConfig = {
         },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) {
           throw new Error("Email o contraseña vacíos");
         }
 
+        // Before the lookup and the bcrypt compare: a refused attempt costs
+        // nothing and learns nothing. See loginThrottle.ts.
+        const email = credentials.email as string;
+        const address = clientAddress(request.headers);
+        const gate = loginGate().check(email, address);
+        if (!gate.allowed) {
+          throw new TooManyAttempts(gate.retryAfterSeconds);
+        }
+
         const user = await db.user.findUnique({
-          where: { email: credentials.email as string },
+          where: { email },
         });
 
         /**
@@ -94,9 +121,11 @@ export const authConfig = {
         );
 
         if (!user?.hashedPassword || !isValid) {
+          loginGate().recordFailure(email, address);
           throw new Error("Credenciales inválidas");
         }
 
+        loginGate().recordSuccess(email);
         return user;
       },
     }),
