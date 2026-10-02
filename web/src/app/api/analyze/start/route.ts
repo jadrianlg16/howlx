@@ -1,4 +1,6 @@
 import { auth } from "@/server/auth";
+import { db } from "@/server/db";
+import { consultantIdForUser } from "@/server/api/authz";
 import { NextResponse } from "next/server";
 
 /**
@@ -21,6 +23,9 @@ export const maxDuration = 300;
 
 const API_URL = process.env.HOWLX_API_URL ?? "http://localhost:8000";
 
+const NOT_ACTIVATED =
+  "Tu cuenta todavía no está activada: un administrador debe asignarte un rol antes de que puedas analizar llamadas.";
+
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) {
@@ -28,6 +33,13 @@ export async function POST(request: Request) {
       { error: "Authentication required" },
       { status: 401 },
     );
+  }
+
+  // An analysis spends model quota, and only a member of the organisation
+  // chart can save one. A new sign-up waits for an administrator to give it a
+  // role before it can use any AI feature, this one included.
+  if ((await consultantIdForUser(db, session.user.id)) === null) {
+    return NextResponse.json({ error: NOT_ACTIVATED }, { status: 403 });
   }
 
   const contentType = request.headers.get("content-type");
