@@ -191,6 +191,39 @@ class TestOpenAITranscriptionTimeout:
         assert await self._sent_timeout(900.0) == 900.0
 
 
+class TestGoogleModelDiscovery:
+    async def test_the_listing_is_fetched_off_the_event_loop_with_a_deadline(
+        self, gemini, monkeypatch
+    ):
+        """genai.list_models is a generator, so iterating it is what makes the
+        requests. Iterated on the event loop, it stalled the single worker."""
+        import threading
+
+        from app.providers import google as google_module
+
+        seen: dict = {}
+
+        def list_models(*, request_options=None):
+            seen["thread"] = threading.get_ident()
+            seen["request_options"] = request_options
+
+            class Entry:
+                name = "models/gemini-2.5-flash"
+                display_name = "Gemini 2.5 Flash"
+                supported_generation_methods = ("generateContent",)
+                input_token_limit = 1_048_576
+
+            yield Entry()
+
+        monkeypatch.setattr(google_module.genai, "list_models", list_models)
+
+        models = await gemini().list_models()
+
+        assert [m.id for m in models] == ["gemini-2.5-flash"]
+        assert seen["thread"] != threading.get_ident()
+        assert seen["request_options"] == {"timeout": google_module._DISCOVERY_TIMEOUT}
+
+
 class TestRequestTimeoutSetting:
     def test_the_environment_sets_the_timeout_for_every_request(self, monkeypatch):
         from app.config import Environment, SettingsStore

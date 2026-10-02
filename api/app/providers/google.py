@@ -59,6 +59,10 @@ _RETRYABLE_STATUS = (429, 500, 502, 503, 504)
 #: backoff either gives up too early or sleeps far longer than needed.
 _RETRY_HINT = re.compile(r"retry in ([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE)
 
+#: Deadline for listing models, which backs a button someone is waiting on.
+#: The same as the REST providers' discovery requests.
+_DISCOVERY_TIMEOUT = 20.0
+
 #: Never sleep longer than this for a single attempt, however large the hint.
 #: A free-tier daily quota reports a delay measured in hours; waiting is not a
 #: recovery, it is a hang.
@@ -335,8 +339,15 @@ class GoogleProvider(AIProvider):
         """
         await self._configured()
         try:
-            listing = await run_blocking(genai.list_models)
-            entries = list(listing)
+            # genai.list_models is a generator: calling it fetches nothing, and
+            # the pages arrive while it is iterated. So the iteration is what
+            # has to happen on the worker thread, or the requests run on the
+            # event loop and stall the whole service until Google answers.
+            entries = await run_blocking(
+                lambda: list(
+                    genai.list_models(request_options=self._request_options(_DISCOVERY_TIMEOUT))
+                )
+            )
         except Exception as exc:
             raise ProviderError(
                 f"Could not list models: {exc}", provider=self.name, model=self.model
