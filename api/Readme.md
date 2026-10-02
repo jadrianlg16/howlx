@@ -5,12 +5,12 @@ calls, the in-app help and the scoring rubric. Start at the
 [root README](../README.md) to run the stack; the AI design is documented in
 [docs/AI-ARCHITECTURE.md](../docs/AI-ARCHITECTURE.md).
 
-> **Note on history.** This file previously documented an Oracle Cloud setup
-> walkthrough and a standalone `api/docker-compose.yml`. Neither applies: no
-> application code has ever imported the `oci` SDK, and that compose file is
-> dead: it builds from `./app`, publishes 443, mounts `./.oci` and pins a
-> long-gone image tag. The root `docker-compose.yml` is the one that runs.
-> See [docs/MIGRATION.md](../docs/MIGRATION.md#oracle-cloud-a-private-key-for-a-hardcoded-string).
+> **Note on history.** Earlier versions of this file documented an Oracle Cloud
+> setup walkthrough and a standalone compose file for this service. Neither
+> applied: no application code ever imported the `oci` SDK, and that compose
+> file could not build. Both are gone; the root `docker-compose.yml` is the one
+> that runs. See
+> [docs/MIGRATION.md](../docs/MIGRATION.md#oracle-cloud-a-private-key-for-a-hardcoded-string).
 
 ## Running it
 
