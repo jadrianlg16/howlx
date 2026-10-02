@@ -134,10 +134,6 @@ export function DemoApp() {
       >
         {/* The workspace page itself, remounted to start over. */}
         <MainPage key={runKey} />
-
-        <span className="pointer-events-none absolute right-3 top-3 z-40 rounded-full border border-purple-200 bg-white/90 px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-primary shadow-sm backdrop-blur">
-          Demo · sample data · no server
-        </span>
       </div>
 
       {/* ---------------------------------------------------------------- */}
@@ -176,6 +172,11 @@ export function DemoApp() {
           </div>
 
           <div className="min-w-0 flex-1">
+            {/* In the demo's own chrome rather than over the workspace, where
+                it covered the assistant panel's title. */}
+            <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-light sm:text-[11px]">
+              Demo · sample data · no server
+            </p>
             <p className="text-sm leading-snug text-neutral-200 sm:text-[15px]">
               {tookOver
                 ? "Paused — you have the controls. Press play to resume the tour."
