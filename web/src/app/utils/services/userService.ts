@@ -37,7 +37,3 @@ export const getUserRole = async (): Promise<UserRoleData> => {
     throw error;
   }
 }
-
-export const isAdminOrSupervisor = (role: UserRole): boolean => {
-  return role === 'administrator' || role === 'supervisor';
-};

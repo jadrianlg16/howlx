@@ -1,11 +1,8 @@
-//root.ts
-import { postRouter } from "howl/server/api/routers/post";
 import { signupRouter } from "howl/server/api/routers/signup";
 import { createCallerFactory, createTRPCRouter } from "howl/server/api/trpc";
 import { feedbackRouter } from "./routers/feedback";
 import { companyRouter } from "./routers/company";
 import { clientRouter } from "./routers/companyClient";
-import { chatTestRouter } from "@/app/smartRecom/routers/chatTest";
 import { clientInsightRouter } from "@/app/smartRecom/routers/clientInsight";
 import { clientResolverRouter } from "@/app/smartRecom/routers/clientResolver";
 import { callRouter } from "./routers/calls";
@@ -15,18 +12,12 @@ import { userRouter } from "./routers/user";
 import { consultantRouter } from "./routers/consultant";
 import { feedbackManagerRouter } from "@/app/smartRecom/routers/feedbackManager";
 
-/**
- * This is the primary router for your server.
- *
- * All routers added in /api/routers should be manually added here.
- */
+/** Every tRPC router the app serves. A new router must be registered here. */
 export const appRouter = createTRPCRouter({
-  post: postRouter,
   signup: signupRouter,
   feedback: feedbackRouter,
   company: companyRouter,
   companyClient: clientRouter,
-  chatTest: chatTestRouter,
   clientInsight: clientInsightRouter,
   clientResolver: clientResolverRouter,
   calls: callRouter,
@@ -34,17 +25,15 @@ export const appRouter = createTRPCRouter({
   apiTokens: apiTokenRouter,
   user: userRouter,
   consultant: consultantRouter,
-  feedbackManager: feedbackManagerRouter, 
+  feedbackManager: feedbackManagerRouter,
 });
 
 // export type definition of API
 export type AppRouter = typeof appRouter;
 
 /**
- * Create a server-side caller for the tRPC API.
- * @example
- * const trpc = createCaller(createContext);
- * const res = await trpc.post.all();
- *       ^? Post[]
+ * A server-side caller, so a route handler can run the same procedures, with
+ * the same authorization, for a caller it has already identified. `/api/mcp`
+ * uses it for personal-token requests.
  */
 export const createCaller = createCallerFactory(appRouter);

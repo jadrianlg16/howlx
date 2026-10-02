@@ -24,7 +24,7 @@ interface AIInput {
  *
  * Called from tRPC procedures on the Node server, so it talks to the API
  * container directly rather than through the browser's `/backend/*` rewrite —
- * same reason `/api/analyze` does.
+ * as the upload route, `/api/analyze/start`, does.
  */
 
 const API_URL = process.env.HOWLX_API_URL ?? 'http://localhost:8000';

@@ -2,8 +2,7 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { generateClientInsight } from "howl/app/smartRecom/services/clientInsightService";
-import { mockClients } from "howl/app/smartRecom/data/mockClientDB";
-import { FileData, ClientInsightResponse } from '../models/types';
+import type { FileData } from '../models/types';
 
 export const clientInsightRouter = createTRPCRouter({
   getClientInsight: protectedProcedure
@@ -21,7 +20,6 @@ export const clientInsightRouter = createTRPCRouter({
           },
         }
       });
-      // const client = mockClients.find((c) => c.id === input.id);
       if (!client) throw new Error("Client not found");
 
       const callsFileData = client.calls.map((call) => ({

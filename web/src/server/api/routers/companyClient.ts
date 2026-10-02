@@ -35,16 +35,6 @@ export const clientRouter = createTRPCRouter({
             }
         }),
 
-    getByCompanyId: protectedProcedure
-        .input(z.number())
-        .query(async ({ctx, input}) => {
-            return ctx.db.client.findMany({
-                where: {
-                    company_id: input,
-                },
-            })
-        }),
-
     getById: protectedProcedure
         .input(z.number())
         .query(async ({ctx, input}) => {

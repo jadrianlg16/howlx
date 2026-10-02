@@ -45,10 +45,3 @@ export async function getUserRoleFromDb(userId: string): Promise<UserRoleData | 
     return null;
   }
 }
-
-/**
- * Verifica si un usuario tiene rol de administrador o supervisor
- */
-export function isAdminOrSupervisor(role: UserRole): boolean {
-  return role === "administrator" || role === "supervisor";
-}

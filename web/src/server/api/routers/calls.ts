@@ -5,43 +5,6 @@ import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { authorizeConsultantAccess, consultantIdForUser } from "../authz";
 
 export const callRouter = createTRPCRouter({
-
-  getByConsultantId: protectedProcedure
-  .query(async ({ ctx }) => {
-    const user = await ctx.db.user.findUnique({
-      where: {
-        id: ctx.session.user.id,
-      },
-      select: {
-        consultant: {
-          select: {
-            id: true,
-          }
-        }
-      }
-    });
-    const id = user?.consultant ? user.consultant[0]?.id : undefined;
-    if (!id) {
-      return [];
-    }
-
-    const calls = await ctx.db.calls.findMany({
-      where: {
-        consultant_id: id,
-      },
-      include: {
-        client: {
-          select: {
-            id: true,
-            firstname: true,
-            lastname: true,
-          }
-        }
-      }
-    });
-    return calls;
-  }),
-
   /**
    * The caller's own saved calls, newest first, for the workspace sidebar.
    *

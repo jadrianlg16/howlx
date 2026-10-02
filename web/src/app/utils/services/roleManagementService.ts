@@ -48,39 +48,3 @@ export const updateUserAccess = async (updateData: UserUpdateData): Promise<User
     throw new Error('Error al actualizar acceso de usuario');
   }
 };
-
-/**
- * Actualiza las asignaciones de supervisión
- */
-export const updateSupervisionAssignments = async (
-  supervisorId: number, 
-  supervisedIds: number[]
-): Promise<{success: boolean}> => {
-  try {
-    const response = await axios.put<{success: boolean}>('/api/roleManagement/supervision', {
-      supervisorId,
-      supervisedIds
-    });
-    return response.data;
-  } catch (error) {
-    console.error('Error al actualizar supervisiones:', error);
-    if (axios.isAxiosError(error) && error.response) {
-      throw new Error(error.response.data.error || 'Error al actualizar supervisiones');
-    }
-    throw new Error('Error al actualizar supervisiones');
-  }
-};
-
-/**
- * Verifica si un usuario tiene autorización para gestionar usuarios
- * (debe ser administrador)
- */
-export const checkManagementAuthorization = async (): Promise<boolean> => {
-  try {
-    const response = await axios.get<{authorized: boolean}>('/api/roleManagement/authorization');
-    return response.data.authorized;
-  } catch (error) {
-    console.error('Error al verificar autorización:', error);
-    return false;
-  }
-};

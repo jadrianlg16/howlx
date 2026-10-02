@@ -15,7 +15,6 @@ import NewCallModal from "@/app/_components/main/newCallModal";
 import toast from "react-hot-toast";
 import { ANALYSIS_STAGES } from "@/app/_components/main/analysisProgress";
 import { api } from "@/trpc/react";
-// import { generateDummyFiles } from "howl/app/_components/main/dummyData/dummyFiles"; // We can remove or keep
 
 export default function MainPage() {
   const MAX_STORED_FILES = 10; // Set maximum number of files to store

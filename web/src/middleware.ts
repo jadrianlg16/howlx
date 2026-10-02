@@ -80,6 +80,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   // Note that large uploads do NOT come through here: Next buffers a
   // middleware-matched body and caps its size, so recordings go via
-  // /api/analyze, which checks the session itself and streams onward.
+  // /api/analyze/start, which checks the session itself and streams onward.
   matcher: ["/backend/:path*"],
 };
