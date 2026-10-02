@@ -28,3 +28,6 @@ numpy==2.5.3
 
 # Audio container metadata (date and duration) in app/services/audio.py.
 mutagen==1.47.0
+
+# Encrypts the API keys saved from the settings page (app/storage/encryption.py).
+cryptography==50.0.2

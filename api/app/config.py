@@ -44,6 +44,8 @@ from .providers import (
     ProviderKind,
     get_spec,
 )
+from .storage import ai_settings
+from .storage.encryption import SecretBox
 
 logger = logging.getLogger(__name__)
 
@@ -212,7 +214,7 @@ class RuntimeSettings(BaseModel):
             timeout_seconds=timeout_seconds,
         )
 
-    def masked(self) -> "RuntimeSettings":
+    def masked(self) -> RuntimeSettings:
         """A copy safe to return over HTTP.
 
         ``GET /settings`` used to return the API key in full, unauthenticated.
@@ -269,6 +271,11 @@ class Environment:
         #: so the exposure is never a surprise.
         self.admin_token = os.getenv("HOWLX_ADMIN_TOKEN", "").strip()
 
+        #: Encrypts the API keys saved from the settings page before they are
+        #: stored. Optional: unset, they are stored as entered and startup
+        #: says so. See app/storage/encryption.py.
+        self.secret_key = os.getenv("HOWLX_SECRET_KEY", "").strip()
+
         self.log_level = os.getenv("LOG_LEVEL", "INFO").upper()
 
         #: Per-request ceiling for model calls, in seconds. Transcription keeps
@@ -290,6 +297,7 @@ class SettingsStore:
 
     def __init__(self, environment: Environment) -> None:
         self._environment = environment
+        self._box = SecretBox.from_secret(environment.secret_key)
         self._settings = RuntimeSettings(api_key=environment.gemini_api_key)
         #: False until :meth:`restore` has run, so the settings endpoint can
         #: tell the operator their configuration is live-but-not-durable rather
@@ -300,6 +308,11 @@ class SettingsStore:
     def current(self) -> RuntimeSettings:
         return self._settings
 
+    @property
+    def encrypts_keys(self) -> bool:
+        """Whether saved API keys are encrypted at rest."""
+        return self._box is not None
+
     async def restore(self) -> bool:
         """Load the stored configuration over the environment defaults.
 
@@ -308,20 +321,15 @@ class SettingsStore:
         warning rather than crashing the service: an unusable configuration
         should degrade to the defaults, which at least start.
         """
-        # Imported here, not at module scope: `storage` imports `providers`,
-        # and `providers` is imported by this module. A top-level import closes
-        # that loop and neither package can be loaded.
-        from .storage import ai_settings
+        stored = await ai_settings.load(self._box)
+        self.persistence_available = stored.readable
 
-        readable, stored = await ai_settings.load()
-        self.persistence_available = readable
-
-        if stored is None:
+        if stored.payload is None:
             # No row is not a failure — it only means nobody has saved yet.
             return False
 
         try:
-            settings = RuntimeSettings.model_validate(stored)
+            settings = RuntimeSettings.model_validate(stored.payload)
         except Exception as exc:  # noqa: BLE001 — a bad row must not stop start-up
             logger.warning("Stored AI settings are not valid, ignoring them: %s", exc)
             return False
@@ -338,13 +346,17 @@ class SettingsStore:
             settings.ai_provider,
             settings.llm_model or "(no model set)",
         )
+
+        # A row written before encryption was configured still holds its keys
+        # in plaintext. Rewriting it now, rather than at the next save, closes
+        # that window at the first start with a secret.
+        if stored.needs_rewrite and await self.persist():
+            logger.info("Encrypted the API keys in the stored AI settings")
         return True
 
     async def persist(self) -> bool:
         """Write the live configuration. Returns whether it will survive a restart."""
-        from .storage import ai_settings
-
-        saved = await ai_settings.save(self._settings.model_dump(mode="json"))
+        saved = await ai_settings.save(self._settings.model_dump(mode="json"), self._box)
         self.persistence_available = saved
         return saved
 

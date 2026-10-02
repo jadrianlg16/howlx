@@ -87,6 +87,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             ", ".join(gated),
         )
 
+    if not settings_store.encrypts_keys:
+        logger.warning(
+            "HOWLX_SECRET_KEY is not set: API keys saved from the AI settings page "
+            "are stored unencrypted in the ai_settings table."
+        )
+
     await embeddings.warm_up()
 
     try:
