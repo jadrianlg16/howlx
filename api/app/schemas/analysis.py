@@ -56,7 +56,7 @@ class TranscriptSegment(BaseModel):
         return _clean_label(value, fallback="UNKNOWN")
 
     @model_validator(mode="after")
-    def _end_not_before_start(self) -> "TranscriptSegment":
+    def _end_not_before_start(self) -> TranscriptSegment:
         # Equal timestamps are tolerated: some backends emit zero-length
         # segments for very short utterances, and dropping them loses words.
         if self.end < self.start:
@@ -99,9 +99,11 @@ class SpeakerMappings(BaseModel):
 class CallReport(BaseModel):
     """The structured analysis of a single call.
 
-    This is the contract between the Python service and the Next.js app — the
-    field names here are what ``analyzeCall/route.ts`` destructures, so
-    renaming one is a breaking change.
+    This is the contract between the Python service and the Next.js app. The
+    workspace (``reportDisplay.tsx``) renders and saves these fields, and the
+    token-authenticated ``analyzeCall`` route reads them by name off the
+    ``report`` key of the ``/upload`` response, so renaming one is a breaking
+    change.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -114,19 +116,13 @@ class CallReport(BaseModel):
     riskWords: Annotated[list[str], Field(max_length=50)] = []
     summary: str = Field(max_length=1500)
 
-    #: Agent performance, 0-5. Displayed directly in the UI
-    #: (``reportDisplay.tsx:392``).
+    #: Agent performance, 0-5. Shown in the report beside ``satisfaction``.
     rating: int = Field(ge=0, le=5)
 
-    #: Customer satisfaction, 0-10, and the field the rest of the product
-    #: actually measures: ``calls.satisfaction`` feeds every dashboard, and
-    #: ``callLogs/route.ts:83`` calls a call Positive at ``>= 7``.
-    #:
-    #: It was missing from this contract entirely. ``analyzeCall/route.ts:64``
-    #: has always read ``report.satisfaction``, got ``undefined`` every time,
-    #: and ``reportDisplay.tsx:170`` hardcoded ``satisfaction: 10`` on save — so
-    #: every stored call scored a flat 10 and the satisfaction charts were
-    #: plotting a constant.
+    #: Customer satisfaction, 0-10, and the score the rest of the product
+    #: measures: ``calls.satisfaction`` feeds the dashboards, and the call logs
+    #: count a call as Positive at ``>= 7``. Separate from ``rating`` because a
+    #: skilled agent can still leave a customer unhappy.
     satisfaction: int = Field(ge=0, le=10)
 
     category: Category

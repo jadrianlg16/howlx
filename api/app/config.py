@@ -229,10 +229,11 @@ class Environment:
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "").strip()
 
-        #: When set, mutating settings requires this bearer token. When unset,
-        #: the endpoints stay open — the service is not published to the host,
-        #: only reachable through the web app's /backend/* rewrite — but a
-        #: warning is logged at startup so the exposure is never a surprise.
+        #: When set, the endpoints that change the AI settings or the scoring
+        #: rubric require this bearer token. When unset they stay open — the
+        #: service is not published to the host, and the web app forwards them
+        #: only to administrators — but startup logs which endpoints are open,
+        #: so the exposure is never a surprise.
         self.admin_token = os.getenv("HOWLX_ADMIN_TOKEN", "").strip()
 
         self.log_level = os.getenv("LOG_LEVEL", "INFO").upper()

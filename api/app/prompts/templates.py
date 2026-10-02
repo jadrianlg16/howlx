@@ -33,7 +33,8 @@ ineffective.
 from __future__ import annotations
 
 import json
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from .contract import report_shape
 
@@ -178,9 +179,9 @@ def speaker_attribution_prompt(segments: Sequence[dict[str, Any]]) -> str:
     """Ask a text model to attribute already-timed segments to speakers.
 
     Used by the Whisper path, which produces accurate timings but no diarization.
-    The instruction to preserve text verbatim is enforced on the way back in
-    ``OpenAIProvider._attribution_is_consistent`` — if the model paraphrases,
-    the result is discarded rather than trusted.
+    The instruction to preserve text verbatim is enforced on the way back by
+    ``_attribution_is_consistent`` in :mod:`app.services.analysis`: if the
+    model paraphrases, the result is discarded rather than trusted.
     """
     return (
         "Below are transcript segments with timings but no speaker attribution.\n"
