@@ -64,7 +64,10 @@ const askAssistant = async (question: string, signal: { cancelled: boolean }) =>
   const field = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="Pregúntame algo..."]');
   if (!field) return;
 
-  field.focus();
+  // Never while the visitor is elsewhere: the demo is embedded in another
+  // page, and focusing a field here would pull focus into the iframe and
+  // scroll the host page back to it.
+  if (document.hasFocus()) field.focus({ preventScroll: true });
   for (let i = 1; i <= question.length; i += 1) {
     if (signal.cancelled) return;
     setControlledValue(field, question.slice(0, i));

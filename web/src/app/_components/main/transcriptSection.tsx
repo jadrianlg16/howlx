@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { StickyNote } from "lucide-react";
 import type { TranscriptEntry } from "@/app/utils/types/main";
 import { formatDurationFromSeconds } from "@/app/utils/dates";
+import { scrollWithin } from "@/app/utils/scrollWithin";
 
 /**
  * Colour per speaker.
@@ -92,10 +93,8 @@ const TranscriptSection = ({
       : indexAt(highlightSeconds);
 
   useEffect(() => {
-    highlightRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
+    // Within the report pane only, never the page around it.
+    scrollWithin(highlightRef.current, { block: "center" });
   }, [highlightSeconds]);
 
   return (

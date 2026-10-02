@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { HelpCircle, X, Send, ArrowRight, BookOpen } from "lucide-react";
 import { Markdown } from "@/app/_components/markdown";
+import { scrollToEnd } from "@/app/utils/scrollWithin";
 
 /**
  * Ask the application how to use the application.
@@ -59,7 +60,8 @@ export default function HelpBot() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Within the conversation only, never the page around it.
+    scrollToEnd(bottomRef.current);
   }, [turns, loading]);
 
   // Escape closes it, like every other panel a keyboard user expects to close.

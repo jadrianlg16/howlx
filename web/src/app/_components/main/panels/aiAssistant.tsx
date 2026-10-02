@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from "react";
 import { ChevronUp, User } from "lucide-react";
 import { ChatMessage } from "../chatMessage";
 import type { FileData } from "@/app/utils/types/main";
+import { scrollToEnd } from "@/app/utils/scrollWithin";
 
 interface Message {
   role: "user" | "assistant";
@@ -96,7 +97,9 @@ export const AiAssistant: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Within the message list only: scrollIntoView would also scroll a
+    // page that embeds this one (the demo in a portfolio).
+    scrollToEnd(bottomRef.current);
   }, [messages, loading]);
 
   useEffect(() => {
