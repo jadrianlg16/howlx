@@ -273,12 +273,18 @@ export function fakeDb(org: Org = defaultOrg()) {
 }
 
 /** The tRPC context a signed-in request would carry. */
-export function contextFor(db: PrismaClient, userId: string) {
-  const session = {
-    user: { id: userId },
-    expires: new Date(Date.now() + 60_000).toISOString(),
-  } as Session;
-  return { db, session, headers: new Headers() };
+export function contextFor(
+  db: PrismaClient,
+  userId: string | null,
+  headers: Headers = new Headers(),
+) {
+  const session = userId
+    ? ({
+        user: { id: userId },
+        expires: new Date(Date.now() + 60_000).toISOString(),
+      } as Session)
+    : null;
+  return { db, session, headers };
 }
 
 /** The tRPC error code a rejected call carries, or "RESOLVED". */

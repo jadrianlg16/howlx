@@ -26,8 +26,10 @@ const SignUpCard = () => {
       // every AI tool needs a `consultant` row, which only an administrator can
       // create — so "Registro exitoso" alone left the new user staring at raw
       // Spanish errors with no explanation.
+      // The same message whether the address was new or already had an
+      // account: the server no longer says which, so neither does the form.
       toast.success(
-        "Cuenta creada. Un administrador debe activarla antes de que puedas registrar llamadas.",
+        "Si el correo podía usarse, la cuenta quedó creada: inicia sesión. Un administrador debe activarla antes de que puedas registrar llamadas.",
         { duration: 8000 },
       );
       // Hand the address over so the login form is already filled in.
@@ -35,14 +37,10 @@ const SignUpCard = () => {
     },
     onError: (error) => {
       // The form is NOT cleared here. It used to be reset synchronously right
-      // after `mutate()`, before the request resolved, so the commonest failure
-      // — an address already registered — wiped the name and email the person
-      // had just typed and made them start over.
-      setProblems([
-        error.message === "User already exists"
-          ? "Ese correo ya está registrado. Inicia sesión."
-          : error.message,
-      ]);
+      // after `mutate()`, before the request resolved, so any failure — today
+      // most likely the per-network sign-up limit — wiped the name and email
+      // the person had just typed and made them start over.
+      setProblems([error.message]);
       toast.error("Error al registrar");
     },
   });

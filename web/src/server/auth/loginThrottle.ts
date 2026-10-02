@@ -1,5 +1,5 @@
 /**
- * Throttling for password sign-in.
+ * Throttling for password sign-in, and for account creation.
  *
  * Both ways to try a password — the browser's next-auth credentials provider
  * and the iOS client's `/api/app/auth/login` — go through {@link loginGate},
@@ -213,9 +213,24 @@ export class LoginGate {
   }
 }
 
+/**
+ * Sign-ups per client address. Every attempt counts, successful or not: the
+ * form is public, each attempt costs a bcrypt hash, and a flood of them is
+ * either account spam or a slow way to probe addresses. Ten an hour is far
+ * above what one person or office needs.
+ */
+export const SIGNUP_RULE: ThrottleRule = {
+  maxFailures: 10,
+  idleResetMs: 60 * MINUTE,
+  baseLockMs: 10 * MINUTE,
+  maxLockMs: 60 * MINUTE,
+};
+
 declare global {
   // eslint-disable-next-line no-var
   var _loginGate: LoginGate | undefined;
+  // eslint-disable-next-line no-var
+  var _signupThrottle: FailureThrottle | undefined;
 }
 
 /**
@@ -224,4 +239,9 @@ declare global {
  */
 export function loginGate(): LoginGate {
   return (globalThis._loginGate ??= new LoginGate());
+}
+
+/** The process's sign-up counts per client address, kept like the gate. */
+export function signupThrottle(): FailureThrottle {
+  return (globalThis._signupThrottle ??= new FailureThrottle(SIGNUP_RULE));
 }
