@@ -1,285 +1,419 @@
-<div align="center">
+# HowlX
 
-<img src="docs/media/brand.webp" alt="HowlX — powered by artificial intelligence" width="820">
+**Every support call, turned into intelligence.** Upload a customer-service
+call and get back a diarized transcript and a structured, schema-validated
+report you can question.
 
-**Every support call, turned into intelligence.**
+HowlX is a call-intelligence platform for customer-service teams. A consultant
+uploads or records a call; the system transcribes it with speaker diarization
+and writes a report: summary, coaching feedback, key topics, emotions,
+sentiment, risk words, a 0–5 agent rating and a 0–10 customer-satisfaction
+score. Reports are stored against a client, a company and a consultant, so
+supervisors get searchable call logs, dashboards and cross-call analysis
+instead of a folder of recordings nobody has time to listen to.
 
-</div>
+**[Live guided demo](https://www.adriangaona.dev/demos/howlx/)** (the real
+interface on sample data, no server behind it) ·
+**[Project page](https://www.adriangaona.dev/work/howlx)**
 
----
+![The call workspace: the analysed call's report in the centre, the assistant's grounded answer on the right, and the guided demo's caption bar at the bottom](docs/media/workspace.png)
 
-HowlX is a call-intelligence platform for a customer-service organisation. A
-consultant uploads or records a customer call; the system transcribes it with
-speaker diarization, then produces a structured report — summary, coaching
-feedback, key topics, emotions, sentiment, risk words, a 0–5 agent rating, a
-0–10 satisfaction score and a category. Reports are stored against a client,
-company and consultant, so the platform accumulates a searchable history that
-powers call logs, satisfaction dashboards and cross-call analytics.
+The interface is in Spanish; the demo's captions are in English.
 
-Built as a Tecnológico de Monterrey capstone with NEORIS Digital Consulting as
-industry partner, by a team of six. Awarded at EXP TEC.
+HowlX began as a Tecnológico de Monterrey capstone with NEORIS as the industry
+partner (see [Team](#team)). It originally ran across Vercel, Aiven, an Oracle
+Cloud sandbox and Pinecone; it now runs from one `docker compose up` with one
+API key. [docs/MIGRATION.md](docs/MIGRATION.md) records what each of those
+services was actually doing.
 
-Originally deployed across Vercel, Aiven, an Oracle Cloud sandbox and Pinecone.
-It now runs entirely from `docker compose up` on one API key — see
-**[docs/MIGRATION.md](docs/MIGRATION.md)** for what each of those services was
-actually doing, which in several cases turned out to be nothing.
+## Contents
 
-<img src="docs/media/home.webp" alt="Call workspace: transcript, AI-generated report, and the assistant panel">
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Engineering highlights](#engineering-highlights)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Tests and checks](#tests-and-checks)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Limitations](#limitations)
+- [Documentation](#documentation)
+- [Team](#team)
+- [License](#license)
+- [Author](#author)
 
-## What it does
+## Features
 
-**Capture** — upload an audio **or video** recording, or record in-browser. A
-Zoom, Teams or Meet export works directly: ffmpeg demuxes the audio track and
-re-encodes it to 16 kHz mono Opus before anything reaches a model, so an hour
-of speech travels as ~11MB instead of the size of the video it came from, and
-the MIME type a provider sees is never a guess. The recorder mixes microphone
-and system/tab audio through the Web Audio API, so both sides of a call are
-captured — and tells you when the shared screen carries no audio, which would
-otherwise record one side in silence.
-
-**Analyse** — the call is transcribed with speaker diarization, a second LLM
-pass renames `SPEAKER_00`/`SPEAKER_01` to Agent/Customer, and a third produces
-the structured report. Every response is parsed into a Pydantic model, and
-transcription or report failures **fail loudly** with a 502 rather than storing
-a placeholder. The speaker rename is the one stage allowed to degrade — it is
-cosmetic, so a failure keeps the raw `SPEAKER_00` labels and the upload
-proceeds.
-
-**Ask** — a per-call assistant answers questions grounded in that call's report
-*and* full transcript. (The landing page advertises follow-up email drafting;
-that is mock copy, not a shipped feature.)
-
-**Aggregate** — call logs with role-scoped visibility (consultants see their own
-calls, supervisors their supervisees, administrators everything), satisfaction
-dashboards per company, and client/company management.
-
-**Three AI tools** on top of the accumulated history:
-
-| Tool | What it does | Runs on |
-|---|---|---|
-| Deep Analysis | RAG Q&A across selected calls, answering with per-source relevance and the exact quoted speaker lines | the provider abstraction |
-| Client Insight | Fuzzy-matches a client name in chat, returns a pre-call briefing — summary, dominant emotion, top-3 topics, recommendation | the provider abstraction |
-| Feedback Manager | Per-consultant metrics over day/week/month with period-over-period deltas, charts, top-5 clients, and an AI-written coaching summary | metrics: SQL · summary: the provider abstraction |
-
-That third column used to matter: there were **two independent AI paths** — one
-through the Python provider abstraction, one constructing a Gemini client
-directly in TypeScript — so switching provider in the admin settings page
-changed the analysis pipeline and nothing else. There is one path now. Every
-feature above runs on whatever provider is configured, through `POST /generate`.
-See [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md).
-
-<img src="docs/media/devices.webp" alt="The AI Tools hub across desktop, laptop and phone">
-
-## Stack
-
-**web/** — Next.js 15 (App Router) on the T3 stack: React 18, TypeScript,
-Tailwind, Prisma 5, tRPC v11, next-auth v5. Sign in with email + password or
-Microsoft Entra ID SSO. A separate JWT REST surface at `/api/app/*` serves a
-SwiftUI iOS client.
-
-**api/** — FastAPI. Transcription, report generation, chat and RAG behind one
-provider interface. `google-generativeai` is the only vendor LLM SDK actually
-imported; OpenAI, Claude, Ollama and LM Studio are all spoken to over raw HTTP.
-
-**db** — Postgres 16 via the `pgvector/pgvector:pg16` image. The extension is
-enabled and ready, but no table has a vector column yet — retrieval currently
-ranks in memory. See [why](docs/MIGRATION.md#why-not-just-move-to-pgvector).
-
-### The AI layer in one table
-
-| | |
+| Upload, with progress by stage | The diarized transcript |
 |---|---|
-| **Providers** | Gemini · OpenAI · Claude · Ollama · LM Studio · any OpenAI-compatible endpoint |
-| **Switchable** | At runtime from the admin settings page, and persisted to the `ai_settings` table so a restart keeps it |
-| **Model lists** | Read from the backend on demand, not hardcoded — the settings page asks Ollama/LM Studio/OpenAI/Claude/Gemini what they actually have |
-| **Can transcribe** | Gemini and OpenAI only. The other four break uploads, and say so up front |
-| **Diarization** | Gemini: native, one multimodal pass. OpenAI: Whisper + a guarded second attribution call |
-| **Cost per upload** | 3 LLM calls on Gemini, 4 on OpenAI |
-| **Embeddings** | `intfloat/e5-small-v2`, baked into the image, loaded once per process |
-| **Retrieval** | Exact in-memory cosine similarity — normalised dot product, `argpartition` top-5. No vector database is queried |
-| **Chunking** | 3 transcript segments per chunk, 1 segment of overlap |
-| **Injection defence** | Structural fencing + schema validation. The old regex scrubber was removed — it was both [evadable and destructive](docs/AI-ARCHITECTURE.md#what-was-there-before-and-why-it-was-removed) |
+| ![The upload dialog at step 4 of 5, "Identificando a los participantes"](docs/media/upload-stages.png) | ![The Full Transcript tab, with Agente and Cliente turns and their timestamps](docs/media/transcript.png) |
 
-Full detail — the interface, the capability matrix, the retry behaviour, the RAG
-internals, the prompt layer and the known gaps — is in
-**[docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md)**.
+- **Capture.** Upload audio **or video** (a Zoom, Teams or Meet export works
+  as is), or record in the browser. The recorder mixes the microphone with tab
+  or system audio, so both sides of a call are captured, and warns when the
+  shared screen carries no audio.
+- **Staged analysis.** The upload runs as a background job and reports which
+  stage it is in: receiving, extracting audio, transcribing, naming the
+  speakers, writing the report. A failure names the stage and the reason; it
+  never stores a placeholder result.
+- **Diarized transcript.** Speaker turns with timings, relabelled from
+  `SPEAKER_00`/`SPEAKER_01` to the agent and the customer.
+- **A structured report.** Every field is validated against a Pydantic schema.
+  The scoring rubric is versioned configuration: an administrator edits it, and
+  a new version must pass a validation run on a real transcript before it can
+  be activated.
+- **Per-call assistant.** Answers questions from that call's report and full
+  transcript.
+- **Notes**, about the call as a whole or pinned to a moment in it, and export
+  of a call as **PDF or Markdown**.
+- **Logs, dashboards and clients.** Visibility is scoped by role: consultants
+  see their own calls, supervisors their team's, administrators everything.
+  The dashboard charts volume, satisfaction, categories and sentiment by
+  company and period.
+- **AI tools over the history.** Deep Analysis (questions across selected calls,
+  answered with cited transcript excerpts), Client Insight (a pre-call briefing
+  on a client) and the Feedback Manager (per-consultant metrics over a period,
+  with deltas and a written coaching summary).
+- **In-app help.** An assistant that answers questions about the app itself from
+  a written guide and offers to open the right screen.
+- **Six model backends**, switchable at runtime from the admin settings page:
+  Gemini, OpenAI, Claude, Ollama, LM Studio, or any OpenAI-compatible endpoint.
+  Transcription can use a different backend from analysis, including a local
+  Whisper service, so the audio never has to leave the machine.
+- **API tokens and an MCP server.** A user can create a personal token and
+  connect an AI assistant through [`mcp/`](mcp/README.md); it sees exactly what
+  that user can see.
+- **Sign-in** with email and password, or Microsoft Entra ID. The layout works
+  on a phone.
 
-## Running it locally
+## How it works
 
-```bash
-cp .env.example .env
+```mermaid
+flowchart LR
+    browser["Browser"] --> web["web: Next.js 15<br/>pages, tRPC, auth"]
+    mcp["mcp/ server"] -- "personal token" --> web
+    web --> db[("Postgres 16")]
+    web -- "allowlisted /backend/* rewrite<br/>and Node routes that authorize first" --> api["api: FastAPI"]
+    api --> db
+    api --> providers["Provider abstraction<br/>Gemini · OpenAI · Claude<br/>Ollama · LM Studio · custom"]
 ```
 
-Fill in three values — the rest have working defaults:
+Three containers: `web`, `api` and `db`, plus an optional local Whisper
+service. Only `web` publishes a port. The browser reaches the FastAPI service
+through the web origin, and only through routes the web app has decided to
+forward.
 
-| Variable | How to get it |
-|---|---|
-| `AUTH_SECRET` | `openssl rand -base64 32` |
-| `JWT_SECRET` | `openssl rand -base64 32` |
-| `GEMINI_API_KEY` | Free at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+**An upload, end to end.** The browser posts the file to `/api/analyze/start`,
+a Node route that checks the session and streams the body to FastAPI. FastAPI
+extracts the speech audio with ffmpeg (16 kHz mono Opus, about 11MB per hour),
+then, on the default Gemini setup, makes three model calls: transcription with
+diarization, a speaker relabelling pass, and the report. The browser polls for the stage until the
+report is ready, and the user saves it against a company and a client.
 
-Then:
+Key design decisions:
+
+- **Authorization lives in one place.** Every rule about who may see what
+  (consultant, supervisor, administrator, who supervises whom) is resolved from
+  the session in the web app. The Python service has no notion of identity, so
+  it is never published, and anything that needs authorization (retrieval over
+  call ids, admin settings) goes through a Node route that resolves the caller
+  first. The MCP endpoint reuses the same tRPC procedures instead of
+  reimplementing the rules.
+- **One AI path.** Every model call goes through one provider interface in
+  Python, including the TypeScript features, which call `POST /generate`. The
+  provider chosen in the settings page applies everywhere, and retries and
+  errors behave the same everywhere.
+- **No vector database.** Deep Analysis searches only the handful of calls the
+  user selected, so it embeds them per request and ranks with an exact
+  in-memory dot product. pgvector is enabled in the database for when the
+  corpus outgrows memory; no table uses it yet
+  ([why](docs/MIGRATION.md#why-not-just-move-to-pgvector)).
+- **Fail loudly.** A transcription or report failure is an error with a stage
+  and a reason. The original pipeline stored placeholder reports that then
+  counted in every dashboard average.
+
+The full design of the AI layer (the provider interface, the capability matrix,
+retries, the pipeline, retrieval, prompts and the injection defence) is in
+[docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md).
+
+## Engineering highlights
+
+- **Deny-by-default access to the AI service.**
+  [`web/src/middleware.ts`](web/src/middleware.ts) lets signed-in users reach
+  only `help/*`, `providers` and `chat` through the `/backend/*` rewrite;
+  everything else is refused with a 403 that names the route to use instead. A
+  new Python endpoint is unreachable from a browser until someone decides who
+  may call it. FastAPI's CORS list is empty, because nothing should arrive
+  cross-origin ([`api/app/main.py`](api/app/main.py)).
+- **A layered API with dependency injection.** `providers/` (model backends),
+  `services/` (the pipeline, retrieval, media), `routers/` (HTTP only) and
+  `storage/` (Postgres and the transcript cache).
+  [`api/app/dependencies.py`](api/app/dependencies.py) builds a provider per
+  request from the settings in force when the request arrived, so a settings
+  change cannot alter an analysis already running, and tests swap in a fake
+  provider without touching the network.
+- **Validated output that fails loudly.**
+  [`api/app/schemas/analysis.py`](api/app/schemas/analysis.py) rejects an
+  out-of-range score outright and coerces an unknown category, so a model that
+  has been talked into misbehaving cannot write a bad number into the
+  dashboards. [`api/app/services/analysis.py`](api/app/services/analysis.py)
+  raises instead of returning placeholders.
+- **Production-shaped containers.** [`web/Dockerfile`](web/Dockerfile) is a
+  multi-stage build that ships Next's standalone output and runs as a non-root
+  user. [`api/Dockerfile`](api/Dockerfile) installs CPU-only PyTorch and bakes
+  the embedding model into the image, so the first question is not a
+  90-second download.
+- **Strict types, and tests that need no services.** TypeScript runs in
+  `strict` mode with `noUncheckedIndexedAccess`
+  ([`web/tsconfig.json`](web/tsconfig.json)). The API's pytest suite (214 tests
+  on 2026-10-01) runs against in-memory fakes, with no database and no API key
+  (see [Tests and checks](#tests-and-checks)).
+
+## Tech stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Web | Next.js 15 (App Router), React 18, TypeScript, Tailwind | Server routes and the UI in one typed codebase |
+| Client–server API | tRPC v11, plus REST route handlers | End-to-end types for the app; plain HTTP where a route must stream or proxy |
+| Auth | next-auth v5 (email and password, Microsoft Entra ID) | Sessions for the web app. A separate JWT surface at `/api/app/*` serves an iOS client that is not in this repository |
+| Data | Postgres 16 (`pgvector/pgvector:pg16` image), Prisma 5 | One database for both services |
+| AI service | FastAPI, Pydantic 2, asyncpg | Python is where the speech, embedding and model tooling is |
+| Models | Gemini by default; OpenAI, Claude, Ollama, LM Studio, OpenAI-compatible | Only `google-generativeai` is a vendor SDK; the rest are spoken to over HTTP |
+| Retrieval | `intfloat/e5-small-v2` via sentence-transformers | Small enough to bake into the image and run on CPU |
+| Media | ffmpeg | Pulls the speech audio out of any audio or video upload |
+| Runtime | Docker Compose | The whole stack from one command |
+
+## Getting started
+
+**Prerequisites**
+
+- Docker with Compose v2, for the full stack.
+- A [Gemini API key](https://aistudio.google.com/apikey) for anything that calls
+  a model. The free tier is enough to try it.
+- Node.js 20 (the version the web image uses) to run the web checks, the demo or
+  the MCP server outside Docker.
+- Python 3.12 and ffmpeg to run the API tests.
+
+### Run the stack
 
 ```bash
+cp .env.example .env    # then set AUTH_SECRET (openssl rand -base64 32) and GEMINI_API_KEY
 docker compose up --build
 ```
 
-The app is at **http://localhost:5029**. The FastAPI service is not published to
-the host — the browser reaches it through the web origin at `/backend/*`. The
-Swagger page at `/backend/docs` renders but cannot load its schema, because
-FastAPI is built with no `root_path` and so points the browser at an absolute
-`/openapi.json` that the rewrite doesn't cover; `/backend/openapi.json` returns
-the spec directly.
+Open **http://localhost:5029** and sign in with the seeded administrator,
+`demo@howlx.local` / `demo1234`. **That account is for local development only.**
+It is created by `db/init/02-seed-demo.sql` along with sample companies, clients
+and three analysed calls; never deploy the seed to a reachable server. See
+[db/init/README.md](db/init/README.md).
 
-First build takes a while: it installs the CPU-only PyTorch wheel and bakes the
-embedding model into the image so the first RAG query isn't a 90-second stall.
+The first build takes a while: it installs CPU-only PyTorch and downloads the
+embedding model into the image.
 
-### If the demo login fails, you have a stale database volume
+FastAPI is not published to the host, and the web app forwards only an
+allowlist of its routes, so FastAPI's own `/docs` page is not reachable in this
+setup. The route table is in
+[docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md#the-endpoint-surface).
 
-Postgres runs `db/init` **only on an empty data directory**. A volume left
-behind by an earlier run — including one created before the seed and the three
-reconstructed functions existed — is silently reused, so the login fails, Logs
-is empty and `get_calls_by_range_v3` does not exist, with nothing on screen
-explaining why.
-
-Volumes are namespaced by compose project, so running this repo directly and
-running it from the Project Dashboard (`-p sidetool-howlx`) build two separate
-databases. To start clean:
+**If the sign-in fails or Logs is empty, you have a stale database volume.**
+Postgres runs `db/init` only on an empty data directory, so a volume left over
+from an older version is reused silently. Start clean (this deletes the
+project's database volume):
 
 ```bash
 docker compose down -v && docker compose up --build
 ```
 
-`down -v` deletes that project's database volume. Both launch paths also
-published 5029; set `WEB_PORT` in `.env` to run them side by side.
+**Free-tier quota is the first limit you will hit.** One upload costs three
+model calls, so a free key runs out after a handful of uploads. The default
+model is pinned to `gemini-2.5-flash` rather than a `-latest` alias for this
+reason ([details](docs/AI-ARCHITECTURE.md#why-the-default-model-is-pinned)).
 
-### Signing in
+### Optional: transcribe locally
 
-The database seeds a demo administrator:
-
-```
-demo@howlx.local / demo1234
-```
-
-Auth is not bypassed, and shouldn't be — every gated page resolves its role by
-looking up a `consultant` row for the session user, so a session without one is
-just as stuck. The seed creates that whole chain, plus six companies, six
-clients and three analysed calls so Logs, Call Analysis and the Feedback
-Manager have something to render. See [db/init/README.md](db/init/README.md).
-
-### Running transcription locally
-
-Transcription and analysis are separate backends. Left alone, one provider does
-both — the default, and what every earlier version did. Point them apart and
-the audio never leaves the machine:
+Transcription and analysis are separate backends. To keep the audio on your
+machine, start the optional Whisper service and download a model into it once:
 
 ```bash
 docker compose --profile local-whisper up -d
+docker compose exec whisper curl -X POST http://localhost:8000/v1/models/Systran/faster-whisper-small
 ```
 
-Then in **AI settings → Transcription backend**: provider `openai`, base URL
-`http://whisper:8000/v1`, model `Systran/faster-whisper-small`, and any
-non-empty API key. The service speaks OpenAI's `/v1/audio/transcriptions`, so
-no provider code is involved — it is the existing OpenAI-compatible client
-pointed somewhere else. Download a model into it once:
+Then, in the admin AI settings page under **Transcription backend**, choose
+provider `openai`, base URL `http://whisper:8000/v1`, model
+`Systran/faster-whisper-small` and any non-empty API key. What you give up is
+diarization: Whisper returns no speaker information, so the turns are inferred
+from the words by the analysis model.
+
+### Optional: the guided demo
+
+[`demo/`](demo/README.md) builds the call workspace as a static page with no
+server. It imports the real components from `web/src` and replaces only tRPC,
+next-auth, a few Next modules and three HTTP endpoints with fixtures, so it
+changes whenever the app does. Because it imports from `web/src`, the web
+dependencies must be installed first:
 
 ```bash
-curl -X POST http://localhost:8000/v1/models/Systran/faster-whisper-small
+cd web && npm ci
+cd ../demo && npm ci && npm run dev    # http://localhost:5173
 ```
 
-Measured on this machine, CPU only: 2:06 of Spanish in 22s, no API cost and no
-quota. **What you give up is diarization.** Whisper returns no speaker
-information at all, so the turns are inferred from the words afterwards by the
-analysis model — weaker than Gemini, which hears the voices. The settings page
-reports the two capabilities separately for exactly this reason.
+## Tests and checks
 
-### Free-tier quota is the first thing you'll hit
-
-One upload spends three model calls, so a free key runs out faster than you'd
-expect. The default model is pinned to `gemini-2.5-flash` rather than the
-`-latest` alias for exactly this reason: the alias resolves to a model whose
-free tier allows **20 requests a day**, which is about six uploads. The pinned
-default has a workable quota — [the
-reasoning](docs/AI-ARCHITECTURE.md#why-the-default-model-is-pinned) is worth
-reading before you switch it.
-
-### What works, and what's reconstructed
-
-Logging in, Logs, Clients, the call workspace and the Feedback Manager all work
-against the seeded data. Three database objects existed only in the production
-database and were **rebuilt from how their callers consume them**:
-`get_transcript_by_call_id` and `get_calls_by_range_v3` are both live and return
-correct shapes end to end — treat them as best-effort until they've met real
-data. The third, the `companies` view, is orphaned: its only consumer was
-deleted when the authorization holes were closed.
-
-Anything that calls an LLM (analysing a new upload, the assistant, RAG, Client
-Insight, the Feedback Manager summary) needs `GEMINI_API_KEY` set.
-
-### Tests
-
-No network, no database, no model downloads — everything runs against in-memory
-fakes. 74 test functions, 91 collected cases.
+**API** (Python 3.12). From `api/`:
 
 ```bash
-cd api && pip install -r requirements.txt -r requirements-dev.txt && pytest
+python3.12 -m venv .venv && source .venv/bin/activate    # Windows: py -3.12 -m venv .venv, then .venv\Scripts\activate
+pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements-dev.txt
+pytest
 ```
 
-They don't run inside the api container: `api/.dockerignore` deliberately keeps
-`tests/`, `pytest.ini` and `requirements-dev.txt` out of the runtime image.
+The suite covers the providers (message mapping, JSON mode, retries and
+backoff), the analysis pipeline and its schemas, prompt construction, retrieval,
+the rubric gate, media extraction, background-job tracking and the in-app guide.
+It uses in-memory fakes for the providers and the database, so it needs no API
+key and no Postgres. Two caveats: the in-app guide's tests load the real
+embedding model, so the first run downloads about 130MB from Hugging Face; and
+the two tests that shell out to ffmpeg skip when it is not on `PATH`. On Linux,
+installing CPU-only PyTorch first keeps pip from pulling the much larger CUDA
+build.
 
-## The workspace, without a server
-
-`demo/` builds the call workspace as a static page for embedding somewhere that
-has no database, no API key and no FastAPI service — a portfolio page, a slide,
-a link in a message.
-
-It is not a mock of the interface: the navigation bar and the workspace page are
-imported out of `web/src`, and only the four things underneath them that need a
-server are replaced — tRPC, next-auth, Next's own modules and the three HTTP
-endpoints, all aliased to fixtures in `demo/vite.config.ts`. When a component
-changes, the demo changes with it on the next build, because there is no second
-copy of it.
+**Web** (Node.js 20). From `web/`:
 
 ```bash
-cd demo && npm install && npm run dev
+npm ci
+SKIP_ENV_VALIDATION=1 npm run check    # next lint, then tsc --noEmit
+npm test                               # Jest
+SKIP_ENV_VALIDATION=1 npm run build
 ```
 
-A scripted tour drives it by clicking the same buttons a person would, and
-yields as soon as anyone touches the page. What it cannot do is think: no model
-runs, the analysed call is invented, and a question the tour did not script gets
-told so rather than a canned answer. See [demo/README.md](demo/README.md).
+`src/env.js` validates environment variables whenever Next loads its config, so
+lint and build need `SKIP_ENV_VALIDATION=1` outside Docker (the web Dockerfile
+sets it too). Run `tsc` through `npm run check` or after a build: it needs
+`next-env.d.ts`, which is generated by Next and not committed. The Jest tests
+cover the sign-in and sign-up forms, API-token minting and checking, and the
+Markdown export. Lint reports warnings but no errors.
+
+There is no CI. The tests are run by hand.
+
+## Configuration
+
+Copy `.env.example` to `.env`. Compose reads these:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AUTH_SECRET` | none (required) | Signs next-auth sessions. Compose refuses to start without it |
+| `GEMINI_API_KEY` | empty | The default model provider. Every AI feature needs it unless you switch provider |
+| `OPENAI_API_KEY` | empty | Only if you switch analysis or transcription to OpenAI |
+| `JWT_SECRET` | empty | Signs the tokens issued by `/api/app/auth/login` for the iOS client |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `howlx`, `howlx_local_dev`, `howlx` | Database credentials. Compose builds `DATABASE_URL` and the `DB_*` variables from them |
+| `WEB_PORT` | `5029` | Host port for the web app |
+| `SITE_URL` | `http://localhost:5029` | The public origin, also used as next-auth's `AUTH_URL`. Change it together with `WEB_PORT` |
+| `MAX_UPLOAD_MB` | `500` | Upload size ceiling |
+| `OLLAMA_BASE_URL` | empty | Where Ollama is when the settings page leaves the base URL blank. Unset, a containerised API uses `host.docker.internal:11434` |
+| `AUTH_MICROSOFT_ENTRA_ID_ID`, `_SECRET`, `_ISSUER` | empty | Optional Microsoft Entra ID sign-in |
+
+Model choice, keys for Claude or a custom endpoint, and the transcription
+backend are set at runtime on the admin AI settings page and stored in the
+`ai_settings` table, so they survive restarts. A few variables the API reads are
+not forwarded by `docker-compose.yml`; [api/Readme.md](api/Readme.md#configuration)
+lists them.
+
+## Project structure
+
+```text
+howlx/
+├── api/                    FastAPI service
+│   ├── app/
+│   │   ├── main.py         app factory, lifespan, CORS, router registration
+│   │   ├── config.py       environment and persisted runtime settings
+│   │   ├── dependencies.py per-request provider and analyzer, admin gate
+│   │   ├── providers/      six model backends behind one interface
+│   │   ├── services/       analysis pipeline, media extraction, RAG, embeddings, help
+│   │   ├── routers/        the HTTP endpoints
+│   │   ├── prompts/        prompt templates and the generated report contract
+│   │   ├── schemas/        Pydantic models for the pipeline
+│   │   ├── storage/        asyncpg pool, transcript cache, rubrics, AI settings
+│   │   └── help/           the in-app guide (Markdown, in Spanish)
+│   ├── tests/              pytest suite
+│   └── Dockerfile
+├── web/                    Next.js app
+│   ├── src/
+│   │   ├── app/            pages, components and route handlers (app/api/)
+│   │   │   └── smartRecom/ Client Insight, client resolver, Feedback Manager
+│   │   ├── server/         tRPC routers, authorization rules, next-auth config
+│   │   └── middleware.ts   the deny-by-default gate on /backend/*
+│   ├── prisma/             schema.prisma
+│   ├── tests/unit-jest/    Jest tests
+│   └── Dockerfile
+├── db/init/                Postgres bootstrap: schema, drift fixes, seed, feature tables
+├── demo/                   the call workspace as a static build on fixtures
+├── mcp/                    MCP server over personal API tokens
+├── docs/                   design notes and screenshots
+└── docker-compose.yml
+```
+
+## Limitations
+
+- **Not hardened for the open internet.** The FastAPI service has no
+  authentication of its own and relies on not being published. Its optional
+  admin token is not forwarded by `docker-compose.yml`, and sign-up is public.
+  Run it locally or behind a network you control.
+- **Keys entered in the settings page are stored as plain text** in the
+  `ai_settings` table. A database dump contains them.
+- **Background jobs live in process memory.** The API runs a single worker for
+  that reason, and a restart loses any analysis in flight.
+- **Uneven prompt-injection coverage.** The report pipeline fences transcripts
+  and validates every response; the per-call assistant and `/generate` are free
+  text with no fence. See
+  [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md#what-replaced-it).
+- **Diarization is model judgment** with no confidence score, and the local
+  Whisper path has none at all.
+- **Rebuilt database objects.** Three database objects existed only in the
+  original production database and were rebuilt from how their callers use
+  them, not from the originals. Treat them as best-effort until they meet real
+  data. See
+  [db/init/README.md](db/init/README.md#the-three-reconstructed-objects).
+- **Mock copy on the landing page.** It shows follow-up email drafting, which
+  is not a shipped feature.
+- **No maintained end-to-end tests.** The Cypress specs under
+  `web/tests/e2e-cypress` come from the original course project and are not
+  part of the documented checks.
 
 ## Documentation
 
 | Document | What it covers |
 |---|---|
-| [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md) | The AI layer as it is today: two AI paths, the provider interface and capability matrix, the analysis pipeline, RAG internals, prompts and schema validation, known gaps |
-| [docs/MIGRATION.md](docs/MIGRATION.md) | Cloud-era to self-hosted: what Pinecone, LangChain, OCI, the HF token and WhisperX actually did, and what replaced them |
-| [docs/STATE.md](docs/STATE.md) | Empirical walkthrough of what works, partly works and is broken, driven against a live instance |
-| [docs/AUDIT.md](docs/AUDIT.md) | Post-refactor bug inventory. Partly superseded — several findings are fixed |
-| [docs/ANALYSIS.md](docs/ANALYSIS.md) | The original import analysis. **Historical**: its file:line citations point at modules the refactor deleted |
-| [db/init/README.md](db/init/README.md) | Schema bootstrap, the demo seed, and the three reconstructed database objects |
+| [docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md) | The AI layer: the provider interface and capabilities, the analysis pipeline, retrieval, prompts and the injection defence, the endpoint surface, known gaps |
+| [docs/MIGRATION.md](docs/MIGRATION.md) | From managed cloud to self-hosted: what Pinecone, LangChain, Oracle Cloud, the Hugging Face token and WhisperX actually did, and what replaced them |
+| [docs/STATE.md](docs/STATE.md) | A dated walkthrough of what worked and what was broken, driven against a live instance, with the later fixes listed at the top |
+| [db/init/README.md](db/init/README.md) | The schema bootstrap, the seed, and the reconstructed database objects |
+| [api/Readme.md](api/Readme.md) · [web/README.md](web/README.md) | Notes specific to each service |
+| [demo/README.md](demo/README.md) · [mcp/README.md](mcp/README.md) | The static demo, and the MCP server |
 
-## Repo layout
+## Team
 
-```
-howlx/
-├── web/                Next.js 15 app
-│   ├── src/app/        routes, components, tRPC + REST handlers
-│   │   └── smartRecom/ Client Insight, Feedback Manager — the direct-Gemini path
-│   ├── prisma/         schema and migrations
-│   └── docs/           original course deliverables
-├── api/                FastAPI backend
-│   ├── app/
-│   │   ├── providers/  the six backends behind one interface
-│   │   ├── services/   analysis pipeline, RAG, embeddings, audio probing
-│   │   ├── routers/    the 15 HTTP endpoints
-│   │   ├── prompts/    every prompt the Python path sends
-│   │   ├── schemas/    Pydantic contracts for the analysis pipeline
-│   │   └── storage/    Postgres pool + the transcript cache
-│   └── tests/          pytest suite (no network, no DB)
-├── db/init/            Postgres bootstrap: schema, drift fixes, seed
-├── demo/               the workspace as a static build, with no server
-└── docs/               architecture, migration, audits, media
-```
+HowlX was built as a capstone project at Tecnológico de Monterrey, with
+**NEORIS** (Digital Consulting) as the industry partner, by a team of six:
+
+- Alejandra Coeto Sánchez
+- Diego de Jesús Esparza Ruiz
+- Jesús Adrián López Gaona
+- Luis Gerardo Juárez García
+- Mónica Soberón Zubía
+- Santiago De la Riva Juárez
+
+## License
+
+Copyright © 2025–2026 the HowlX team. All rights reserved. The source is public
+so it can be read and evaluated; no license is granted to reuse or redistribute
+it.
+
+Third-party components keep their own licenses, including the npm and PyPI
+dependencies, the `intfloat/e5-small-v2` embedding model (MIT) and the
+Alexandria typeface (SIL Open Font License).
+
+## Author
+
+**Adrián Gaona** · [adriangaona.dev](https://www.adriangaona.dev) · [LinkedIn](https://www.linkedin.com/in/jesus-lopez-95762b2b6) · [GitHub](https://github.com/jadrianlg16)
