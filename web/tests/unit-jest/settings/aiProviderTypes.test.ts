@@ -1,6 +1,7 @@
 import { expect, describe, it } from "@jest/globals";
 import {
   catalogueFromDetails,
+  errorDetail,
   keyFor,
   normaliseUrl,
   type AvailableKey,
@@ -108,5 +109,33 @@ describe("keyFor", () => {
       },
     ];
     expect(keyFor(ollamaKeys, "ollama", "", catalogue.ollama)).toBeDefined();
+  });
+});
+
+describe("errorDetail", () => {
+  it("returns a string detail as it is", () => {
+    expect(errorDetail({ detail: "No API key is saved for Custom" })).toBe(
+      "No API key is saved for Custom",
+    );
+  });
+
+  it("names the field for each validation error in a 422", () => {
+    const body = {
+      detail: [
+        {
+          loc: ["body", "max_tokens"],
+          msg: "Input should be less than or equal to 32000",
+        },
+        { loc: ["body", "temperature"], msg: "Input should be a valid number" },
+      ],
+    };
+    expect(errorDetail(body)).toBe(
+      "max_tokens: Input should be less than or equal to 32000; temperature: Input should be a valid number",
+    );
+  });
+
+  it("returns null when there is nothing to show", () => {
+    expect(errorDetail(null)).toBeNull();
+    expect(errorDetail({})).toBeNull();
   });
 });

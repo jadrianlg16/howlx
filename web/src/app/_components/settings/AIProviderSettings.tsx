@@ -14,6 +14,7 @@ import { AdvancedSettingsSection } from "./advancedSettingsSection";
 import {
   FALLBACK_PROVIDERS,
   catalogueFromDetails,
+  errorDetail,
   keyFor,
   type AppSettings,
   type AvailableKey,
@@ -250,7 +251,7 @@ const AIProviderSettings: React.FC = () => {
       if (!response.ok) {
         const detail = await response
           .json()
-          .then((body: { detail?: string }) => body?.detail)
+          .then(errorDetail)
           .catch(() => null);
         throw new Error(detail ?? `HTTP ${response.status}`);
       }
@@ -375,7 +376,7 @@ const AIProviderSettings: React.FC = () => {
       if (!response.ok) {
         const detail = await response
           .json()
-          .then((body: { detail?: string }) => body?.detail)
+          .then(errorDetail)
           .catch(() => null);
         throw new Error(
           detail ?? `Test request failed (HTTP ${response.status})`,
@@ -420,7 +421,7 @@ const AIProviderSettings: React.FC = () => {
       if (!response.ok) {
         const detail = await response
           .json()
-          .then((body: { detail?: string }) => body?.detail)
+          .then(errorDetail)
           .catch(() => null);
         throw new Error(
           detail ?? `Failed to save settings (HTTP ${response.status})`,

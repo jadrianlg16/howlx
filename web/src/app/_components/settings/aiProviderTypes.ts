@@ -225,3 +225,25 @@ export function keyFor(
     (key) => key.provider === provider && (key.base_url ?? null) === address,
   );
 }
+
+/**
+ * The message in a FastAPI error body. `detail` is a string for errors the API
+ * raises itself and a list of field errors when request validation fails (a
+ * 422), which would otherwise surface as "[object Object]".
+ */
+export function errorDetail(body: unknown): string | null {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const parts = detail.map((item: { loc?: unknown[]; msg?: string }) => {
+      const field = Array.isArray(item?.loc)
+        ? item.loc[item.loc.length - 1]
+        : null;
+      return field
+        ? `${String(field)}: ${item.msg ?? "invalid"}`
+        : (item?.msg ?? "invalid");
+    });
+    return parts.length ? parts.join("; ") : null;
+  }
+  return null;
+}
