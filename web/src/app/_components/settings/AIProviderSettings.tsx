@@ -14,7 +14,9 @@ import { AdvancedSettingsSection } from "./advancedSettingsSection";
 import {
   FALLBACK_PROVIDERS,
   catalogueFromDetails,
+  keyFor,
   type AppSettings,
+  type AvailableKey,
   type DiscoveredModel,
   type Discovery,
   type ProviderDetails,
@@ -23,6 +25,7 @@ import {
   type StatusKind,
   type TestProviderResponse,
 } from "./aiProviderTypes";
+import { ApiKeyField } from "./apiKeyField";
 import { ModelList } from "./modelList";
 import { StatusMessage } from "./statusMessage";
 import { TranscriptionBackendSection } from "./transcriptionBackendSection";
@@ -56,6 +59,8 @@ const AIProviderSettings: React.FC = () => {
   const [isSaveLoading, setIsSaveLoading] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
+  /** The backends the API holds a key for (`available_keys`). */
+  const [availableKeys, setAvailableKeys] = useState<AvailableKey[]>([]);
 
   /* ---------- Provider catalogue, served by the API ---------- */
   const [providerInfo, setProviderInfo] =
@@ -103,7 +108,13 @@ const AIProviderSettings: React.FC = () => {
       const response = await fetch(`/api/admin/settings`);
       if (!response.ok) throw new Error("Failed to load settings");
 
-      const loaded = (await response.json()) as Partial<AppSettings>;
+      // `available_keys` describes the stored keys; it is not a setting, and
+      // posting it back would be rejected.
+      const { available_keys, ...loaded } =
+        (await response.json()) as Partial<AppSettings> & {
+          available_keys?: AvailableKey[];
+        };
+      setAvailableKeys(available_keys ?? []);
       setSettings((prev) => ({
         ...prev,
         ...loaded,
@@ -152,6 +163,10 @@ const AIProviderSettings: React.FC = () => {
       // running — inside a container that is host.docker.internal, not
       // localhost.
       base_url: info?.needsBaseUrl ? (info.defaultBaseUrl ?? "") : "",
+      // Cleared: the field held the previous provider's (masked) key, which
+      // the API refuses for any other backend. Empty means "the key saved
+      // for the backend now selected", if there is one.
+      api_key: "",
       // Cleared, never carried across: a Gemini model id sent to OpenAI is a
       // 404 at the next upload, and Ollama has no name worth guessing.
       llm_model: info?.defaultModel ?? "",
@@ -169,6 +184,20 @@ const AIProviderSettings: React.FC = () => {
 
   const currentProviderInfo: ProviderInfo | null =
     providerInfo[settings.ai_provider] ?? null;
+
+  /** The key the API holds for the analysis backend now selected, if any. */
+  const currentKey = keyFor(
+    availableKeys,
+    settings.ai_provider,
+    settings.base_url,
+    currentProviderInfo ?? undefined,
+  );
+  const transcriptionKey = keyFor(
+    availableKeys,
+    settings.transcription_provider,
+    settings.transcription_base_url,
+    providerInfo[settings.transcription_provider],
+  );
 
   /** Models for the current provider: discovered if we have them, else suggestions. */
   const modelOptions: DiscoveredModel[] = useMemo(() => {
@@ -310,7 +339,7 @@ const AIProviderSettings: React.FC = () => {
         ? "Choose a model — press Refresh to list what this backend has."
         : "Enter a model name.";
     }
-    if (currentProviderInfo?.needsApiKey && !settings.api_key) {
+    if (currentProviderInfo?.needsApiKey && !settings.api_key && !currentKey) {
       return "This provider needs an API key.";
     }
     return null;
@@ -398,7 +427,22 @@ const AIProviderSettings: React.FC = () => {
         );
       }
 
-      const saved = (await response.json()) as { persisted?: boolean };
+      const saved = (await response.json()) as {
+        persisted?: boolean;
+        api_key?: string;
+        transcription_api_key?: string;
+        available_keys?: AvailableKey[];
+      };
+      // The response carries the saved keys masked, and which backends now
+      // have one, so the form shows what the API holds rather than what was
+      // typed.
+      if (saved.available_keys) setAvailableKeys(saved.available_keys);
+      setSettings((prev) => ({
+        ...prev,
+        api_key: saved.api_key ?? prev.api_key,
+        transcription_api_key:
+          saved.transcription_api_key ?? prev.transcription_api_key,
+      }));
       if (saved.persisted === false) {
         // Live but not durable: said out loud, because otherwise the loss
         // only shows after the next restart.
@@ -427,6 +471,38 @@ const AIProviderSettings: React.FC = () => {
     value: string | number,
   ) => {
     setSettings((prev) => ({ ...prev, [field]: value }));
+  };
+
+  /**
+   * A masked key stands for the key saved for one backend, so it cannot
+   * survive a change of backend: the provider handler clears it, and so do
+   * these on an address change. A key the administrator has just typed is
+   * kept, since it was typed for this form.
+   */
+  const handleBaseUrlChange = (value: string) => {
+    setSettings((prev) => ({
+      ...prev,
+      base_url: value,
+      api_key: prev.api_key.startsWith("*") ? "" : prev.api_key,
+    }));
+  };
+
+  const handleTranscriptionChange = (
+    field: keyof AppSettings,
+    value: string | number,
+  ) => {
+    setSettings((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === "transcription_provider") {
+        next.transcription_api_key = "";
+      } else if (
+        field === "transcription_base_url" &&
+        prev.transcription_api_key.startsWith("*")
+      ) {
+        next.transcription_api_key = "";
+      }
+      return next;
+    });
   };
 
   /** Number inputs hand back '' when cleared, and parseInt('') is NaN — which
@@ -524,24 +600,17 @@ const AIProviderSettings: React.FC = () => {
           </h2>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* API Key */}
-            {currentProviderInfo?.needsApiKey && (
-              <div>
-                <label
-                  htmlFor="api-key"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                  API Key *
-                </label>
-                <input
-                  id="api-key"
-                  type="password"
-                  value={settings.api_key}
-                  onChange={(e) => handleInputChange("api_key", e.target.value)}
-                  placeholder="Enter your API key"
-                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-green-500"
-                />
-              </div>
+            {/* API Key: required for some providers, optional for Custom and
+                LM Studio, absent for Ollama. */}
+            {currentProviderInfo?.acceptsApiKey && (
+              <ApiKeyField
+                id="api-key"
+                value={settings.api_key}
+                onChange={(value) => handleInputChange("api_key", value)}
+                required={currentProviderInfo.needsApiKey}
+                savedKey={currentKey}
+                ringClass="focus:ring-green-500"
+              />
             )}
 
             {/* Base URL */}
@@ -557,9 +626,7 @@ const AIProviderSettings: React.FC = () => {
                   id="base-url"
                   type="text"
                   value={settings.base_url}
-                  onChange={(e) =>
-                    handleInputChange("base_url", e.target.value)
-                  }
+                  onChange={(e) => handleBaseUrlChange(e.target.value)}
                   placeholder={
                     currentProviderInfo.defaultBaseUrl ?? "http://host:port"
                   }
@@ -698,7 +765,8 @@ const AIProviderSettings: React.FC = () => {
         <TranscriptionBackendSection
           settings={settings}
           providerInfo={providerInfo}
-          onChange={handleInputChange}
+          savedKey={transcriptionKey}
+          onChange={handleTranscriptionChange}
         />
 
         <AdvancedSettingsSection

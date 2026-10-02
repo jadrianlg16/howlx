@@ -1,12 +1,16 @@
 import type {
   AppSettings,
+  AvailableKey,
   ProviderInfo,
   SettingChange,
 } from "./aiProviderTypes";
+import { ApiKeyField } from "./apiKeyField";
 
 interface Props {
   settings: AppSettings;
   providerInfo: Record<string, ProviderInfo>;
+  /** The key the API holds for the selected transcription backend, if any. */
+  savedKey?: AvailableKey;
   onChange: SettingChange;
 }
 
@@ -21,6 +25,7 @@ interface Props {
 export function TranscriptionBackendSection({
   settings,
   providerInfo,
+  savedKey,
   onChange,
 }: Props) {
   return (
@@ -102,24 +107,17 @@ export function TranscriptionBackendSection({
               </p>
             </div>
 
-            <div>
-              <label
-                htmlFor="transcription-api-key"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                API Key
-              </label>
-              <input
-                id="transcription-api-key"
-                type="password"
-                value={settings.transcription_api_key}
-                onChange={(e) =>
-                  onChange("transcription_api_key", e.target.value)
-                }
-                placeholder="Un servicio local acepta cualquier valor"
-                className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
-              />
-            </div>
+            <ApiKeyField
+              id="transcription-api-key"
+              value={settings.transcription_api_key}
+              onChange={(value) => onChange("transcription_api_key", value)}
+              required={
+                providerInfo[settings.transcription_provider]?.needsApiKey ??
+                false
+              }
+              savedKey={savedKey}
+              ringClass="focus:ring-sky-500"
+            />
 
             <div className="rounded-lg border border-sky-100 bg-white/70 p-3 text-sm text-gray-600 md:col-span-2">
               {providerInfo[settings.transcription_provider]

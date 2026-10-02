@@ -32,7 +32,10 @@ export interface ProviderInfo {
   models: string[];
   supportsAudio: boolean;
   supportsDiarization: boolean;
+  /** The provider cannot work without a key. */
   needsApiKey: boolean;
+  /** The provider takes a key, required or not (Custom and LM Studio may). */
+  acceptsApiKey: boolean;
   needsBaseUrl: boolean;
   defaultBaseUrl?: string;
   baseUrlNote?: string;
@@ -74,6 +77,18 @@ export interface Discovery {
   baseUrl: string | null;
 }
 
+/**
+ * A backend the API holds a key for, from `available_keys` in
+ * `GET /settings`. No key material: only where the key belongs and whether it
+ * was saved from this page or comes from the server's environment.
+ */
+export interface AvailableKey {
+  provider: string;
+  /** Normalised; null for a provider that takes no base URL. */
+  base_url: string | null;
+  source: "saved" | "environment";
+}
+
 export type StatusKind = "success" | "error" | "info" | "warning";
 
 export interface Status {
@@ -95,6 +110,8 @@ export interface ProviderDetails {
   default_model: string;
   models: string[];
   requires_api_key: boolean;
+  /** Not sent by the API yet; see OPTIONAL_KEY_PROVIDERS. */
+  uses_api_key?: boolean;
   accepts_base_url: boolean;
   default_base_url?: string | null;
   base_url_note?: string;
@@ -118,11 +135,19 @@ export const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = {
     supportsAudio: true,
     supportsDiarization: true,
     needsApiKey: true,
+    acceptsApiKey: true,
     needsBaseUrl: false,
     supportsModelDiscovery: false,
     acceptsContextWindow: false,
   },
 };
+
+/**
+ * Providers that take an API key without requiring one. `GET /providers` does
+ * not report this (the registry's `uses_api_key`), so it is listed here and
+ * used only when the response leaves it out.
+ */
+const OPTIONAL_KEY_PROVIDERS = new Set(["lm_studio", "custom"]);
 
 /** The page's view of each provider in a `GET /providers` response. */
 export function catalogueFromDetails(
@@ -141,6 +166,9 @@ export function catalogueFromDetails(
       supportsAudio: provider.supports_audio,
       supportsDiarization: provider.supports_diarization ?? false,
       needsApiKey: provider.requires_api_key,
+      acceptsApiKey:
+        provider.requires_api_key ||
+        (provider.uses_api_key ?? OPTIONAL_KEY_PROVIDERS.has(provider.id)),
       needsBaseUrl: provider.accepts_base_url,
       defaultBaseUrl: provider.default_base_url ?? undefined,
       baseUrlNote: provider.base_url_note ?? undefined,
@@ -158,3 +186,42 @@ export const humanContext = (tokens: number | null): string => {
   if (!tokens || tokens <= 0) return "";
   return tokens >= 1000 ? `${Math.round(tokens / 1000)}k ctx` : `${tokens} ctx`;
 };
+
+/**
+ * One spelling per endpoint, the way the API keys its saved keys: lower-case
+ * scheme and host, no trailing slash, no fragment. Mirrors `normalise_url` in
+ * `api/app/credentials.py`.
+ */
+export function normaliseUrl(url: string): string {
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed);
+    const path = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.protocol}//${parsed.host}${path}${parsed.search}`;
+  } catch {
+    return trimmed.replace(/\/+$/, "");
+  }
+}
+
+/**
+ * The key the API holds for a provider at a base URL, if any.
+ *
+ * Keys are stored per backend: a provider, plus its address for providers that
+ * take one, where a blank address means the provider's default. So a saved
+ * Gemini key is never offered to a custom endpoint, and a key for one custom
+ * endpoint is not offered to another.
+ */
+export function keyFor(
+  keys: AvailableKey[],
+  provider: string,
+  baseUrl: string,
+  info: ProviderInfo | undefined,
+): AvailableKey | undefined {
+  if (!provider) return undefined;
+  const address = info?.needsBaseUrl
+    ? normaliseUrl(baseUrl.trim() || info.defaultBaseUrl || "") || null
+    : null;
+  return keys.find(
+    (key) => key.provider === provider && (key.base_url ?? null) === address,
+  );
+}
