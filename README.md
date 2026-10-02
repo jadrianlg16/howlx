@@ -289,8 +289,9 @@ SKIP_ENV_VALIDATION=1 npm run build
 `src/env.js` validates environment variables whenever Next loads its config, so
 the type check and the build need `SKIP_ENV_VALIDATION=1` outside Docker (the
 web Dockerfile sets it too). ESLint reports no errors and no warnings. The Jest
-tests cover the sign-in and sign-up forms, API-token minting and checking, and
-the Markdown export.
+tests cover the sign-in and sign-up forms, API-token minting and checking, the
+Markdown export, and how the AI settings page matches a provider and address
+to the key the API holds for it.
 
 **CI.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to
 `main` and on pull requests, with four jobs: **web** (the commands above),
