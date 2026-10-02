@@ -66,7 +66,10 @@ async function authorizeCall(
     select: { consultant_id: true },
   });
   if (!call) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Llamada no encontrada" });
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Llamada no encontrada",
+    });
   }
   await authorizeConsultantAccess(db, userId, call.consultant_id);
 }
@@ -106,11 +109,17 @@ export const notesRouter = createTRPCRouter({
     .input(z.number().int().positive())
     .query(async ({ ctx, input }) => {
       await authorizeCall(ctx.db, ctx.session.user.id, input);
-      const callerConsultantId = await requireConsultantId(ctx.db, ctx.session.user.id);
+      const callerConsultantId = await requireConsultantId(
+        ctx.db,
+        ctx.session.user.id,
+      );
 
       const notes = await ctx.db.call_note.findMany({
         where: { call_id: input },
-        orderBy: [{ anchor_seconds: { sort: "asc", nulls: "last" } }, { id: "asc" }],
+        orderBy: [
+          { anchor_seconds: { sort: "asc", nulls: "last" } },
+          { id: "asc" },
+        ],
         select: noteSelect,
       });
 
@@ -124,12 +133,21 @@ export const notesRouter = createTRPCRouter({
         body: z.string().trim().min(1).max(MAX_BODY_CHARS),
         // Null is the call-level note. Bounded above by a day, which no call
         // reaches, so a bad client cannot store a nonsense offset.
-        anchorSeconds: z.number().int().min(0).max(86_400).nullable().default(null),
+        anchorSeconds: z
+          .number()
+          .int()
+          .min(0)
+          .max(86_400)
+          .nullable()
+          .default(null),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       await authorizeCall(ctx.db, ctx.session.user.id, input.callId);
-      const callerConsultantId = await requireConsultantId(ctx.db, ctx.session.user.id);
+      const callerConsultantId = await requireConsultantId(
+        ctx.db,
+        ctx.session.user.id,
+      );
 
       const note = await ctx.db.call_note.create({
         data: {

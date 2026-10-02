@@ -1,9 +1,9 @@
 "use client";
 
-import React from 'react';
-import type { FileData } from '@/app/utils/types/main';
-import { api } from '@/trpc/react';
-import { formatCallDate } from '@/app/utils/dates';
+import React from "react";
+import type { FileData } from "@/app/utils/types/main";
+import { api } from "@/trpc/react";
+import { formatCallDate } from "@/app/utils/dates";
 
 interface Props {
   files: FileData[];
@@ -36,26 +36,29 @@ export const CallSideBar: React.FC<Props> = ({
   openSavedCallId,
   loadingSavedCallId,
 }) => {
-  const { data: savedCalls, isLoading } = api.calls.getRecentForWorkspace.useQuery();
+  const { data: savedCalls, isLoading } =
+    api.calls.getRecentForWorkspace.useQuery();
 
   const hasNothing = files.length === 0 && (savedCalls?.length ?? 0) === 0;
 
   return (
-    <div className="bg-white flex flex-col h-full">
-      <div className="py-3 px-4 border-b border-t border-gray-200">
-        <h2 className="text-md font-medium text-gray-800">Historial de llamadas</h2>
+    <div className="flex h-full flex-col bg-white">
+      <div className="border-b border-t border-gray-200 px-4 py-3">
+        <h2 className="text-md font-medium text-gray-800">
+          Historial de llamadas
+        </h2>
       </div>
 
       <div className="px-4 py-3">
         <button
           onClick={onAddNewFile}
-          className="mx-auto py-2 px-4 border border-gray-300 rounded-md flex items-center justify-center text-sm text-gray-700 hover:bg-gray-50 max-w-xs w-full"
+          className="mx-auto flex w-full max-w-xs items-center justify-center rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
         >
           <span className="mr-1 text-sm">+</span> Agregar nueva llamada
         </button>
       </div>
 
-      <div className="overflow-y-auto flex-1">
+      <div className="flex-1 overflow-y-auto">
         {files.length > 0 && (
           <>
             <div className="px-4 py-2 text-xs text-gray-500">Esta sesión</div>
@@ -63,12 +66,16 @@ export const CallSideBar: React.FC<Props> = ({
               <div
                 key={file.id}
                 onClick={() => onSelectFile(index)}
-                className={`py-3 px-4 border-b border-gray-100 cursor-pointer hover:bg-purple-50 ${
-                  selectedFileIndex === index && openSavedCallId === null ? 'bg-purple-100' : ''
+                className={`cursor-pointer border-b border-gray-100 px-4 py-3 hover:bg-purple-50 ${
+                  selectedFileIndex === index && openSavedCallId === null
+                    ? "bg-purple-100"
+                    : ""
                 }`}
               >
                 <div className="text-sm font-medium">{file.name}</div>
-                <div className="text-xs text-gray-500">{file.type || 'Sin categoría'}</div>
+                <div className="text-xs text-gray-500">
+                  {file.type || "Sin categoría"}
+                </div>
               </div>
             ))}
           </>
@@ -81,18 +88,20 @@ export const CallSideBar: React.FC<Props> = ({
               <div
                 key={call.id}
                 onClick={() => onOpenSavedCall(call.id)}
-                className={`py-3 px-4 border-b border-gray-100 cursor-pointer hover:bg-purple-50 ${
-                  openSavedCallId === call.id ? 'bg-purple-100' : ''
+                className={`cursor-pointer border-b border-gray-100 px-4 py-3 hover:bg-purple-50 ${
+                  openSavedCallId === call.id ? "bg-purple-100" : ""
                 }`}
               >
                 <div className="text-sm font-medium">
-                  {call.name ?? 'Llamada guardada'}
+                  {call.name ?? "Llamada guardada"}
                   {loadingSavedCallId === call.id && (
-                    <span className="ml-2 text-xs text-gray-400">abriendo…</span>
+                    <span className="ml-2 text-xs text-gray-400">
+                      abriendo…
+                    </span>
                   )}
                 </div>
                 <div className="text-xs text-gray-500">
-                  {formatCallDate(call.date)} · {call.type || 'Sin categoría'}
+                  {formatCallDate(call.date)} · {call.type || "Sin categoría"}
                 </div>
               </div>
             ))}
@@ -100,14 +109,14 @@ export const CallSideBar: React.FC<Props> = ({
         )}
 
         {hasNothing && !isLoading && (
-          <div className="px-4 py-6 text-xs text-gray-500 text-center">
+          <div className="px-4 py-6 text-center text-xs text-gray-500">
             Todavía no has analizado ni guardado ninguna llamada.
           </div>
         )}
       </div>
 
       {files.length > 0 && (
-        <div className="px-4 py-3 mt-auto text-xs text-gray-500 text-center">
+        <div className="mt-auto px-4 py-3 text-center text-xs text-gray-500">
           Guarda cada llamada desde su reporte, eligiendo empresa y cliente.
         </div>
       )}

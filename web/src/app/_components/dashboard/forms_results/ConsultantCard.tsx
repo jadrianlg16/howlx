@@ -30,27 +30,27 @@ export default function ConsultantCard({
   const visibleComments = comments.slice(start, start + COMMENTS_PER_PAGE);
 
   return (
-    <div className="bg-white border rounded-lg shadow-md p-6">
+    <div className="rounded-lg border bg-white p-6 shadow-md">
       <div className="mb-4">
         <h3 className="text-xl font-semibold text-gray-800">
           {consultant.firstname} {consultant.lastname}
         </h3>
         <p className="text-sm text-gray-600">{consultant.email}</p>
-        <p className="text-sm text-gray-700 mt-1">
+        <p className="mt-1 text-sm text-gray-700">
           ⭐ {consultant.rating ?? "N/A"} / 5.0
         </p>
       </div>
 
-      <div className="space-y-3 mt-4">
+      <div className="mt-4 space-y-3">
         {visibleComments.map((comment, i) => (
           <CommentItem key={i} comment={comment} />
         ))}
       </div>
 
       {totalPages > 1 && (
-        <div className="flex justify-center items-center gap-2 mt-4">
+        <div className="mt-4 flex items-center justify-center gap-2">
           <button
-            className="px-3 py-1 border rounded text-sm bg-gray-100 hover:bg-gray-200"
+            className="rounded border bg-gray-100 px-3 py-1 text-sm hover:bg-gray-200"
             onClick={() => onPageChange(Math.max(currentPage - 1, 1))}
             disabled={currentPage === 1}
           >
@@ -60,7 +60,7 @@ export default function ConsultantCard({
             Página {currentPage} de {totalPages}
           </span>
           <button
-            className="px-3 py-1 border rounded text-sm bg-gray-100 hover:bg-gray-200"
+            className="rounded border bg-gray-100 px-3 py-1 text-sm hover:bg-gray-200"
             onClick={() => onPageChange(Math.min(currentPage + 1, totalPages))}
             disabled={currentPage === totalPages}
           >

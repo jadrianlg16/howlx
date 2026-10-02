@@ -1,7 +1,7 @@
-'use client'
+"use client";
 
-import { useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import SignUpCard from "@/app/_components/auth/signupCard";
 import LoginCard from "@/app/_components/auth/loginCard";
 
@@ -14,10 +14,10 @@ import LoginCard from "@/app/_components/auth/loginCard";
  */
 function AuthContent() {
   const searchParams = useSearchParams();
-  const login = searchParams.get('mode') === "login";
+  const login = searchParams.get("mode") === "login";
 
   return (
-    <div className="min-h-screen bg-bg-dark flex justify-center items-center p-4 py-10">
+    <div className="flex min-h-screen items-center justify-center bg-bg-dark p-4 py-10">
       {login ? <LoginCard /> : <SignUpCard />}
     </div>
   );
@@ -27,7 +27,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-bg-dark flex justify-center items-center">
+        <div className="flex min-h-screen items-center justify-center bg-bg-dark">
           Loading...
         </div>
       }

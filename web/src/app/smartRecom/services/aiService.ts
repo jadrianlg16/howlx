@@ -27,26 +27,30 @@ interface AIInput {
  * as the upload route, `/api/analyze/start`, does.
  */
 
-const API_URL = process.env.HOWLX_API_URL ?? 'http://localhost:8000';
+const API_URL = process.env.HOWLX_API_URL ?? "http://localhost:8000";
 
 /** Raised so callers can decide what to show; never swallowed into prose. */
 export class AIServiceError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
-    this.name = 'AIServiceError';
+    this.name = "AIServiceError";
   }
 }
 
 /** A model call can legitimately take a while; a hung one should not. */
 const REQUEST_TIMEOUT_MS = 120_000;
 
-export async function askAI({ systemPrompt, context, question }: AIInput): Promise<string> {
+export async function askAI({
+  systemPrompt,
+  context,
+  question,
+}: AIInput): Promise<string> {
   let response: Response;
 
   try {
     response = await fetch(`${API_URL}/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         system_prompt: systemPrompt,
         // Trimmed at the same 5,000 characters as before: these prompts carry
@@ -59,8 +63,10 @@ export async function askAI({ systemPrompt, context, question }: AIInput): Promi
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    console.error('Could not reach the analysis service:', detail);
-    throw new AIServiceError(`The analysis service is unreachable: ${detail}`, { cause: error });
+    console.error("Could not reach the analysis service:", detail);
+    throw new AIServiceError(`The analysis service is unreachable: ${detail}`, {
+      cause: error,
+    });
   }
 
   if (!response.ok) {
@@ -78,13 +84,13 @@ export async function askAI({ systemPrompt, context, question }: AIInput): Promi
       .catch(() => null);
 
     const described =
-      typeof detail === 'string'
+      typeof detail === "string"
         ? detail
         : detail
           ? JSON.stringify(detail)
           : `The AI provider rejected the request (HTTP ${response.status})`;
 
-    console.error('askAI failed', {
+    console.error("askAI failed", {
       status: response.status,
       detail: described,
       // Lengths, not contents: these prompts carry customer conversations.
@@ -98,7 +104,7 @@ export async function askAI({ systemPrompt, context, question }: AIInput): Promi
 
   const { text } = (await response.json()) as { text?: string };
   if (!text) {
-    throw new AIServiceError('The model returned no content.');
+    throw new AIServiceError("The model returned no content.");
   }
 
   return text;

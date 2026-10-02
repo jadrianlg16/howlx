@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Spinner from "../../spinner";
 import ConsultantCard from "./ConsultantCard";
 
-
 type Consultant = {
   id: number;
   firstname: string;
@@ -25,12 +24,21 @@ type ConsultantFeedbackGroup = {
 };
 
 export default function FormsResults() {
-  const [selectedConsultantId, setSelectedConsultantId] = useState<number | undefined>(undefined);
-  const [consultantPages, setConsultantPages] = useState<Record<number, number>>({});
+  const [selectedConsultantId, setSelectedConsultantId] = useState<
+    number | undefined
+  >(undefined);
+  const [consultantPages, setConsultantPages] = useState<
+    Record<number, number>
+  >({});
 
-  const { data: consultantList, isLoading: loadingConsultants } = api.consultant.getAll.useQuery();
-  const { data: results, isLoading, error } = api.feedback.getAll.useQuery(
-    selectedConsultantId ? { consultantId: selectedConsultantId } : {}
+  const { data: consultantList, isLoading: loadingConsultants } =
+    api.consultant.getAll.useQuery();
+  const {
+    data: results,
+    isLoading,
+    error,
+  } = api.feedback.getAll.useQuery(
+    selectedConsultantId ? { consultantId: selectedConsultantId } : {},
   );
 
   useEffect(() => {
@@ -38,50 +46,67 @@ export default function FormsResults() {
   }, [results]);
 
   if (isLoading || loadingConsultants) return <Spinner />;
-  if (error) return <div className="text-center text-red-500">Error: {error.message}</div>;
+  if (error)
+    return (
+      <div className="text-center text-red-500">Error: {error.message}</div>
+    );
 
-  const groupedByConsultant = results?.reduce((acc: Record<number, ConsultantFeedbackGroup>, feedback) => {
-    const consultant = feedback.consultant;
-    const id = consultant?.id;
-    if (!consultant || id == null) return acc;
-    const key = `${feedback.consultant_feedback}-${feedback.timestamp}`;
+  const groupedByConsultant = results?.reduce(
+    (acc: Record<number, ConsultantFeedbackGroup>, feedback) => {
+      const consultant = feedback.consultant;
+      const id = consultant?.id;
+      if (!consultant || id == null) return acc;
+      const key = `${feedback.consultant_feedback}-${feedback.timestamp}`;
 
-    if (!acc[id]) {
-      acc[id] = {
-        consultant: {
-          ...consultant,
-          rating: consultant.rating ?? 0, // ensure number
-        },
-        seen: new Set<string>(),
-        comments: [],
-      };
-    }
+      if (!acc[id]) {
+        acc[id] = {
+          consultant: {
+            ...consultant,
+            rating: consultant.rating ?? 0, // ensure number
+          },
+          seen: new Set<string>(),
+          comments: [],
+        };
+      }
 
-    if (!acc[id].seen.has(key)) {
-      acc[id].comments.push({
-        client: feedback.client ?? null,
-        feedback: feedback.consultant_feedback ?? '',
-        timestamp: feedback.timestamp instanceof Date ? feedback.timestamp.toISOString() : String(feedback.timestamp),
-      });
-      acc[id].seen.add(key);
-    }
+      if (!acc[id].seen.has(key)) {
+        acc[id].comments.push({
+          client: feedback.client ?? null,
+          feedback: feedback.consultant_feedback ?? "",
+          timestamp:
+            feedback.timestamp instanceof Date
+              ? feedback.timestamp.toISOString()
+              : String(feedback.timestamp),
+        });
+        acc[id].seen.add(key);
+      }
 
-    return acc;
-  }, {});
+      return acc;
+    },
+    {},
+  );
 
   return (
-    <div className="w-full px-4 sm:px-8 my-10">
-      <h2 className="text-2xl font-semibold mb-6 text-center text-gray-800">Comentarios de encuestas</h2>
+    <div className="my-10 w-full px-4 sm:px-8">
+      <h2 className="mb-6 text-center text-2xl font-semibold text-gray-800">
+        Comentarios de encuestas
+      </h2>
 
-      <div className="flex justify-center mb-8">
+      <div className="mb-8 flex justify-center">
         <select
-          className="border rounded px-3 py-1"
-          onChange={e => setSelectedConsultantId(e.target.value === "" ? undefined : parseInt(e.target.value))}
+          className="rounded border px-3 py-1"
+          onChange={(e) =>
+            setSelectedConsultantId(
+              e.target.value === "" ? undefined : parseInt(e.target.value),
+            )
+          }
           value={selectedConsultantId ?? ""}
         >
           <option value="">Todos</option>
-          {consultantList?.map(c => (
-            <option key={c.id} value={c.id}>{c.firstname} {c.lastname}</option>
+          {consultantList?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.firstname} {c.lastname}
+            </option>
           ))}
         </select>
       </div>
@@ -93,9 +118,10 @@ export default function FormsResults() {
         heading, a dropdown and permanent blank space, re-querying every ten
         seconds. Say so instead.
       */}
-      {(!groupedByConsultant || Object.keys(groupedByConsultant).length === 0) && (
+      {(!groupedByConsultant ||
+        Object.keys(groupedByConsultant).length === 0) && (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-8 text-center">
-          <p className="text-gray-700 font-medium mb-1">
+          <p className="mb-1 font-medium text-gray-700">
             Todavía no hay comentarios de encuestas
           </p>
           <p className="text-sm text-gray-500">
@@ -115,7 +141,10 @@ export default function FormsResults() {
               comments={comments}
               currentPage={consultantPages[consultant.id] ?? 1}
               onPageChange={(newPage) =>
-                setConsultantPages((pages) => ({ ...pages, [consultant.id]: newPage }))
+                setConsultantPages((pages) => ({
+                  ...pages,
+                  [consultant.id]: newPage,
+                }))
               }
             />
           ))}

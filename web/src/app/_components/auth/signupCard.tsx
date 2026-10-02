@@ -8,7 +8,10 @@ import FormField from "./formField";
 import LoginWith from "./loginWith";
 import Button from "../button";
 import ErrorMessage from "./errorMessage";
-import { PASSWORD_RULES, validateSignup } from "@/app/utils/schemas/authSchemas";
+import {
+  PASSWORD_RULES,
+  validateSignup,
+} from "@/app/utils/schemas/authSchemas";
 
 const SignUpCard = () => {
   const [name, setName] = useState("");
@@ -62,14 +65,17 @@ const SignUpCard = () => {
   return (
     <div
       data-testid="signup-card"
-      className="bg-white w-full max-w-md p-6 sm:p-10 rounded-lg flex flex-col"
+      className="flex w-full max-w-md flex-col rounded-lg bg-white p-6 sm:p-10"
     >
-      <h1 className="text-center font-normal text-2xl pb-6">Registro</h1>
+      <h1 className="pb-6 text-center text-2xl font-normal">Registro</h1>
 
-      <form onSubmit={handleSignup} className="flex flex-col items-center w-full">
+      <form
+        onSubmit={handleSignup}
+        className="flex w-full flex-col items-center"
+      >
         {problems.length > 0 && <ErrorMessage message={problems.join(". ")} />}
 
-        <div className="flex flex-col gap-3 w-full">
+        <div className="flex w-full flex-col gap-3">
           <FormField
             testId="signup-name"
             label="Name"
@@ -103,7 +109,7 @@ const SignUpCard = () => {
 
           {/* The rules, visible before they are broken rather than one per
               failed submit. */}
-          <ul data-testid="password-rules" className="text-xs space-y-0.5 mt-1">
+          <ul data-testid="password-rules" className="mt-1 space-y-0.5 text-xs">
             {PASSWORD_RULES.map((rule) => {
               const met = rule.test(password);
               return (
@@ -111,7 +117,9 @@ const SignUpCard = () => {
                   key={rule.label}
                   className={met ? "text-green-600" : "text-text-light"}
                 >
-                  <span aria-hidden className="pr-1.5">{met ? "✓" : "•"}</span>
+                  <span aria-hidden className="pr-1.5">
+                    {met ? "✓" : "•"}
+                  </span>
                   {rule.label}
                 </li>
               );
@@ -119,12 +127,15 @@ const SignUpCard = () => {
           </ul>
         </div>
 
-        <div className="flex flex-row justify-center py-8 w-full">
+        <div className="flex w-full flex-row justify-center py-8">
           <Button
             label={signupMutation.isPending ? "Registrando…" : "Registrar"}
             xl
             type="submit"
-            disabled={signupMutation.isPending || (password.length > 0 && unmet.length > 0)}
+            disabled={
+              signupMutation.isPending ||
+              (password.length > 0 && unmet.length > 0)
+            }
           />
         </div>
 

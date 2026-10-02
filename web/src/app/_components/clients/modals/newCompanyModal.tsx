@@ -11,81 +11,105 @@ import type { CompanyInput } from "@/app/utils/types/companyInput";
 import CompanyForms from "../forms/companyForms";
 
 interface NewCompanyModalProps {
-    isOpen: boolean;
-    onClose: () => void;
-    setColumnId: (id: number | null) => void;
-    setShow: (num: number) => void;
+  isOpen: boolean;
+  onClose: () => void;
+  setColumnId: (id: number | null) => void;
+  setShow: (num: number) => void;
 }
 
-const NewCompanyModal = ({ isOpen, onClose, setColumnId, setShow }: NewCompanyModalProps) => {
-    const utils = api.useUtils();
+const NewCompanyModal = ({
+  isOpen,
+  onClose,
+  setColumnId,
+  setShow,
+}: NewCompanyModalProps) => {
+  const utils = api.useUtils();
 
-    const createCompany = api.company.createCompany.useMutation({
-        onSuccess: async (data) => {
-            toast.success(`Empresa ${data.name} creada`);
-            setShow(1);
-            setColumnId(data.id);
-            await utils.company.getAll.invalidate();
-        },
-        onError: (error) => {
-            toast.error(`Error creando empresa: ${error.message}`);
-        },
-    });
+  const createCompany = api.company.createCompany.useMutation({
+    onSuccess: async (data) => {
+      toast.success(`Empresa ${data.name} creada`);
+      setShow(1);
+      setColumnId(data.id);
+      await utils.company.getAll.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`Error creando empresa: ${error.message}`);
+    },
+  });
 
-    const [input, setInput] = useState<CompanyInput>(defaultCompany)
+  const [input, setInput] = useState<CompanyInput>(defaultCompany);
 
-    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        try {
-            input.client_since = new Date();
-            const parsedInput = companySchema.parse(input);
-            await createCompany.mutateAsync(parsedInput);
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    try {
+      input.client_since = new Date();
+      const parsedInput = companySchema.parse(input);
+      await createCompany.mutateAsync(parsedInput);
 
-            onClose();
-        }
-        catch (error) {
-            console.error("Error creating company:", error);
-        }
+      onClose();
+    } catch (error) {
+      console.error("Error creating company:", error);
     }
+  };
 
-    const handleNameFieldChange = (value: string) => {
-        setInput((prev) => ({
-            ...prev,
-            ["name"]: value,
-        }));
-    }
+  const handleNameFieldChange = (value: string) => {
+    setInput((prev) => ({
+      ...prev,
+      ["name"]: value,
+    }));
+  };
 
-    const handleAddressFieldChange = (key: keyof CompanyInput["address"], value: string) => {
-        setInput((prev) => ({
-            ...prev,
-            address: {
-                ...prev.address,
-                [key]: value,
-            },
-        }));
-    };
+  const handleAddressFieldChange = (
+    key: keyof CompanyInput["address"],
+    value: string,
+  ) => {
+    setInput((prev) => ({
+      ...prev,
+      address: {
+        ...prev.address,
+        [key]: value,
+      },
+    }));
+  };
 
-    return (
-        <Modal data-cy="company-modal" isOpen={isOpen} onClose={onClose}>
-            <div className="text-xl font-semibold mb-4">
-                Nueva Empresa
-            </div>
-            <form onSubmit={handleSubmit} className="px-2 pt-4 pb-5">
-                <div className="flex flex-col gap-3 pb-6">
-                    <Field data-cy="company-name" strong label="Nombre *" required value={input.name} isEditing={true} onChange={(val: string) => handleNameFieldChange(val)} />
-                </div>
-                <CompanyForms input={input} isEditing={true} handleAddressFieldChange={handleAddressFieldChange} />
-                <div className="flex flex-row gap-4 pt-8">
-                    <button onClick={onClose} className="flex-1 w-full bg-bg-dark text-text px-3 py-1 rounded hover:bg-bg-extradark transition-colors">
-                        Cancelar
-                    </button>
-                    <button id="save-company-btn" type="submit" className="flex-1 bg-purple-500 text-white px-3 py-1 rounded hover:bg-purple-600 transition-colors">
-                        Guardar
-                    </button>
-                </div>
-            </form>
-        </Modal>
-    )
-}
+  return (
+    <Modal data-cy="company-modal" isOpen={isOpen} onClose={onClose}>
+      <div className="mb-4 text-xl font-semibold">Nueva Empresa</div>
+      <form onSubmit={handleSubmit} className="px-2 pb-5 pt-4">
+        <div className="flex flex-col gap-3 pb-6">
+          <Field
+            data-cy="company-name"
+            strong
+            label="Nombre *"
+            required
+            value={input.name}
+            isEditing={true}
+            onChange={(val: string) => handleNameFieldChange(val)}
+          />
+        </div>
+        <CompanyForms
+          input={input}
+          isEditing={true}
+          handleAddressFieldChange={handleAddressFieldChange}
+        />
+        <div className="flex flex-row gap-4 pt-8">
+          <button
+            onClick={onClose}
+            className="w-full flex-1 rounded bg-bg-dark px-3 py-1 text-text transition-colors hover:bg-bg-extradark"
+          >
+            Cancelar
+          </button>
+          <button
+            id="save-company-btn"
+            type="submit"
+            className="flex-1 rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600"
+          >
+            Guardar
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+};
 
 export default NewCompanyModal;

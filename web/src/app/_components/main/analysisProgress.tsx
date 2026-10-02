@@ -1,4 +1,4 @@
-import React from 'react';
+import React from "react";
 
 /**
  * What the analysis is doing right now.
@@ -13,25 +13,25 @@ import React from 'react';
  * say it.
  */
 export const ANALYSIS_STAGES = [
-  'receiving',
-  'extracting_audio',
-  'transcribing',
-  'identifying_speakers',
-  'generating_report',
+  "receiving",
+  "extracting_audio",
+  "transcribing",
+  "identifying_speakers",
+  "generating_report",
 ] as const;
 
 export type AnalysisStage = (typeof ANALYSIS_STAGES)[number];
 
 const STAGE_COPY: Record<AnalysisStage, string> = {
-  receiving: 'Recibiendo la grabación…',
-  extracting_audio: 'Extrayendo el audio…',
-  transcribing: 'Transcribiendo la llamada…',
-  identifying_speakers: 'Identificando a los participantes…',
-  generating_report: 'Generando el reporte…',
+  receiving: "Recibiendo la grabación…",
+  extracting_audio: "Extrayendo el audio…",
+  transcribing: "Transcribiendo la llamada…",
+  identifying_speakers: "Identificando a los participantes…",
+  generating_report: "Generando el reporte…",
 };
 
 /** The one that genuinely takes minutes, so it is worth saying so. */
-const SLOW_STAGES: ReadonlySet<string> = new Set(['transcribing']);
+const SLOW_STAGES: ReadonlySet<string> = new Set(["transcribing"]);
 
 interface Props {
   stage: string | null;
@@ -49,27 +49,27 @@ export const AnalysisProgress: React.FC<Props> = ({ stage }) => {
 
   return (
     <div>
-      <p className="text-gray-800 font-medium mb-2">
-        {known ? STAGE_COPY[stage as AnalysisStage] : 'Preparando el análisis…'}
+      <p className="mb-2 font-medium text-gray-800">
+        {known ? STAGE_COPY[stage as AnalysisStage] : "Preparando el análisis…"}
       </p>
 
-      <div className="w-full bg-gray-200 rounded-full h-2.5 overflow-hidden">
+      <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-200">
         <div
-          className="bg-purple-500 h-2.5 rounded-full transition-all duration-500 ease-out"
+          className="h-2.5 rounded-full bg-purple-500 transition-all duration-500 ease-out"
           style={{ width: `${percent}%` }}
         />
       </div>
 
-      <div className="flex justify-between items-baseline mt-2">
+      <div className="mt-2 flex items-baseline justify-between">
         <p className="text-xs text-gray-500">
-          {known ? `Paso ${index + 1} de ${ANALYSIS_STAGES.length}` : ''}
+          {known ? `Paso ${index + 1} de ${ANALYSIS_STAGES.length}` : ""}
         </p>
         {stage && SLOW_STAGES.has(stage) && (
           <p className="text-xs text-gray-400">Puede tardar varios minutos</p>
         )}
       </div>
 
-      <p className="text-xs text-gray-400 mt-3">
+      <p className="mt-3 text-xs text-gray-400">
         Puedes dejar esta pantalla abierta; el análisis continúa en el servidor.
       </p>
     </div>

@@ -1,10 +1,10 @@
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { type DefaultSession, type NextAuthConfig } from "next-auth";
-import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id"
+import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { env } from "howl/env";
 import { db } from "howl/server/db";
 import CredentialsProvider from "next-auth/providers/credentials";
-import bcrypt from 'bcryptjs';
+import bcrypt from "bcryptjs";
 
 /**
  * Module augmentation for `next-auth` types. Allows us to add custom properties to the `session`
@@ -36,14 +36,15 @@ declare module "next-auth" {
  * A real bcrypt hash of a value nothing can supply, so the comparison for an
  * unknown address does the same work as one for a known address.
  */
-const NO_SUCH_USER_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+const NO_SUCH_USER_HASH =
+  "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
 export const authConfig = {
   // Behind Docker / any reverse proxy the request host isn't one next-auth v5
   // recognises, and it throws UntrustedHost on every auth call without this.
   trustHost: true,
   session: {
-    strategy: "jwt",  // Ensure sessions work for credentials
+    strategy: "jwt", // Ensure sessions work for credentials
   },
   providers: [
     // DiscordProvider,
@@ -64,7 +65,11 @@ export const authConfig = {
     CredentialsProvider({
       name: "Credentials",
       credentials: {
-        email: { label: "Email", type: "email", placeholder: "mail@example.com" },
+        email: {
+          label: "Email",
+          type: "email",
+          placeholder: "mail@example.com",
+        },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
@@ -91,7 +96,10 @@ export const authConfig = {
          * it returned noticeably faster and answered the same question.
          */
         const hash = user?.hashedPassword ?? NO_SUCH_USER_HASH;
-        const isValid = await bcrypt.compare(credentials.password as string, hash);
+        const isValid = await bcrypt.compare(
+          credentials.password as string,
+          hash,
+        );
 
         if (!user?.hashedPassword || !isValid) {
           throw new Error("Credenciales inválidas");
@@ -100,7 +108,6 @@ export const authConfig = {
         return user;
       },
     }),
-
 
     /**
      * ...add more providers here.
@@ -116,7 +123,7 @@ export const authConfig = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.id = user.id!;  // Ensure `id` is a string
+        token.id = user.id!; // Ensure `id` is a string
       }
       return token;
     },

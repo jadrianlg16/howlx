@@ -10,10 +10,19 @@ import { z } from "zod";
  * Listing them up front costs nothing and removes the guessing.
  */
 export const PASSWORD_RULES = [
-  { label: "Al menos 8 caracteres", test: (value: string) => value.length >= 8 },
-  { label: "Una letra mayúscula", test: (value: string) => /[A-Z]/.test(value) },
+  {
+    label: "Al menos 8 caracteres",
+    test: (value: string) => value.length >= 8,
+  },
+  {
+    label: "Una letra mayúscula",
+    test: (value: string) => /[A-Z]/.test(value),
+  },
   { label: "Un número", test: (value: string) => /\d/.test(value) },
-  { label: "Un caracter especial (!@#$%^&*)", test: (value: string) => /[!@#$%^&*]/.test(value) },
+  {
+    label: "Un caracter especial (!@#$%^&*)",
+    test: (value: string) => /[!@#$%^&*]/.test(value),
+  },
 ] as const;
 
 export const passwordSchema = z
@@ -21,7 +30,10 @@ export const passwordSchema = z
   .min(8, "La contraseña debe tener al menos 8 caracteres")
   .regex(/[A-Z]/, "La contraseña debe tener al menos una letra mayúscula")
   .regex(/\d/, "La contraseña debe tener al menos un número")
-  .regex(/[!@#$%^&*]/, "La contraseña debe tener al menos un caracter especial");
+  .regex(
+    /[!@#$%^&*]/,
+    "La contraseña debe tener al menos un caracter especial",
+  );
 
 export const emailSchema = z.string().trim().email("Correo inválido");
 
@@ -55,14 +67,16 @@ export function validateSignup(input: SignupInput): string[] {
     problems.push("Nombre vacío");
   } else {
     const name = nameSchema.safeParse(input.name);
-    if (!name.success) problems.push(...name.error.errors.map((e) => e.message));
+    if (!name.success)
+      problems.push(...name.error.errors.map((e) => e.message));
   }
 
   if (!input.email.trim()) {
     problems.push("Email vacío");
   } else {
     const email = emailSchema.safeParse(input.email);
-    if (!email.success) problems.push(...email.error.errors.map((e) => e.message));
+    if (!email.success)
+      problems.push(...email.error.errors.map((e) => e.message));
   }
 
   if (!input.password) {
@@ -70,7 +84,9 @@ export function validateSignup(input: SignupInput): string[] {
   } else {
     const failed = PASSWORD_RULES.filter((rule) => !rule.test(input.password));
     if (failed.length > 0) {
-      problems.push(`La contraseña necesita: ${failed.map((r) => r.label.toLowerCase()).join(", ")}`);
+      problems.push(
+        `La contraseña necesita: ${failed.map((r) => r.label.toLowerCase()).join(", ")}`,
+      );
     }
   }
 

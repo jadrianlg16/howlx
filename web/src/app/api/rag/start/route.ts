@@ -38,7 +38,8 @@ const requestSchema = z.object({
 
 /** Accepts `7`, `"7"` and the `"call-7"` form the UI has historically sent. */
 function parseCallId(raw: number | string): number | null {
-  if (typeof raw === "number") return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
+  if (typeof raw === "number")
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
   const text = raw.trim().replace(/^call-/, "");
   if (!/^\d{1,9}$/.test(text)) return null;
   const value = Number(text);
@@ -48,7 +49,10 @@ function parseCallId(raw: number | string): number | null {
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 },
+    );
   }
 
   let body;
@@ -56,7 +60,10 @@ export async function POST(request: Request) {
     body = requestSchema.parse(await request.json());
   } catch (error) {
     return NextResponse.json(
-      { detail: error instanceof z.ZodError ? error.issues : "Malformed request" },
+      {
+        detail:
+          error instanceof z.ZodError ? error.issues : "Malformed request",
+      },
       { status: 400 },
     );
   }
@@ -65,7 +72,10 @@ export async function POST(request: Request) {
   for (const raw of body.call_ids) {
     const id = parseCallId(raw);
     if (id === null) {
-      return NextResponse.json({ detail: `Invalid call id: ${String(raw)}` }, { status: 400 });
+      return NextResponse.json(
+        { detail: `Invalid call id: ${String(raw)}` },
+        { status: 400 },
+      );
     }
     ids.push(id);
   }
@@ -83,7 +93,10 @@ export async function POST(request: Request) {
     for (const id of ids) {
       const owner = found.get(id);
       if (owner === undefined) {
-        return NextResponse.json({ detail: `Call ${id} was not found.` }, { status: 404 });
+        return NextResponse.json(
+          { detail: `Call ${id} was not found.` },
+          { status: 404 },
+        );
       }
       await authorizeConsultantAccess(db, session.user.id, owner);
     }
@@ -92,14 +105,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ detail: error.message }, { status: 403 });
     }
     console.error("Could not authorize a retrieval request:", error);
-    return NextResponse.json({ detail: "Authorization check failed" }, { status: 500 });
+    return NextResponse.json(
+      { detail: "Authorization check failed" },
+      { status: 500 },
+    );
   }
 
   try {
     const upstream = await fetch(`${API_URL}/rag_chat/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: body.question, call_ids: ids.map(String) }),
+      body: JSON.stringify({
+        question: body.question,
+        call_ids: ids.map(String),
+      }),
       signal: AbortSignal.timeout(60_000),
     });
 

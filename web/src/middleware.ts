@@ -58,7 +58,10 @@ export async function middleware(request: NextRequest) {
   // fetch, and a 307 to a login page would surface as an HTML parse error
   // rather than an obvious 401.
   if (!token) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 },
+    );
   }
 
   const path = request.nextUrl.pathname.replace(/^\/backend\/?/, "");

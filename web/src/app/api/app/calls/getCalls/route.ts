@@ -3,19 +3,15 @@ import SessionController from "@/app/controllers/sessionController";
 import CallsController from "@/app/controllers/callController";
 
 export async function GET(req: Request) {
-    
-    const sessionController = SessionController.getInstance();
-    const callsController = CallsController.getInstance();
-    const sessionResponse = await sessionController.getSession(req);
-    
-    if (sessionResponse.status === 200) {
-        const sessionData = await sessionResponse.json();
-        const calls = await callsController.getCalls(sessionData)
-        return NextResponse.json(calls);
-    }
+  const sessionController = SessionController.getInstance();
+  const callsController = CallsController.getInstance();
+  const sessionResponse = await sessionController.getSession(req);
 
-    return NextResponse.json(
-        { error: "Unauthorized access" },
-        { status: 401 }
-    );
+  if (sessionResponse.status === 200) {
+    const sessionData = await sessionResponse.json();
+    const calls = await callsController.getCalls(sessionData);
+    return NextResponse.json(calls);
+  }
+
+  return NextResponse.json({ error: "Unauthorized access" }, { status: 401 });
 }

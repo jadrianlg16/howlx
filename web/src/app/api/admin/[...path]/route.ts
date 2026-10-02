@@ -50,7 +50,10 @@ const ALLOWED = [
 async function proxy(request: Request, path: string[]): Promise<NextResponse> {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ detail: "Authentication required" }, { status: 401 });
+    return NextResponse.json(
+      { detail: "Authentication required" },
+      { status: 401 },
+    );
   }
 
   let role;
@@ -60,21 +63,32 @@ async function proxy(request: Request, path: string[]): Promise<NextResponse> {
   } catch {
     // No consultant profile is not an error here, it is an answer: this
     // account is not part of the organisation chart and administers nothing.
-    return NextResponse.json({ detail: "Administrator access required" }, { status: 403 });
+    return NextResponse.json(
+      { detail: "Administrator access required" },
+      { status: 403 },
+    );
   }
 
   if (role !== "administrator") {
-    return NextResponse.json({ detail: "Administrator access required" }, { status: 403 });
+    return NextResponse.json(
+      { detail: "Administrator access required" },
+      { status: 403 },
+    );
   }
 
   const target = path.join("/");
   if (!ALLOWED.some((pattern) => pattern.test(target))) {
-    return NextResponse.json({ detail: `Not an administrable endpoint: ${target}` }, { status: 404 });
+    return NextResponse.json(
+      { detail: `Not an administrable endpoint: ${target}` },
+      { status: 404 },
+    );
   }
 
   const search = new URL(request.url).search;
   const body =
-    request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
+    request.method === "GET" || request.method === "HEAD"
+      ? undefined
+      : await request.text();
 
   try {
     const upstream = await fetch(`${API_URL}/${target}${search}`, {
@@ -87,7 +101,10 @@ async function proxy(request: Request, path: string[]): Promise<NextResponse> {
 
     return new NextResponse(await upstream.text(), {
       status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
+      headers: {
+        "content-type":
+          upstream.headers.get("content-type") ?? "application/json",
+      },
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
@@ -99,10 +116,16 @@ async function proxy(request: Request, path: string[]): Promise<NextResponse> {
   }
 }
 
-export async function GET(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
+export async function GET(
+  request: Request,
+  ctx: { params: Promise<{ path: string[] }> },
+) {
   return proxy(request, (await ctx.params).path);
 }
 
-export async function POST(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
+export async function POST(
+  request: Request,
+  ctx: { params: Promise<{ path: string[] }> },
+) {
   return proxy(request, (await ctx.params).path);
 }

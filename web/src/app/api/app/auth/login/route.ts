@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
-import { db } from '@/server/db';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import { NextResponse } from "next/server";
+import { db } from "@/server/db";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 
 /**
  * Token login for the iOS client.
@@ -21,7 +21,8 @@ import jwt from 'jsonwebtoken';
  * A real bcrypt hash of a value nothing can supply, so the comparison for an
  * unknown address does the same work as one for a known address.
  */
-const NO_SUCH_USER_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+const NO_SUCH_USER_HASH =
+  "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
 const INVALID_CREDENTIALS = "Credenciales inválidas";
 
@@ -44,7 +45,9 @@ export async function POST(req: Request) {
     // missing configuration that caused it.
     const secret = process.env.JWT_SECRET;
     if (!secret) {
-      console.error("JWT_SECRET is not set; the iOS login endpoint cannot issue tokens.");
+      console.error(
+        "JWT_SECRET is not set; the iOS login endpoint cannot issue tokens.",
+      );
       return NextResponse.json(
         { error: "Token signing is not configured on this server" },
         { status: 503 },
@@ -53,7 +56,10 @@ export async function POST(req: Request) {
 
     const user = await db.user.findUnique({ where: { email } });
 
-    const isValid = await bcrypt.compare(password, user?.hashedPassword ?? NO_SUCH_USER_HASH);
+    const isValid = await bcrypt.compare(
+      password,
+      user?.hashedPassword ?? NO_SUCH_USER_HASH,
+    );
     if (!user?.hashedPassword || !isValid) {
       return NextResponse.json({ error: INVALID_CREDENTIALS }, { status: 401 });
     }
@@ -67,6 +73,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ token });
   } catch (error) {
     console.error("Login error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }

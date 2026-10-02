@@ -38,7 +38,13 @@ const TOOLS = {
   add_note: z.object({
     call_id: z.number().int().positive(),
     body: z.string().trim().min(1).max(5000),
-    anchor_seconds: z.number().int().min(0).max(86_400).nullable().default(null),
+    anchor_seconds: z
+      .number()
+      .int()
+      .min(0)
+      .max(86_400)
+      .nullable()
+      .default(null),
   }),
   search_calls: z.object({
     question: z.string().trim().min(1).max(500),
@@ -86,7 +92,9 @@ export async function POST(request: Request) {
     parsed = requestSchema.parse(await request.json());
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof z.ZodError ? error.issues : "Malformed request" },
+      {
+        error: error instanceof z.ZodError ? error.issues : "Malformed request",
+      },
       { status: 400 },
     );
   }
@@ -96,7 +104,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: args.error.issues }, { status: 400 });
   }
 
-  const trpc = createCaller({ db, session: sessionFor(userId), headers: request.headers });
+  const trpc = createCaller({
+    db,
+    session: sessionFor(userId),
+    headers: request.headers,
+  });
 
   try {
     const result = await dispatch(parsed.tool, args.data, trpc, userId);
@@ -105,7 +117,12 @@ export async function POST(request: Request) {
     // A TRPCError carries the authorization verdict the rest of the app would
     // have given, and the MCP client should see that rather than a 500.
     if (error instanceof TRPCError) {
-      const status = error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : 400;
+      const status =
+        error.code === "FORBIDDEN"
+          ? 403
+          : error.code === "NOT_FOUND"
+            ? 404
+            : 400;
       return NextResponse.json({ error: error.message }, { status });
     }
     console.error("MCP tool failed", parsed.tool, error);
@@ -134,8 +151,12 @@ async function dispatch(
       });
       const [isAdmin, isSupervisor] = consultant
         ? await Promise.all([
-            db.administration.findFirst({ where: { administrator_id: consultant.id } }),
-            db.supervision.findFirst({ where: { supervisor_id: consultant.id } }),
+            db.administration.findFirst({
+              where: { administrator_id: consultant.id },
+            }),
+            db.supervision.findFirst({
+              where: { supervisor_id: consultant.id },
+            }),
           ])
         : [null, null];
 
@@ -192,7 +213,9 @@ async function dispatch(
           .then((body: { detail?: unknown }) => body?.detail)
           .catch(() => null);
         throw new Error(
-          typeof detail === "string" ? detail : `Analysis service returned ${response.status}`,
+          typeof detail === "string"
+            ? detail
+            : `Analysis service returned ${response.status}`,
         );
       }
       return response.json();

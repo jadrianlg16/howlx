@@ -19,7 +19,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${GeistSans.variable} font-main w-full font-thin`}>
+    <html
+      lang="en"
+      className={`${GeistSans.variable} w-full font-main font-thin`}
+    >
       <body suppressHydrationWarning className="bg-bg text-text">
         <Toaster />
         <SessionProvider>

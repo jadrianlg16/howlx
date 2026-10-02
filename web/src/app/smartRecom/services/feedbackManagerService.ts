@@ -12,9 +12,9 @@ type RawCallRow = {
   client_id: number;
   type: string;
   sentiment_analysis: string;
-  first_name: string;    // <-- nuevo
-  last_name: string;     // <-- nuevo
-  email: string;         // <-- nuevo
+  first_name: string; // <-- nuevo
+  last_name: string; // <-- nuevo
+  email: string; // <-- nuevo
 };
 
 export type ClientDetails = {
@@ -30,11 +30,11 @@ export type ClientDetails = {
 export async function getCallsByRangeSP(
   consultantId: number,
   formattedDate: string,
-  interval: "dia" | "semana" | "mes"
+  interval: "dia" | "semana" | "mes",
 ): Promise<RawCallRow[]> {
   const result = await query(
     `SELECT * FROM get_calls_by_range_v3($1, $2::date, $3)`,
-    [consultantId, formattedDate, interval]
+    [consultantId, formattedDate, interval],
   );
 
   return (result as RawCallRow[]).map((row) => ({
@@ -53,7 +53,10 @@ export async function getCallsByRangeSP(
   }));
 }
 
-export function groupByClient(calls: RawCallRow[], currentStart: Date): ClientDetails[] {
+export function groupByClient(
+  calls: RawCallRow[],
+  currentStart: Date,
+): ClientDetails[] {
   const map = new Map<number, ClientDetails>();
 
   for (const call of calls) {
@@ -85,8 +88,9 @@ export function groupByClient(calls: RawCallRow[], currentStart: Date): ClientDe
   }));
 }
 
-
-function countSentiments(calls: RawCallRow[]): Record<"positive" | "neutral" | "negative", number> {
+function countSentiments(
+  calls: RawCallRow[],
+): Record<"positive" | "neutral" | "negative", number> {
   return calls.reduce(
     (acc, c) => {
       const key = (c.sentiment_analysis || "neutral").toLowerCase();
@@ -95,20 +99,22 @@ function countSentiments(calls: RawCallRow[]): Record<"positive" | "neutral" | "
       }
       return acc;
     },
-    { positive: 0, neutral: 0, negative: 0 }
+    { positive: 0, neutral: 0, negative: 0 },
   );
 }
 
 export function generateFeedbackMetrics(
   calls: RawCallRow[],
   currentStart: Date,
-  previousStart: Date
+  previousStart: Date,
 ): FeedbackMetrics {
   const group = (calls: RawCallRow[]) => {
     const total_calls = calls.length;
     const total_duration = calls.reduce((sum, c) => sum + c.duration, 0);
     const avg_duration = total_calls ? total_duration / total_calls : 0;
-    const avg_satisfaction = total_calls ? calls.reduce((sum, c) => sum + c.satisfaction, 0) / total_calls : 0;
+    const avg_satisfaction = total_calls
+      ? calls.reduce((sum, c) => sum + c.satisfaction, 0) / total_calls
+      : 0;
 
     const ratings = calls.map((c) => c.satisfaction);
     const calls_by_type: Record<string, number> = {};
@@ -116,11 +122,20 @@ export function generateFeedbackMetrics(
       calls_by_type[call.type] = (calls_by_type[call.type] || 0) + 1;
     }
 
-    return { total_calls, avg_duration, avg_satisfaction, total_duration, calls_by_type, ratings };
+    return {
+      total_calls,
+      avg_duration,
+      avg_satisfaction,
+      total_duration,
+      calls_by_type,
+      ratings,
+    };
   };
 
-  const current = calls.filter(c => new Date(c.date) >= currentStart);
-  const previous = calls.filter(c => new Date(c.date) < currentStart && new Date(c.date) >= previousStart);
+  const current = calls.filter((c) => new Date(c.date) >= currentStart);
+  const previous = calls.filter(
+    (c) => new Date(c.date) < currentStart && new Date(c.date) >= previousStart,
+  );
 
   const groupCurrent = group(current);
   const groupPrevious = group(previous);
@@ -134,9 +149,11 @@ export function generateFeedbackMetrics(
     previous: groupPrevious,
     deltas: {
       total_calls: groupCurrent.total_calls - groupPrevious.total_calls,
-      avg_satisfaction: groupCurrent.avg_satisfaction - groupPrevious.avg_satisfaction,
+      avg_satisfaction:
+        groupCurrent.avg_satisfaction - groupPrevious.avg_satisfaction,
       avg_duration: groupCurrent.avg_duration - groupPrevious.avg_duration,
-      total_duration: groupCurrent.total_duration - groupPrevious.total_duration,
+      total_duration:
+        groupCurrent.total_duration - groupPrevious.total_duration,
     },
     sentiments: countSentiments(current),
     topClients,

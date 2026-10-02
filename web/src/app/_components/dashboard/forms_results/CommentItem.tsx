@@ -9,19 +9,19 @@ interface CommentItemProps {
 export default function CommentItem({ comment }: CommentItemProps) {
   const date = new Date(comment.timestamp);
   const formattedDate = `${String(date.getDate()).padStart(2, "0")}-${String(
-    date.getMonth() + 1
+    date.getMonth() + 1,
   ).padStart(2, "0")}-${date.getFullYear()}`;
   const formattedTime = `${String(date.getHours()).padStart(2, "0")}:${String(
-    date.getMinutes()
+    date.getMinutes(),
   ).padStart(2, "0")}`;
 
   return (
-    <div className="bg-gray-50 p-3 rounded-md border">
-      <p className="text-sm text-gray-500 mb-1">
+    <div className="rounded-md border bg-gray-50 p-3">
+      <p className="mb-1 text-sm text-gray-500">
         Comentario de {comment.client?.firstname} {comment.client?.lastname} —{" "}
         {formattedDate} {formattedTime}
       </p>
-      <p className="text-gray-800 italic">{comment.feedback}</p>
+      <p className="italic text-gray-800">{comment.feedback}</p>
     </div>
   );
 }

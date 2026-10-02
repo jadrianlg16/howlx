@@ -42,37 +42,44 @@ export function SatisfactionScoreBar({ avgSatisfaction, delta }: Props) {
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-md p-5 w-full relative">
+    <div className="relative w-full rounded-xl border border-gray-100 bg-white p-5 shadow-md">
       {/* Delta badge - positioned absolutely in top right */}
-      <div className="absolute top-3 right-3">
+      <div className="absolute right-3 top-3">
         {delta === null ? (
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gray-100 text-gray-600">
+          <span className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-600">
             Sin periodo previo
           </span>
         ) : (
-          <span className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${getDeltaStyle(delta)}`}>
+          <span
+            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${getDeltaStyle(delta)}`}
+          >
             {formatDelta(delta)}
           </span>
         )}
       </div>
 
       {/* Main content - two containers */}
-      <div className="flex justify-between items-start mb-5">
+      <div className="mb-5 flex items-start justify-between">
         {/* Left container: Title and gray text */}
         <div className="flex-1">
-          <h3 className="text-lg font-bold text-gray-800 mb-1">Satisfacción Promedio</h3>
-          <div className="text-sm text-gray-500 font-medium">
+          <h3 className="mb-1 text-lg font-bold text-gray-800">
+            Satisfacción Promedio
+          </h3>
+          <div className="text-sm font-medium text-gray-500">
             {delta === null
-              ? 'Primer periodo con datos'
-              : `${delta >= 0 ? '+' : ''}${delta.toFixed(1)} vs período anterior`}
+              ? "Primer periodo con datos"
+              : `${delta >= 0 ? "+" : ""}${delta.toFixed(1)} vs período anterior`}
           </div>
         </div>
 
         {/* Right container: Big number */}
         <div className="text-right">
-          <div className="text-4xl font-black text-gray-900 leading-tight mt-3">
+          <div className="mt-3 text-4xl font-black leading-tight text-gray-900">
             {avgSatisfaction.toFixed(1)}
-            <span className="text-lg font-semibold text-gray-400"> / {SCALE_MAX}</span>
+            <span className="text-lg font-semibold text-gray-400">
+              {" "}
+              / {SCALE_MAX}
+            </span>
           </div>
         </div>
       </div>
@@ -82,9 +89,12 @@ export function SatisfactionScoreBar({ avgSatisfaction, delta }: Props) {
         {Array.from({ length: SCALE_MAX }, (_, idx) => {
           const fillPercentage = getRectangleFill(idx);
           return (
-            <div key={idx} className="h-5 flex-1 bg-gray-100 rounded-lg overflow-hidden">
+            <div
+              key={idx}
+              className="h-5 flex-1 overflow-hidden rounded-lg bg-gray-100"
+            >
               <div
-                className="h-full rounded-lg transition-all duration-400 ease-out"
+                className="duration-400 h-full rounded-lg transition-all ease-out"
                 style={{
                   backgroundColor: segmentColor(idx),
                   width: `${fillPercentage * 100}%`,

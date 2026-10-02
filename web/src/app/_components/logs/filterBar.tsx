@@ -1,6 +1,10 @@
-"use client"
-import React from 'react';
-import type { FilterOptions, SortDirection, TimeSort } from '@/app/utils/types/callLogTypes';
+"use client";
+import React from "react";
+import type {
+  FilterOptions,
+  SortDirection,
+  TimeSort,
+} from "@/app/utils/types/callLogTypes";
 
 interface FilterBarProps {
   filterOptions: FilterOptions;
@@ -33,7 +37,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
   onRatingChange,
   onTimeSortChange,
   onSearchChange,
-  onResetFilters
+  onResetFilters,
 }) => {
   return (
     <div className="flex space-x-2">
@@ -41,7 +45,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={sortBy}
         onChange={(e) => onSortChange(e.target.value as SortDirection)}
-        className="border rounded px-2 py-1"
+        className="rounded border px-2 py-1"
       >
         <option value="newest">Más reciente</option>
         <option value="oldest">Más antiguo</option>
@@ -51,11 +55,13 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={selectedCompany}
         onChange={(e) => onCompanyChange(e.target.value)}
-        className="border rounded px-2 py-1"
+        className="rounded border px-2 py-1"
       >
         <option value="">Todas las empresas</option>
-        {filterOptions.companies.map(company => (
-          <option key={company} value={company}>{company}</option>
+        {filterOptions.companies.map((company) => (
+          <option key={company} value={company}>
+            {company}
+          </option>
         ))}
       </select>
 
@@ -63,11 +69,13 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={selectedCategory}
         onChange={(e) => onCategoryChange(e.target.value)}
-        className="border rounded px-2 py-1"
+        className="rounded border px-2 py-1"
       >
         <option value="">Todas las categorías</option>
-        {filterOptions.categories.map(category => (
-          <option key={category} value={category}>{category}</option>
+        {filterOptions.categories.map((category) => (
+          <option key={category} value={category}>
+            {category}
+          </option>
         ))}
       </select>
 
@@ -75,11 +83,13 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={selectedRating}
         onChange={(e) => onRatingChange(e.target.value)}
-        className="border rounded px-2 py-1"
+        className="rounded border px-2 py-1"
       >
         <option value="">Todas las calificaciones</option>
-        {filterOptions.ratings.map(rating => (
-          <option key={rating} value={rating}>{rating}</option>
+        {filterOptions.ratings.map((rating) => (
+          <option key={rating} value={rating}>
+            {rating}
+          </option>
         ))}
       </select>
 
@@ -87,7 +97,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={timeSort}
         onChange={(e) => onTimeSortChange(e.target.value as TimeSort)}
-        className="border rounded px-2 py-1"
+        className="rounded border px-2 py-1"
       >
         <option value="none">Tiempo: Predeterminado</option>
         <option value="longer">Más largos primero</option>
@@ -101,11 +111,11 @@ const FilterBar: React.FC<FilterBarProps> = ({
           placeholder="Buscar..."
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
-          className="border rounded px-2 py-1 w-full"
+          className="w-full rounded border px-2 py-1"
         />
         <svg
           xmlns="http://www.w3.org/2000/svg"
-          className="h-5 w-5 text-gray-400 absolute right-2 top-2 pointer-events-none"
+          className="pointer-events-none absolute right-2 top-2 h-5 w-5 text-gray-400"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -122,7 +132,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       {/* Reset Filters Button */}
       <button
         onClick={onResetFilters}
-        className="bg-[#F9FBFF] hover:bg-gray-300 rounded px-2 py-1 border border-black"
+        className="rounded border border-black bg-[#F9FBFF] px-2 py-1 hover:bg-gray-300"
       >
         Restablecer
       </button>

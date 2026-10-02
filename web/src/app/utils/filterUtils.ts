@@ -1,10 +1,15 @@
-import type { CallLogEntry, SortDirection, TimeSort, FilterOptions } from './types/callLogTypes';
+import type {
+  CallLogEntry,
+  SortDirection,
+  TimeSort,
+  FilterOptions,
+} from "./types/callLogTypes";
 
 export const generateFilterOptions = (logs: CallLogEntry[]): FilterOptions => {
   return {
-    companies: [...new Set(logs.map(log => log.clientCompany))],
-    categories: [...new Set(logs.map(log => log.category))],
-    ratings: [...new Set(logs.map(log => log.rating))]
+    companies: [...new Set(logs.map((log) => log.clientCompany))],
+    categories: [...new Set(logs.map((log) => log.category))],
+    ratings: [...new Set(logs.map((log) => log.rating))],
   };
 };
 
@@ -15,30 +20,32 @@ export const filterAndSortLogs = (
   selectedRating: string,
   searchTerm: string,
   sortBy: SortDirection,
-  timeSort: TimeSort
+  timeSort: TimeSort,
 ): CallLogEntry[] => {
   return logs
-    .filter(log =>
-      (!selectedCompany || log.clientCompany === selectedCompany) &&
-      (!selectedCategory || log.category === selectedCategory) &&
-      (!selectedRating || log.rating === selectedRating) &&
-      (searchTerm === '' ||
-        Object.values(log).some(value =>
-          typeof value === 'string' &&
-          value.toLowerCase().includes(searchTerm.toLowerCase())
-        ))
+    .filter(
+      (log) =>
+        (!selectedCompany || log.clientCompany === selectedCompany) &&
+        (!selectedCategory || log.category === selectedCategory) &&
+        (!selectedRating || log.rating === selectedRating) &&
+        (searchTerm === "" ||
+          Object.values(log).some(
+            (value) =>
+              typeof value === "string" &&
+              value.toLowerCase().includes(searchTerm.toLowerCase()),
+          )),
     )
     .sort((a, b) => {
       // Orden por fecha
       const dateA = new Date(a.callDate).getTime();
       const dateB = new Date(b.callDate).getTime();
-      let sortResult = sortBy === 'newest' ? dateB - dateA : dateA - dateB;
+      let sortResult = sortBy === "newest" ? dateB - dateA : dateA - dateB;
 
       // Orden por tiempo
-      if (timeSort !== 'none') {
+      if (timeSort !== "none") {
         const timeA = a.time;
         const timeB = b.time;
-        sortResult = timeSort === 'longer' ? timeB - timeA : timeA - timeB;
+        sortResult = timeSort === "longer" ? timeB - timeA : timeA - timeB;
       }
 
       return sortResult;

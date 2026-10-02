@@ -16,17 +16,20 @@ const RestrictedAccess = ({
   message = "Haz login para acceder a esta página.",
   showLogin = true,
 }: Props) => {
-    return (
-        <div className="flex flex-col justify-center items-center h-screen bg-bg-dark">
-            <h1 className="text-2xl font-bold mb-4">Acceso Denegado</h1>
-            <p className="text-lg text-center max-w-md px-6">{message}</p>
-            {showLogin && (
-              <Link href="/auth?mode=login" className="mt-4 bg-primary text-white px-4 py-2 rounded">
-                  Iniciar Sesión
-              </Link>
-            )}
-        </div>
-    )
-}
+  return (
+    <div className="flex h-screen flex-col items-center justify-center bg-bg-dark">
+      <h1 className="mb-4 text-2xl font-bold">Acceso Denegado</h1>
+      <p className="max-w-md px-6 text-center text-lg">{message}</p>
+      {showLogin && (
+        <Link
+          href="/auth?mode=login"
+          className="mt-4 rounded bg-primary px-4 py-2 text-white"
+        >
+          Iniciar Sesión
+        </Link>
+      )}
+    </div>
+  );
+};
 
 export default RestrictedAccess;

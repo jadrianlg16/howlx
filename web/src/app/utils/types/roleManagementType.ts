@@ -1,11 +1,15 @@
 // Tipos de roles disponibles
-export type AccessLevel = 'consultant' | 'supervisor' | 'administrator' | 'unassigned';
+export type AccessLevel =
+  | "consultant"
+  | "supervisor"
+  | "administrator"
+  | "unassigned";
 
 // Estructura para representar un usuario en la tabla
 export interface UserTableData {
-  id: string;           // ID de usuario de la tabla User
+  id: string; // ID de usuario de la tabla User
   consultantId?: number; // ID de consultor si existe
-  firstName: string;    
+  firstName: string;
   lastName: string;
   email: string;
   accessLevel: AccessLevel;

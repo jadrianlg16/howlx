@@ -10,22 +10,22 @@ export default {
         main: ["Alexandria", "sans-serif"],
       },
       colors: {
-        "primary" : {
+        primary: {
           DEFAULT: "#A836FF",
           light: "#C67CFF",
           extralight: "#D9A8FF",
         },
-        "gray" : {
+        gray: {
           DEFAULT: "#BBBDC0",
         },
-        "text": {
+        text: {
           DEFAULT: "#4C4C4C",
           light: "#7C7C7C",
         },
-        "bg" : {
+        bg: {
           DEFAULT: "#FFFFFF",
           dark: "#F3F5F9",
-          extradark: "#E2E4E8"
+          extradark: "#E2E4E8",
         },
       },
       animation: {

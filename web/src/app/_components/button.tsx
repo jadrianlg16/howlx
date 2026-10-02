@@ -3,48 +3,62 @@
 import Link from "next/link";
 
 interface ButtonProps {
-    label: string,
-    onClick?: () => void,
-    secondary?: boolean
-    white?: boolean
-    href?: string
-    xl?: boolean
-    type?: "button" | "submit" | "reset"
-    /** Without this a submit handler could be re-entered by a double click. */
-    disabled?: boolean
+  label: string;
+  onClick?: () => void;
+  secondary?: boolean;
+  white?: boolean;
+  href?: string;
+  xl?: boolean;
+  type?: "button" | "submit" | "reset";
+  /** Without this a submit handler could be re-entered by a double click. */
+  disabled?: boolean;
 }
 
-const Button = ({ label, onClick, secondary, white, href, xl, type, disabled }: ButtonProps) => {
-    const btnType = type ?? "button";
-    
-    // Determine button styles based on variant
-    const getButtonStyles = () => {
-        if (white) {
-            return "border-2 border-white text-white hover:bg-white hover:text-black transition-colors";
-        } else if (secondary) {
-            return "border-2 border-primary text-primary hover:bg-primary hover:text-white transition-colors";
-        } else {
-            return "bg-primary text-white hover:bg-primary/90 transition-colors";
-        }
-    };
+const Button = ({
+  label,
+  onClick,
+  secondary,
+  white,
+  href,
+  xl,
+  type,
+  disabled,
+}: ButtonProps) => {
+  const btnType = type ?? "button";
 
-    const baseStyles = `${xl ? "rounded-md w-full" : "rounded-full"} text-center px-4 py-1 min-w-28 font-semibold`;
-    const disabledStyles = disabled ? " opacity-50 cursor-not-allowed" : "";
-    const buttonStyles = `${getButtonStyles()} ${baseStyles}${disabledStyles}`;
+  // Determine button styles based on variant
+  const getButtonStyles = () => {
+    if (white) {
+      return "border-2 border-white text-white hover:bg-white hover:text-black transition-colors";
+    } else if (secondary) {
+      return "border-2 border-primary text-primary hover:bg-primary hover:text-white transition-colors";
+    } else {
+      return "bg-primary text-white hover:bg-primary/90 transition-colors";
+    }
+  };
 
-    return (
-        <>
-            {href ? (
-                <Link href={href} className={buttonStyles}>
-                    {label}
-                </Link>
-            ) : (
-                <button type={btnType} onClick={onClick} disabled={disabled} className={buttonStyles}>
-                    {label}
-                </button>
-            )}
-        </>
-    )
-}
+  const baseStyles = `${xl ? "rounded-md w-full" : "rounded-full"} text-center px-4 py-1 min-w-28 font-semibold`;
+  const disabledStyles = disabled ? " opacity-50 cursor-not-allowed" : "";
+  const buttonStyles = `${getButtonStyles()} ${baseStyles}${disabledStyles}`;
+
+  return (
+    <>
+      {href ? (
+        <Link href={href} className={buttonStyles}>
+          {label}
+        </Link>
+      ) : (
+        <button
+          type={btnType}
+          onClick={onClick}
+          disabled={disabled}
+          className={buttonStyles}
+        >
+          {label}
+        </button>
+      )}
+    </>
+  );
+};
 
 export default Button;

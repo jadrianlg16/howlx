@@ -68,29 +68,42 @@ export default function CallAnalyticsPanel() {
 
     fetch("/api/callLogs")
       .then(async (res) => {
-        if (!res.ok) throw new Error(`No se pudieron cargar las llamadas (HTTP ${res.status})`);
+        if (!res.ok)
+          throw new Error(
+            `No se pudieron cargar las llamadas (HTTP ${res.status})`,
+          );
         return (await res.json()) as CallLogEntry[];
       })
-      .then((data) => { if (!cancelled) setLogs(data); })
-      .catch((err: Error) => { if (!cancelled) setError(err.message); });
+      .then((data) => {
+        if (!cancelled) setLogs(data);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setError(err.message);
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const companies = useMemo(() => {
-    const names = new Set((logs ?? []).map((l) => l.clientCompany).filter(Boolean));
+    const names = new Set(
+      (logs ?? []).map((l) => l.clientCompany).filter(Boolean),
+    );
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [logs]);
 
   const filtered = useMemo(() => {
     if (!logs) return [];
     const days = RANGES.find((r) => r.key === range)?.days ?? null;
-    const cutoff = days === null
-      ? null
-      : new Date(startOfDay(new Date()).getTime() - (days - 1) * 86_400_000);
+    const cutoff =
+      days === null
+        ? null
+        : new Date(startOfDay(new Date()).getTime() - (days - 1) * 86_400_000);
 
     return logs.filter((log) => {
-      if (company !== ALL_COMPANIES && log.clientCompany !== company) return false;
+      if (company !== ALL_COMPANIES && log.clientCompany !== company)
+        return false;
       if (cutoff === null) return true;
       const date = parseCallDate(log.callDate);
       return date !== null && date >= cutoff;
@@ -106,7 +119,9 @@ export default function CallAnalyticsPanel() {
       calls: filtered.length,
       avgSatisfaction: mean(satisfactions),
       satisfactions,
-      avgSeconds: Math.round(mean(filtered.map((l) => Number(l.time) || 0)) ?? 0),
+      avgSeconds: Math.round(
+        mean(filtered.map((l) => Number(l.time) || 0)) ?? 0,
+      ),
       totalSeconds: filtered.reduce((sum, l) => sum + (Number(l.time) || 0), 0),
       positive: filtered.filter((l) => l.rating === "Positive").length,
     };
@@ -123,7 +138,9 @@ export default function CallAnalyticsPanel() {
     for (const log of filtered) {
       const date = parseCallDate(log.callDate);
       if (!date) continue;
-      const age = Math.round((today.getTime() - startOfDay(date).getTime()) / 86_400_000);
+      const age = Math.round(
+        (today.getTime() - startOfDay(date).getTime()) / 86_400_000,
+      );
       if (age < 0 || age >= days) continue;
       counts[days - 1 - age] = (counts[days - 1 - age] ?? 0) + 1;
     }
@@ -131,7 +148,10 @@ export default function CallAnalyticsPanel() {
     return counts.map((value, i) => {
       const date = new Date(today.getTime() - (days - 1 - i) * 86_400_000);
       return {
-        label: date.toLocaleDateString(undefined, { day: "2-digit", month: "short" }),
+        label: date.toLocaleDateString(undefined, {
+          day: "2-digit",
+          month: "short",
+        }),
         llamadas: value,
       };
     });
@@ -169,7 +189,9 @@ export default function CallAnalyticsPanel() {
         company: name,
         calls: rows.length,
         avgSatisfaction: mean(
-          rows.map((r) => r.satisfaction).filter((s): s is number => typeof s === "number"),
+          rows
+            .map((r) => r.satisfaction)
+            .filter((s): s is number => typeof s === "number"),
         ),
         avgSeconds: Math.round(mean(rows.map((r) => Number(r.time) || 0)) ?? 0),
         positive: rows.filter((r) => r.rating === "Positive").length,
@@ -180,14 +202,18 @@ export default function CallAnalyticsPanel() {
   if (error) {
     return (
       <div className="rounded-xl border border-red-200 bg-red-50 p-8 text-center">
-        <p className="font-medium text-red-800">No se pudo cargar el análisis</p>
-        <p className="text-sm text-red-700 mt-1">{error}</p>
+        <p className="font-medium text-red-800">
+          No se pudo cargar el análisis
+        </p>
+        <p className="mt-1 text-sm text-red-700">{error}</p>
       </div>
     );
   }
 
   if (!logs) {
-    return <div className="p-10 text-center text-gray-500">Cargando análisis…</div>;
+    return (
+      <div className="p-10 text-center text-gray-500">Cargando análisis…</div>
+    );
   }
 
   return (
@@ -195,7 +221,9 @@ export default function CallAnalyticsPanel() {
       {/* Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold text-gray-800">Análisis de llamadas</h2>
+          <h2 className="text-xl font-semibold text-gray-800">
+            Análisis de llamadas
+          </h2>
           <p className="text-sm text-gray-500">
             Calculado sobre tus llamadas registradas — sin fuentes externas.
           </p>
@@ -205,21 +233,25 @@ export default function CallAnalyticsPanel() {
           <select
             value={company}
             onChange={(e) => setCompany(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
           >
             <option value={ALL_COMPANIES}>Todas las empresas</option>
             {companies.map((name) => (
-              <option key={name} value={name}>{name}</option>
+              <option key={name} value={name}>
+                {name}
+              </option>
             ))}
           </select>
 
           <select
             value={range}
             onChange={(e) => setRange(e.target.value as RangeKey)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white"
+            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
           >
             {RANGES.map((r) => (
-              <option key={r.key} value={r.key}>{r.label}</option>
+              <option key={r.key} value={r.key}>
+                {r.label}
+              </option>
             ))}
           </select>
         </div>
@@ -227,15 +259,17 @@ export default function CallAnalyticsPanel() {
 
       {summary.calls === 0 ? (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-10 text-center">
-          <p className="font-medium text-gray-700">No hay llamadas en este periodo</p>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="font-medium text-gray-700">
+            No hay llamadas en este periodo
+          </p>
+          <p className="mt-1 text-sm text-gray-500">
             Amplía el rango o quita el filtro de empresa.
           </p>
         </div>
       ) : (
         <>
           {/* Headline numbers */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <StatTile label="Llamadas" value={summary.calls.toString()} />
             <StatTile
               label="Satisfacción promedio"
@@ -245,7 +279,10 @@ export default function CallAnalyticsPanel() {
                   : `${summary.avgSatisfaction.toFixed(1)} / 10`
               }
             />
-            <StatTile label="Duración promedio" value={formatDurationFromSeconds(summary.avgSeconds)} />
+            <StatTile
+              label="Duración promedio"
+              value={formatDurationFromSeconds(summary.avgSeconds)}
+            />
             <StatTile
               label="Positivas"
               value={`${Math.round((summary.positive / summary.calls) * 100)}%`}
@@ -255,15 +292,34 @@ export default function CallAnalyticsPanel() {
 
           {/* Volume over time */}
           {series.length > 0 && (
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">Volumen de llamadas</h3>
+            <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+              <h3 className="mb-4 text-lg font-semibold text-gray-800">
+                Volumen de llamadas
+              </h3>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={series} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                  <AreaChart
+                    data={series}
+                    margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                  >
                     <defs>
-                      <linearGradient id="volumeGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#B351FF" stopOpacity={0.7} />
-                        <stop offset="95%" stopColor="#B351FF" stopOpacity={0.05} />
+                      <linearGradient
+                        id="volumeGradient"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#B351FF"
+                          stopOpacity={0.7}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#B351FF"
+                          stopOpacity={0.05}
+                        />
                       </linearGradient>
                     </defs>
                     <CartesianGrid stroke="#F3F4F6" vertical={false} />
@@ -297,7 +353,7 @@ export default function CallAnalyticsPanel() {
           )}
 
           {/* Distributions */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <SatisfactionHistogram ratings={summary.satisfactions} />
             <CategoryPieChart data={byCategory} totalCalls={summary.calls} />
           </div>
@@ -305,12 +361,14 @@ export default function CallAnalyticsPanel() {
           <SentimentGauge sentiments={sentiments} />
 
           {/* Per-company breakdown — what the retired Looker report was titled */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-            <h3 className="text-lg font-semibold text-gray-800 mb-4">Información por empresa</h3>
+          <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+            <h3 className="mb-4 text-lg font-semibold text-gray-800">
+              Información por empresa
+            </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-gray-500 border-b border-gray-100">
+                  <tr className="border-b border-gray-100 text-left text-gray-500">
                     <th className="py-2 pr-4 font-medium">Empresa</th>
                     <th className="py-2 pr-4 font-medium">Llamadas</th>
                     <th className="py-2 pr-4 font-medium">Satisfacción</th>
@@ -320,7 +378,10 @@ export default function CallAnalyticsPanel() {
                 </thead>
                 <tbody>
                   {byCompany.map((row) => (
-                    <tr key={row.company} className="border-b border-gray-50 last:border-0">
+                    <tr
+                      key={row.company}
+                      className="border-b border-gray-50 last:border-0"
+                    >
                       <td className="py-2 pr-4 text-gray-800">{row.company}</td>
                       <td className="py-2 pr-4 text-gray-600">{row.calls}</td>
                       <td className="py-2 pr-4 text-gray-600">
@@ -346,12 +407,20 @@ export default function CallAnalyticsPanel() {
   );
 }
 
-function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function StatTile({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
   return (
-    <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+    <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
       <p className="text-xs uppercase tracking-wide text-gray-400">{label}</p>
-      <p className="text-3xl font-bold text-gray-900 mt-1">{value}</p>
-      {hint && <p className="text-xs text-gray-500 mt-1">{hint}</p>}
+      <p className="mt-1 text-3xl font-bold text-gray-900">{value}</p>
+      {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
     </div>
   );
 }

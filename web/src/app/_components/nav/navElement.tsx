@@ -4,54 +4,63 @@ import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 
 interface NavElementProps {
-    id: number;
-    label: string;
-    isSelected: boolean;
-    href: string;
-    icon?: LucideIcon;
-    setSelected: (key: number) => void;
-    isLandingPage?: boolean;
-    isScrolled?: boolean;
+  id: number;
+  label: string;
+  isSelected: boolean;
+  href: string;
+  icon?: LucideIcon;
+  setSelected: (key: number) => void;
+  isLandingPage?: boolean;
+  isScrolled?: boolean;
 }
 
-const NavElement = ({ label, isSelected, href, setSelected, id, icon: Icon, isLandingPage = false, isScrolled = false }: NavElementProps) => {
-    const getButtonClasses = () => {
-        // Icon-only below md. Four routes at min-w-36 plus the logo and the
-        // avatar overflow a 375px screen several times over; the labels are
-        // what costs the width, and every route has an icon.
-        const baseClasses =
-            "group flex items-center justify-center gap-0 md:gap-2 px-3 py-2 md:px-8 md:py-4 " +
-            "rounded-full text-sm font-medium transition-all duration-300 ease-out " +
-            "md:hover:scale-105 min-w-0 md:min-w-36";
-        
-        if (isLandingPage && !isScrolled) {
-            // Transparent navbar on landing page
-            if (isSelected) {
-                return `${baseClasses} bg-[#B351FF]/60 text-white shadow-lg backdrop-blur-md`;
-            } else {
-                return `${baseClasses} bg-[#B351FF]/10 text-white/90 hover:bg-[#B351FF]/20 hover:text-white backdrop-blur-md border border-[#B351FF]/20`;
-            }
-        } else {
-            // Normal navbar or scrolled state
-            if (isSelected) {
-                return `${baseClasses} bg-[#B351FF] text-white shadow-lg`;
-            } else {
-                return `${baseClasses} bg-gray-100 text-gray-700 hover:bg-[#B351FF]/10 hover:text-[#B351FF]`;
-            }
-        }
-    };
+const NavElement = ({
+  label,
+  isSelected,
+  href,
+  setSelected,
+  id,
+  icon: Icon,
+  isLandingPage = false,
+  isScrolled = false,
+}: NavElementProps) => {
+  const getButtonClasses = () => {
+    // Icon-only below md. Four routes at min-w-36 plus the logo and the
+    // avatar overflow a 375px screen several times over; the labels are
+    // what costs the width, and every route has an icon.
+    const baseClasses =
+      "group flex items-center justify-center gap-0 md:gap-2 px-3 py-2 md:px-8 md:py-4 " +
+      "rounded-full text-sm font-medium transition-all duration-300 ease-out " +
+      "md:hover:scale-105 min-w-0 md:min-w-36";
 
-    return (
-        <Link 
-            href={href} 
-            onClick={() => setSelected(id)} 
-            className={getButtonClasses()}
-        >
-            {Icon && <Icon className="w-5 h-5 md:w-4 md:h-4" />}
-            {/* The label still exists for screen readers on mobile. */}
-            <span className="sr-only md:not-sr-only">{label}</span>
-        </Link>
-    );
+    if (isLandingPage && !isScrolled) {
+      // Transparent navbar on landing page
+      if (isSelected) {
+        return `${baseClasses} bg-[#B351FF]/60 text-white shadow-lg backdrop-blur-md`;
+      } else {
+        return `${baseClasses} bg-[#B351FF]/10 text-white/90 hover:bg-[#B351FF]/20 hover:text-white backdrop-blur-md border border-[#B351FF]/20`;
+      }
+    } else {
+      // Normal navbar or scrolled state
+      if (isSelected) {
+        return `${baseClasses} bg-[#B351FF] text-white shadow-lg`;
+      } else {
+        return `${baseClasses} bg-gray-100 text-gray-700 hover:bg-[#B351FF]/10 hover:text-[#B351FF]`;
+      }
+    }
+  };
+
+  return (
+    <Link
+      href={href}
+      onClick={() => setSelected(id)}
+      className={getButtonClasses()}
+    >
+      {Icon && <Icon className="h-5 w-5 md:h-4 md:w-4" />}
+      {/* The label still exists for screen readers on mobile. */}
+      <span className="sr-only md:not-sr-only">{label}</span>
+    </Link>
+  );
 };
 
 export default NavElement;

@@ -1,7 +1,7 @@
 // reportDisplay.tsx
-'use client';
+"use client";
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from "react";
 
 import {
   FileText,
@@ -15,20 +15,20 @@ import {
   Check,
   Download,
   StickyNote,
-  FileDown
-} from 'lucide-react';
-import type { Report, TranscriptEntry, FileData } from '@/app/utils/types/main';
+  FileDown,
+} from "lucide-react";
+import type { Report, TranscriptEntry, FileData } from "@/app/utils/types/main";
 import {
   formatCallDate,
   parseCallDate,
   parseDurationToSeconds,
-} from '@/app/utils/dates';
-import { ReportSection } from '../reportSection';
-import TranscriptSection from '../transcriptSection';
-import { NotesPanel } from '../notesPanel';
-import { callToMarkdown, markdownFilename } from '@/app/utils/reportMarkdown';
-import { api } from '@/trpc/react';
-import toast from 'react-hot-toast';
+} from "@/app/utils/dates";
+import { ReportSection } from "../reportSection";
+import TranscriptSection from "../transcriptSection";
+import { NotesPanel } from "../notesPanel";
+import { callToMarkdown, markdownFilename } from "@/app/utils/reportMarkdown";
+import { api } from "@/trpc/react";
+import toast from "react-hot-toast";
 
 interface Props {
   report: Report;
@@ -39,13 +39,11 @@ interface Props {
   type: string;
 }
 
-
-
 /** What each tab is called, for export filenames and headers. */
 const TAB_LABELS = {
-  report: 'Reporte de Llamada',
-  transcript: 'Transcripción Completa',
-  notes: 'Notas',
+  report: "Reporte de Llamada",
+  transcript: "Transcripción Completa",
+  notes: "Notas",
 } as const;
 
 /* -------------------------------------------------------------------------- */
@@ -58,9 +56,11 @@ export const ReportDisplay: React.FC<Props> = ({
   transcript,
   title,
   onTitleChange,
-  type
+  type,
 }) => {
-  const [activeTab, setActiveTab] = useState<'report' | 'transcript' | 'notes'>('report');
+  const [activeTab, setActiveTab] = useState<"report" | "transcript" | "notes">(
+    "report",
+  );
 
   /**
    * Which call the notes belong to.
@@ -79,13 +79,14 @@ export const ReportDisplay: React.FC<Props> = ({
   const [isDownloading, setIsDownloading] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const [selectedClient, setSelectedClient] = useState<string>('');
-  const [selectedCompany, setSelectedCompany] = useState<string>('');
+  const [selectedClient, setSelectedClient] = useState<string>("");
+  const [selectedCompany, setSelectedCompany] = useState<string>("");
 
-  const savedCallId = file.id.startsWith('saved-')
-    ? Number(file.id.slice('saved-'.length))
+  const savedCallId = file.id.startsWith("saved-")
+    ? Number(file.id.slice("saved-".length))
     : justSavedCallId;
-  const callId = Number.isFinite(savedCallId) && savedCallId ? savedCallId : null;
+  const callId =
+    Number.isFinite(savedCallId) && savedCallId ? savedCallId : null;
 
   /* Queries ---------------------------------------------------------------- */
   const { data: clients } = api.companyClient.getAll.useQuery();
@@ -109,19 +110,19 @@ export const ReportDisplay: React.FC<Props> = ({
       // sidebar.
       setJustSavedCallId(callResult.id);
       toast.success(
-        `Llamada ${callResult.name || 'sin nombre'} ${data.message}`
+        `Llamada ${callResult.name || "sin nombre"} ${data.message}`,
       );
     },
     onError: (error) => {
       toast.error(`Error creando llamada: ${error.message}`);
-    }
+    },
   });
 
   /* Effects ---------------------------------------------------------------- */
   useEffect(() => {
     if (clients) {
       const newFiltered = clients.filter((c) =>
-        selectedCompany ? c.company?.name === selectedCompany : true
+        selectedCompany ? c.company?.name === selectedCompany : true,
       );
       setFilteredClients(newFiltered);
     }
@@ -142,7 +143,7 @@ export const ReportDisplay: React.FC<Props> = ({
   const getClientId = () => {
     if (!clients) return -1;
     const target = clients.find(
-      (c) => `${c.firstname} ${c.lastname}` === selectedClient
+      (c) => `${c.firstname} ${c.lastname}` === selectedClient,
     );
     return target ? target.id : -1;
   };
@@ -155,11 +156,13 @@ export const ReportDisplay: React.FC<Props> = ({
 
   const handleSave = () => {
     if (!selectedClient || !selectedCompany) {
-      setError('Por favor selecciona una empresa y un cliente');
+      setError("Por favor selecciona una empresa y un cliente");
       return;
     }
     if (!consultant_id || consultant_id === -1) {
-      setError('Tu cuenta todavía no está activada: un administrador debe asignarte un rol de consultor para poder guardar llamadas.');
+      setError(
+        "Tu cuenta todavía no está activada: un administrador debe asignarte un rol de consultor para poder guardar llamadas.",
+      );
       return;
     }
 
@@ -191,7 +194,7 @@ export const ReportDisplay: React.FC<Props> = ({
       risk_words: report.riskWords,
       output: report.output,
       emotions: report.emotions,
-      diarized_transcript: file.transcript
+      diarized_transcript: file.transcript,
     };
 
     createCall.mutate(payload);
@@ -208,51 +211,55 @@ export const ReportDisplay: React.FC<Props> = ({
   const handleDownloadMarkdown = () => {
     const text = callToMarkdown({
       title: reportTitle,
-      date: file?.date ?? '',
-      duration: file?.duration ?? '',
+      date: file?.date ?? "",
+      duration: file?.duration ?? "",
       type: reportType,
       report,
       transcript,
       notes: notes ?? [],
     });
 
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
-    const link = document.createElement('a');
+    const url = URL.createObjectURL(
+      new Blob([text], { type: "text/markdown;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
     link.href = url;
     link.download = markdownFilename(reportTitle);
     link.click();
     // Revoking immediately can race the download in some browsers; a tick is
     // enough and the object is small.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.success('Markdown descargado');
+    toast.success("Markdown descargado");
   };
 
   const handleDownloadPDF = async () => {
     if (!contentRef.current) return;
     setIsDownloading(true);
     try {
-      const html2pdf = (await import('html2pdf.js')).default;
+      const html2pdf = (await import("html2pdf.js")).default;
       const element = contentRef.current;
 
       /* clone so we can strip form controls -------------------------------- */
       const cloned = element.cloneNode(true) as HTMLElement;
-      cloned.querySelectorAll('button, select, input').forEach((n) => n.remove());
+      cloned
+        .querySelectorAll("button, select, input")
+        .forEach((n) => n.remove());
 
       /* add header --------------------------------------------------------- */
-      const header = document.createElement('div');
+      const header = document.createElement("div");
       header.innerHTML = `
         <h1 style="font-size:24px;font-weight:bold;margin-bottom:8px;color:#111827;">
           ${reportTitle}
         </h1>
         <p style="font-size:14px;color:#6b7280;margin-bottom:12px;">
           ${TAB_LABELS[activeTab]}
-          &nbsp;–&nbsp;Generado el ${new Date().toLocaleDateString('es-MX')}
+          &nbsp;–&nbsp;Generado el ${new Date().toLocaleDateString("es-MX")}
         </p>
         <div style="font-size:12px;color:#6b7280;margin-bottom:24px;">
           <div>Fecha de llamada: ${formatCallDate(file?.date)}</div>
-          <div>Duración: ${file?.duration ?? '—'}</div>
+          <div>Duración: ${file?.duration ?? "—"}</div>
           <div>Tipo: ${reportType}</div>
-          <div>Sentimiento: ${report?.sentiment ?? '—'}</div>
+          <div>Sentimiento: ${report?.sentiment ?? "—"}</div>
         </div>
         <hr style="margin-bottom:24px;border:0;border-top:1px solid #e5e7eb;">
       `;
@@ -261,30 +268,30 @@ export const ReportDisplay: React.FC<Props> = ({
       /* generate ----------------------------------------------------------- */
       const opt = {
         margin: 0.75,
-        filename: `${reportTitle.replace(/[^a-z0-9]/gi, '_')}_${activeTab}_${new Date()
-          .toISOString()
-          .split('T')[0]}.pdf`,
-        image: { type: 'jpeg', quality: 0.98 },
+        filename: `${reportTitle.replace(/[^a-z0-9]/gi, "_")}_${activeTab}_${
+          new Date().toISOString().split("T")[0]
+        }.pdf`,
+        image: { type: "jpeg", quality: 0.98 },
         html2canvas: {
           scale: 2,
           useCORS: true,
           letterRendering: true,
-          scrollY: -window.scrollY
+          scrollY: -window.scrollY,
         },
         jsPDF: {
-          unit: 'in',
-          format: 'letter',
-          orientation: 'portrait',
-          compress: true
+          unit: "in",
+          format: "letter",
+          orientation: "portrait",
+          compress: true,
         },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+        pagebreak: { mode: ["avoid-all", "css", "legacy"] },
       };
 
       await html2pdf().set(opt).from(cloned).save();
-      toast.success('PDF descargado exitosamente');
+      toast.success("PDF descargado exitosamente");
     } catch (err) {
-      console.error('Error generating PDF', err);
-      toast.error('Error al generar el PDF. Por favor intenta de nuevo.');
+      console.error("Error generating PDF", err);
+      toast.error("Error al generar el PDF. Por favor intenta de nuevo.");
     } finally {
       setIsDownloading(false);
     }
@@ -295,24 +302,24 @@ export const ReportDisplay: React.FC<Props> = ({
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className="flex-1 p-3 md:p-6 bg-gray-50 border border-t">
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 md:p-6">
+    <div className="flex-1 border border-t bg-gray-50 p-3 md:p-6">
+      <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm md:p-6">
         {/* ------------------------------------------------ Title + Pills -- */}
-        <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center">
             {isEditingTitle ? (
               <>
                 <input
                   value={reportTitle}
                   onChange={(e) => setReportTitle(e.target.value)}
-                  className="text-2xl font-semibold text-gray-800 border-b-2 border-primary focus:outline-none"
+                  className="border-b-2 border-primary text-2xl font-semibold text-gray-800 focus:outline-none"
                   autoFocus
                 />
                 <button
                   onClick={handleTitleSave}
-                  className="ml-2 p-1 rounded-full hover:bg-gray-100"
+                  className="ml-2 rounded-full p-1 hover:bg-gray-100"
                 >
-                  <Check className="w-5 h-5 text-primary" />
+                  <Check className="h-5 w-5 text-primary" />
                 </button>
               </>
             ) : (
@@ -322,20 +329,20 @@ export const ReportDisplay: React.FC<Props> = ({
                 </h1>
                 <button
                   onClick={() => setIsEditingTitle(true)}
-                  className="ml-2 p-1 rounded-full hover:bg-gray-100"
+                  className="ml-2 rounded-full p-1 hover:bg-gray-100"
                 >
-                  <Edit2 className="w-4 h-4 text-gray-400" />
+                  <Edit2 className="h-4 w-4 text-gray-400" />
                 </button>
               </>
             )}
           </div>
 
           <div className="flex items-center space-x-2">
-            <span className="bg-blue-100 text-blue-800 font-medium text-xs px-3 py-1 rounded-full">
+            <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-800">
               {reportType}
             </span>
-            <span className="bg-green-100 text-green-800 font-medium text-xs px-3 py-1 rounded-full">
-              {report?.sentiment ?? '—'}
+            <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-800">
+              {report?.sentiment ?? "—"}
             </span>
           </div>
         </div>
@@ -343,7 +350,7 @@ export const ReportDisplay: React.FC<Props> = ({
         {/* ------------------------------------------------ Form + Actions -- */}
         <div className="flex flex-col gap-4 md:flex-row md:justify-between">
           <div>
-            {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
+            {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
 
             {/* ----------------------------- Empresa ------------------------ */}
             <div className="flex items-center gap-3 pb-4 pt-3">
@@ -352,7 +359,7 @@ export const ReportDisplay: React.FC<Props> = ({
                 <select
                   value={selectedCompany}
                   onChange={(e) => setSelectedCompany(e.target.value)}
-                  className="border rounded px-2 py-1"
+                  className="rounded border px-2 py-1"
                 >
                   <option value="">Seleccionar empresa</option>
                   {companies.map((c) => (
@@ -362,7 +369,9 @@ export const ReportDisplay: React.FC<Props> = ({
                   ))}
                 </select>
               ) : (
-                <div className="border rounded px-2 py-1">Aún no hay empresas</div>
+                <div className="rounded border px-2 py-1">
+                  Aún no hay empresas
+                </div>
               )}
             </div>
 
@@ -373,7 +382,7 @@ export const ReportDisplay: React.FC<Props> = ({
                 <select
                   value={selectedClient}
                   onChange={(e) => setSelectedClient(e.target.value)}
-                  className="border rounded px-2 py-1"
+                  className="rounded border px-2 py-1"
                 >
                   <option value="">Seleccionar cliente</option>
                   {filteredClients.map((cl) => (
@@ -386,44 +395,42 @@ export const ReportDisplay: React.FC<Props> = ({
                   ))}
                 </select>
               ) : (
-                <div className="border rounded px-2 py-1">Aún no hay clientes</div>
+                <div className="rounded border px-2 py-1">
+                  Aún no hay clientes
+                </div>
               )}
             </div>
 
             {/* ----------------------------- Buttons ----------------------- */}
-            <div className="flex flex-wrap items-center gap-3 mb-6 md:mb-10">
+            <div className="mb-6 flex flex-wrap items-center gap-3 md:mb-10">
               {/* Saving now always inserts, so the button has to stop a
                   double click from filing the same call twice. */}
               <button
                 onClick={handleSave}
                 disabled={createCall.isPending}
-                className="py-2 px-4 bg-primary text-white rounded-md hover:bg-purple-600 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="rounded-md bg-primary px-4 py-2 text-sm text-white hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {createCall.isPending ? 'Guardando…' : 'Guardar Llamada'}
+                {createCall.isPending ? "Guardando…" : "Guardar Llamada"}
               </button>
 
               <button
                 onClick={handleDownloadPDF}
                 disabled={isDownloading}
                 title={`Descargar ${TAB_LABELS[activeTab]} como PDF`}
-                className={`
-                  flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium
-                  bg-purple-600 text-white rounded-lg transition-all
-                  ${
-                    isDownloading
-                      ? 'opacity-50 cursor-not-allowed'
-                      : 'hover:bg-purple-700 hover:shadow-md active:scale-95'
-                  }
-                `}
+                className={`flex items-center gap-1.5 rounded-lg bg-purple-600 px-3 py-1.5 text-sm font-medium text-white transition-all ${
+                  isDownloading
+                    ? "cursor-not-allowed opacity-50"
+                    : "hover:bg-purple-700 hover:shadow-md active:scale-95"
+                } `}
               >
                 <Download size={14} />
-                {isDownloading ? 'Generando…' : 'PDF'}
+                {isDownloading ? "Generando…" : "PDF"}
               </button>
 
               <button
                 onClick={handleDownloadMarkdown}
                 title="Descargar la llamada completa como Markdown"
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-white text-purple-700 border border-purple-200 rounded-lg transition-all hover:bg-purple-50 hover:shadow-sm active:scale-95"
+                className="flex items-center gap-1.5 rounded-lg border border-purple-200 bg-white px-3 py-1.5 text-sm font-medium text-purple-700 transition-all hover:bg-purple-50 hover:shadow-sm active:scale-95"
               >
                 <FileDown size={14} />
                 Markdown
@@ -434,8 +441,10 @@ export const ReportDisplay: React.FC<Props> = ({
           {/* ----------------------------- Meta block ---------------------- */}
           <div className="flex flex-col">
             <div className="mt-2 text-sm text-gray-500">
-              <div className="mb-1">Reporte de Llamada: {formatCallDate(file?.date)}</div>
-              <div className="mb-1">Duración: {file?.duration ?? '—'}</div>
+              <div className="mb-1">
+                Reporte de Llamada: {formatCallDate(file?.date)}
+              </div>
+              <div className="mb-1">Duración: {file?.duration ?? "—"}</div>
               {/*
                 This block showed `report.rating` under the heading
                 "Calificación de Satisfacción". They are two different metrics
@@ -446,15 +455,15 @@ export const ReportDisplay: React.FC<Props> = ({
                 the dashboards plotted 9.
               */}
               <div className="mb-1">
-                Calificación del agente:{' '}
-                <span className="bg-gray-200 px-2 py-0.5 rounded-md">
-                  {report?.rating ?? '—'}/5
+                Calificación del agente:{" "}
+                <span className="rounded-md bg-gray-200 px-2 py-0.5">
+                  {report?.rating ?? "—"}/5
                 </span>
               </div>
               <div>
-                Satisfacción del cliente:{' '}
-                <span className="bg-gray-200 px-2 py-0.5 rounded-md">
-                  {report?.satisfaction ?? '—'}/10
+                Satisfacción del cliente:{" "}
+                <span className="rounded-md bg-gray-200 px-2 py-0.5">
+                  {report?.satisfaction ?? "—"}/10
                 </span>
               </div>
             </div>
@@ -462,44 +471,35 @@ export const ReportDisplay: React.FC<Props> = ({
         </div>
 
         {/* ------------------------------------------------ Tabs ------------ */}
-        <div className="border-b border-gray-200 mb-6">
+        <div className="mb-6 border-b border-gray-200">
           <div className="flex space-x-6 overflow-x-auto">
             <button
-              onClick={() => setActiveTab('report')}
-              className={`
-                py-3 px-1 text-sm font-medium relative
-                ${
-                  activeTab === 'report'
-                    ? 'text-primary border-b-2 border-primary'
-                    : 'text-gray-500 hover:text-gray-700'
-                }
-              `}
+              onClick={() => setActiveTab("report")}
+              className={`relative px-1 py-3 text-sm font-medium ${
+                activeTab === "report"
+                  ? "border-b-2 border-primary text-primary"
+                  : "text-gray-500 hover:text-gray-700"
+              } `}
             >
               Report
             </button>
             <button
-              onClick={() => setActiveTab('transcript')}
-              className={`
-                py-3 px-1 text-sm font-medium relative
-                ${
-                  activeTab === 'transcript'
-                    ? 'text-primary border-b-2 border-primary'
-                    : 'text-gray-500 hover:text-gray-700'
-                }
-              `}
+              onClick={() => setActiveTab("transcript")}
+              className={`relative px-1 py-3 text-sm font-medium ${
+                activeTab === "transcript"
+                  ? "border-b-2 border-primary text-primary"
+                  : "text-gray-500 hover:text-gray-700"
+              } `}
             >
               Full Transcript
             </button>
             <button
-              onClick={() => setActiveTab('notes')}
-              className={`
-                py-3 px-1 text-sm font-medium relative inline-flex items-center gap-1.5
-                ${
-                  activeTab === 'notes'
-                    ? 'text-primary border-b-2 border-primary'
-                    : 'text-gray-500 hover:text-gray-700'
-                }
-              `}
+              onClick={() => setActiveTab("notes")}
+              className={`relative inline-flex items-center gap-1.5 px-1 py-3 text-sm font-medium ${
+                activeTab === "notes"
+                  ? "border-b-2 border-primary text-primary"
+                  : "text-gray-500 hover:text-gray-700"
+              } `}
             >
               <StickyNote size={14} />
               Notas
@@ -509,45 +509,45 @@ export const ReportDisplay: React.FC<Props> = ({
 
         {/* ------------------------------------------------ Main Content ---- */}
         <div ref={contentRef}>
-          {activeTab === 'report' ? (
+          {activeTab === "report" ? (
             <div className="space-y-4">
               <ReportSection
                 title="Retroalimentación"
-                icon={<MessageSquare className="w-5 h-5 text-primary" />}
+                icon={<MessageSquare className="h-5 w-5 text-primary" />}
                 content={report.feedback}
               />
               <ReportSection
                 title="Temas Clave"
-                icon={<ListChecks className="w-5 h-5 text-primary" />}
+                icon={<ListChecks className="h-5 w-5 text-primary" />}
                 listItems={report.keyTopics}
               />
               <ReportSection
                 title="Emociones"
-                icon={<SmilePlus className="w-5 h-5 text-primary" />}
+                icon={<SmilePlus className="h-5 w-5 text-primary" />}
                 listItems={report.emotions}
               />
               <ReportSection
                 title="Sentimiento de la llamada"
-                icon={<HeartPulse className="w-5 h-5 text-primary" />}
+                icon={<HeartPulse className="h-5 w-5 text-primary" />}
                 content={report.sentiment}
               />
               <ReportSection
                 title="Resultado"
-                icon={<ArrowRightLeft className="w-5 h-5 text-primary" />}
+                icon={<ArrowRightLeft className="h-5 w-5 text-primary" />}
                 content={report.output}
               />
               <ReportSection
                 title="Palabras de Riesgo"
-                icon={<AlertTriangle className="w-5 h-5 text-primary" />}
+                icon={<AlertTriangle className="h-5 w-5 text-primary" />}
                 listItems={report.riskWords}
               />
               <ReportSection
                 title="Resumen"
-                icon={<FileText className="w-5 h-5 text-primary" />}
+                icon={<FileText className="h-5 w-5 text-primary" />}
                 content={report.summary}
               />
             </div>
-          ) : activeTab === 'transcript' ? (
+          ) : activeTab === "transcript" ? (
             <TranscriptSection
               transcript={transcript}
               highlightSeconds={highlightSeconds}
@@ -558,7 +558,7 @@ export const ReportDisplay: React.FC<Props> = ({
                   ? undefined
                   : (seconds) => {
                       setDraftAnchor(seconds);
-                      setActiveTab('notes');
+                      setActiveTab("notes");
                     }
               }
             />
@@ -569,7 +569,7 @@ export const ReportDisplay: React.FC<Props> = ({
               onDraftAnchorChange={setDraftAnchor}
               onJumpTo={(seconds) => {
                 setHighlightSeconds(seconds);
-                setActiveTab('transcript');
+                setActiveTab("transcript");
               }}
             />
           )}

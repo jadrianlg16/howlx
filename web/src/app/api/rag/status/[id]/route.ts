@@ -25,12 +25,18 @@ export async function GET(
 ) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
   if (!/^[a-f0-9]{32}$/.test(id)) {
-    return NextResponse.json({ detail: "Malformed request id" }, { status: 400 });
+    return NextResponse.json(
+      { detail: "Malformed request id" },
+      { status: 400 },
+    );
   }
 
   try {

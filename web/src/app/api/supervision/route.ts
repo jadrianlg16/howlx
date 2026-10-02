@@ -1,6 +1,6 @@
-import { query } from '@/lib/database';
-import { auth } from '@/server/auth';
-import { NextResponse } from 'next/server';
+import { query } from "@/lib/database";
+import { auth } from "@/server/auth";
+import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
@@ -9,7 +9,7 @@ export async function GET() {
     if (!session?.user?.id) {
       return NextResponse.json(
         { error: "Usuario no autenticado" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -18,14 +18,14 @@ export async function GET() {
     // any supervisor's roster.
     const consultantRow = await query(
       `SELECT id FROM consultant WHERE user_id = $1`,
-      [session.user.id]
+      [session.user.id],
     );
     const supervisorId = consultantRow[0]?.id as number | undefined;
 
     if (supervisorId === undefined) {
       return NextResponse.json(
         { error: "Tu cuenta no está vinculada a un perfil de consultor" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -33,13 +33,13 @@ export async function GET() {
       `SELECT 1 FROM supervision WHERE supervisor_id = $1 
        UNION 
        SELECT 1 FROM administration WHERE administrator_id = $1`,
-      [supervisorId]
+      [supervisorId],
     );
 
     if (roleResult.length === 0) {
       return NextResponse.json(
         { error: "No autorizado para ver esta información" },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -47,18 +47,21 @@ export async function GET() {
     const supervisedConsultants = await query(
       `SELECT supervised_id AS consultant_id FROM supervision 
        WHERE supervisor_id = $1`,
-      [supervisorId]
+      [supervisorId],
     );
 
     // Extraer solo los IDs de consultores
-    const consultants = supervisedConsultants.map(item => item.consultant_id);
+    const consultants = supervisedConsultants.map((item) => item.consultant_id);
 
     return NextResponse.json({ consultants });
   } catch (error) {
     console.error("Error al obtener consultores supervisados:", error);
     return NextResponse.json(
-      { error: "Error del servidor interno", details: error instanceof Error ? error.message : String(error) },
-      { status: 500 }
+      {
+        error: "Error del servidor interno",
+        details: error instanceof Error ? error.message : String(error),
+      },
+      { status: 500 },
     );
   }
 }

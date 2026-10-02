@@ -47,16 +47,20 @@ const FormField = ({
    * unexpressible.
    */
   const [revealed, setRevealed] = useState(false);
-  const inputType = isPassword ? (revealed ? "text" : "password") : (type ?? "text");
+  const inputType = isPassword
+    ? revealed
+      ? "text"
+      : "password"
+    : (type ?? "text");
 
   return (
-    <div className="flex flex-col gap-1 w-full">
+    <div className="flex w-full flex-col gap-1">
       {/* A real label: clicking it focuses the input, which a <div> never did. */}
       <label htmlFor={id} className="text-sm text-text-light">
         {label}
       </label>
 
-      <div className="relative flex flex-row justify-center items-center">
+      <div className="relative flex flex-row items-center justify-center">
         <input
           id={id}
           name={name}
@@ -67,7 +71,7 @@ const FormField = ({
           autoComplete={autoComplete}
           placeholder={placeholder}
           required={required}
-          className={`bg-bg-dark rounded-md px-3 w-full outline-none focus:ring-2 focus:ring-primary/60 ${
+          className={`w-full rounded-md bg-bg-dark px-3 outline-none focus:ring-2 focus:ring-primary/60 ${
             xl ? "py-2" : "py-1.5"
           } ${isPassword ? "pr-9" : ""}`}
         />
@@ -78,7 +82,9 @@ const FormField = ({
             // tabIndex -1 so Tab goes straight from the password to Submit;
             // the control is still reachable by click and by screen readers.
             tabIndex={-1}
-            aria-label={revealed ? "Ocultar la contraseña" : "Mostrar la contraseña"}
+            aria-label={
+              revealed ? "Ocultar la contraseña" : "Mostrar la contraseña"
+            }
             aria-pressed={revealed}
             className="absolute right-0 mr-2 text-text-light hover:text-gray-500"
             onClick={() => setRevealed((current) => !current)}

@@ -1,45 +1,45 @@
 // src/smartFeatures/models/types.ts
 
 export interface FileData {
-    id: number;
-    name: string;
-    date: Date;
-    type: string;
-    duration: number;
-    client_name: string;
-  
-    report: {
-      feedback: string;
-      keyTopics: string[];
-      emotions: string[];
-      sentiment: string;
-      output: string;
-      summary: string;
-      rating: number;
-    };
-  
-    transcript?: {
-      speaker: string;
-      text: string;
-    }[];
-  
-    messages?: {
-      role: "user" | "assistant";
-      text: string;
-    }[];
-  }
-  
-  export interface ClientInsightResponse {
-    clientName: string;
-    lastContact: Date;
-    summary: string;
-    keyEmotions: string[];
-    commonTopics: string[];
-    recommendation: string;
-    reports: FileData[];
-  }
+  id: number;
+  name: string;
+  date: Date;
+  type: string;
+  duration: number;
+  client_name: string;
 
- export interface Call {
+  report: {
+    feedback: string;
+    keyTopics: string[];
+    emotions: string[];
+    sentiment: string;
+    output: string;
+    summary: string;
+    rating: number;
+  };
+
+  transcript?: {
+    speaker: string;
+    text: string;
+  }[];
+
+  messages?: {
+    role: "user" | "assistant";
+    text: string;
+  }[];
+}
+
+export interface ClientInsightResponse {
+  clientName: string;
+  lastContact: Date;
+  summary: string;
+  keyEmotions: string[];
+  commonTopics: string[];
+  recommendation: string;
+  reports: FileData[];
+}
+
+export interface Call {
   id: number;
   name: string;
   date: Date;
@@ -59,7 +59,6 @@ export interface FeedbackMetrics {
     total_duration: number;
     calls_by_type: Record<string, number>;
     ratings: number[]; // ✅ agregar esta línea
-
   };
   previous: {
     total_calls: number;
@@ -77,7 +76,7 @@ export interface FeedbackMetrics {
 
   sentiments: Record<"positive" | "neutral" | "negative", number>;
 
-  topClients: ClientMetrics[]
+  topClients: ClientMetrics[];
 }
 
 export interface ClientMetrics {
@@ -89,5 +88,3 @@ export interface ClientMetrics {
   last_name: string;
   email: string;
 }
-
-

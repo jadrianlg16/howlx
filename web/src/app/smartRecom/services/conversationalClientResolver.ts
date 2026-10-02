@@ -7,7 +7,7 @@ const dynamicSuccessExamples = [
   "Encontré a {{name}}. Iniciando generación de insights...",
   "Vamos con {{name}}. Procesando información...",
   "Cliente {{name}} localizado. Vamos a ver qué encontramos...",
-  "Analizando los datos de {{name}}. Un momento..."
+  "Analizando los datos de {{name}}. Un momento...",
 ];
 
 /**
@@ -18,10 +18,13 @@ const dynamicSuccessExamples = [
  * the model invents matches nothing. Returns either a plain-text reply or a
  * JSON string `{ type: "client", id, message }` the page acts on.
  */
-export async function chatClientController(message: string, clients: client[]): Promise<string> {
-  const clientsForFuse = clients.map(client => ({
+export async function chatClientController(
+  message: string,
+  clients: client[],
+): Promise<string> {
+  const clientsForFuse = clients.map((client) => ({
     id: client.id,
-    name: `${client.firstname} ${client.lastname}`
+    name: `${client.firstname} ${client.lastname}`,
   }));
 
   const fuse = new Fuse(clientsForFuse, {
@@ -30,7 +33,9 @@ export async function chatClientController(message: string, clients: client[]): 
   });
 
   // Paso 1: IA interpreta si el mensaje es una solicitud de info + nombre
-  const clientNames = clients.map(c => `${c.firstname} ${c.lastname}`).join(", ");
+  const clientNames = clients
+    .map((c) => `${c.firstname} ${c.lastname}`)
+    .join(", ");
   const instructionCheck = await askAI({
     systemPrompt: `Eres un asistente que detecta si el usuario quiere información sobre un cliente. Solo responde con el nombre del cliente si puedes inferirlo, o con el intento del nombre de cliente de este mensaje \"${message}\" si no puedes.`,
     context: `Nombres disponibles: ${clientNames}`,
@@ -48,14 +53,21 @@ export async function chatClientController(message: string, clients: client[]): 
   }
 
   const successMessage = await askAI({
-    systemPrompt: "Eres un asistente que responde de forma amigable, profesional y variada. Solo devuelve una frase, sin listas ni explicaciones.",
-    context: dynamicSuccessExamples.map(e => e.replace("{{name}}", match.name)).join("\n"),
+    systemPrompt:
+      "Eres un asistente que responde de forma amigable, profesional y variada. Solo devuelve una frase, sin listas ni explicaciones.",
+    context: dynamicSuccessExamples
+      .map((e) => e.replace("{{name}}", match.name))
+      .join("\n"),
     question: `Redacta solo una frase para confirmar que se identificó al cliente ${match.name}.`,
   });
 
-  return JSON.stringify({
-    type: "client",
-    id: match.id,
-    message: successMessage,
-  }, null, 2);
+  return JSON.stringify(
+    {
+      type: "client",
+      id: match.id,
+      message: successMessage,
+    },
+    null,
+    2,
+  );
 }

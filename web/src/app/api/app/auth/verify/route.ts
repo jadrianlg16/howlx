@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
-import jwt from 'jsonwebtoken';
+import { NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
 
 export async function POST(req: Request) {
   try {
@@ -11,9 +11,12 @@ export async function POST(req: Request) {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET!);
-    
+
     return NextResponse.json({ valid: true, user: decoded });
   } catch {
-    return NextResponse.json({ valid: false, error: "Invalid or expired token" }, { status: 401 });
+    return NextResponse.json(
+      { valid: false, error: "Invalid or expired token" },
+      { status: 401 },
+    );
   }
 }

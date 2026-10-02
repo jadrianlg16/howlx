@@ -24,7 +24,10 @@ const API_URL = process.env.HOWLX_API_URL ?? "http://localhost:8000";
 export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 },
+    );
   }
 
   const contentType = request.headers.get("content-type");
@@ -47,7 +50,8 @@ export async function POST(request: Request) {
     return new NextResponse(payload, {
       status: upstream.status,
       headers: {
-        "content-type": upstream.headers.get("content-type") ?? "application/json",
+        "content-type":
+          upstream.headers.get("content-type") ?? "application/json",
       },
     });
   } catch (error) {

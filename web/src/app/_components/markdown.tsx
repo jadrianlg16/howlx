@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 /**
  * The one way this application renders model output.
@@ -28,36 +28,57 @@ interface Props {
   className?: string;
 }
 
-export const Markdown: React.FC<Props> = ({ children, className = '' }) => (
+export const Markdown: React.FC<Props> = ({ children, className = "" }) => (
   <div className={`markdown break-words ${className}`}>
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
-        h1: (props) => <h1 className="text-lg font-bold mt-4 mb-2 first:mt-0" {...props} />,
-        h2: (props) => <h2 className="text-base font-bold mt-4 mb-2 first:mt-0" {...props} />,
-        h3: (props) => <h3 className="text-sm font-semibold mt-3 mb-1.5 first:mt-0" {...props} />,
-        p: (props) => <p className="mb-2 last:mb-0 leading-relaxed" {...props} />,
-        ul: (props) => <ul className="list-disc pl-5 mb-2 space-y-1" {...props} />,
-        ol: (props) => <ol className="list-decimal pl-5 mb-2 space-y-1" {...props} />,
+        h1: (props) => (
+          <h1 className="mb-2 mt-4 text-lg font-bold first:mt-0" {...props} />
+        ),
+        h2: (props) => (
+          <h2 className="mb-2 mt-4 text-base font-bold first:mt-0" {...props} />
+        ),
+        h3: (props) => (
+          <h3
+            className="mb-1.5 mt-3 text-sm font-semibold first:mt-0"
+            {...props}
+          />
+        ),
+        p: (props) => (
+          <p className="mb-2 leading-relaxed last:mb-0" {...props} />
+        ),
+        ul: (props) => (
+          <ul className="mb-2 list-disc space-y-1 pl-5" {...props} />
+        ),
+        ol: (props) => (
+          <ol className="mb-2 list-decimal space-y-1 pl-5" {...props} />
+        ),
         li: (props) => <li className="leading-relaxed" {...props} />,
         strong: (props) => <strong className="font-semibold" {...props} />,
         em: (props) => <em className="italic" {...props} />,
         blockquote: (props) => (
-          <blockquote className="border-l-2 border-gray-300 pl-3 italic my-2" {...props} />
+          <blockquote
+            className="my-2 border-l-2 border-gray-300 pl-3 italic"
+            {...props}
+          />
         ),
         code: ({ className: cls, children: code, ...rest }) => {
           // react-markdown distinguishes the two by whether a language class is
           // present; a fenced block gets one, inline code does not.
-          const isBlock = /language-/.test(cls ?? '');
+          const isBlock = /language-/.test(cls ?? "");
           return isBlock ? (
             <code
-              className="block bg-gray-900 text-gray-100 rounded-md p-3 my-2 overflow-x-auto text-xs"
+              className="my-2 block overflow-x-auto rounded-md bg-gray-900 p-3 text-xs text-gray-100"
               {...rest}
             >
               {code}
             </code>
           ) : (
-            <code className="bg-gray-100 rounded px-1 py-0.5 text-[0.9em]" {...rest}>
+            <code
+              className="rounded bg-gray-100 px-1 py-0.5 text-[0.9em]"
+              {...rest}
+            >
               {code}
             </code>
           );
@@ -67,14 +88,22 @@ export const Markdown: React.FC<Props> = ({ children, className = '' }) => (
         // Tables can be wider than a phone, so the table scrolls inside its own
         // box rather than making the whole page scroll sideways.
         table: (props) => (
-          <div className="overflow-x-auto my-2">
-            <table className="min-w-full text-left border-collapse" {...props} />
+          <div className="my-2 overflow-x-auto">
+            <table
+              className="min-w-full border-collapse text-left"
+              {...props}
+            />
           </div>
         ),
         th: (props) => (
-          <th className="border-b border-gray-300 px-2 py-1 font-semibold" {...props} />
+          <th
+            className="border-b border-gray-300 px-2 py-1 font-semibold"
+            {...props}
+          />
         ),
-        td: (props) => <td className="border-b border-gray-100 px-2 py-1" {...props} />,
+        td: (props) => (
+          <td className="border-b border-gray-100 px-2 py-1" {...props} />
+        ),
         a: (props) => (
           // Model output is untrusted text; noopener/noreferrer keeps a link it
           // invents from reaching back through window.opener.

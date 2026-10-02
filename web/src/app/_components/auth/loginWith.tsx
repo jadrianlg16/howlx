@@ -74,26 +74,26 @@ const LoginWith = ({ login }: { login?: boolean }) => {
     <>
       {providers !== null && providers.length > 0 && (
         <>
-          <div className="w-full flex flex-row items-center justify-center gap-2 pt-2 pb-3">
+          <div className="flex w-full flex-row items-center justify-center gap-2 pb-3 pt-2">
             <div className="w-full border-b" />
             {/*
               These two labels were the wrong way round: the login card said
               "O regístrate con" over buttons that sign you in, and the signup
               card said "O inicia sesión con".
             */}
-            <div className="text-nowrap text-center text-gray text-sm">
+            <div className="text-nowrap text-center text-sm text-gray">
               {login ? "O inicia sesión con" : "O regístrate con"}
             </div>
             <div className="w-full border-b" />
           </div>
 
-          <div className="flex flex-row justify-center gap-3 w-full">
+          <div className="flex w-full flex-row justify-center gap-3">
             {providers.map((provider) => (
               <button
                 key={provider.id}
                 type="button"
                 onClick={() => void handleSignIn(provider.id)}
-                className="w-full flex flex-row items-center justify-center gap-2 p-1.5 border rounded-md hover:bg-bg-dark transition-colors"
+                className="flex w-full flex-row items-center justify-center gap-2 rounded-md border p-1.5 transition-colors hover:bg-bg-dark"
               >
                 {LOGOS[provider.id] && (
                   <Image
@@ -104,7 +104,7 @@ const LoginWith = ({ login }: { login?: boolean }) => {
                     height={20}
                   />
                 )}
-                <span className="text-text-light text-sm">{provider.name}</span>
+                <span className="text-sm text-text-light">{provider.name}</span>
               </button>
             ))}
           </div>
@@ -113,10 +113,10 @@ const LoginWith = ({ login }: { login?: boolean }) => {
 
       <Link
         href={login ? "/auth?mode=signup" : "/auth?mode=login"}
-        className="text-text-light pt-8 text-sm text-center"
+        className="pt-8 text-center text-sm text-text-light"
       >
         {login ? "¿Nuevo en HowlX?" : "¿Ya tienes cuenta?"}
-        <span className="text-primary-light underline hover:text-primary-extralight pl-2">
+        <span className="pl-2 text-primary-light underline hover:text-primary-extralight">
           {login ? "Regístrate" : "Inicia sesión"}
         </span>
       </Link>

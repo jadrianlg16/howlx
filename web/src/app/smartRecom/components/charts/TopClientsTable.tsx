@@ -11,13 +11,13 @@ interface ClientMetrics {
   email: string;
 }
 
-type SortableKey = "client_id" | "avg_duration" | "avg_satisfaction" | "total_calls";
+type SortableKey =
+  | "client_id"
+  | "avg_duration"
+  | "avg_satisfaction"
+  | "total_calls";
 
-const sortBy = (
-  data: ClientMetrics[],
-  key: SortableKey,
-  asc: boolean
-) => {
+const sortBy = (data: ClientMetrics[], key: SortableKey, asc: boolean) => {
   return [...data].sort((a, b) => {
     return asc ? a[key] - b[key] : b[key] - a[key];
   });
@@ -26,7 +26,7 @@ const sortBy = (
 // Gradient avatar colors array
 const avatarGradients = [
   "bg-gradient-to-br from-purple-400 to-purple-600",
-  "bg-gradient-to-br from-blue-400 to-blue-600", 
+  "bg-gradient-to-br from-blue-400 to-blue-600",
   "bg-gradient-to-br from-orange-400 to-orange-600",
   "bg-gradient-to-br from-green-400 to-green-600",
   "bg-gradient-to-br from-pink-400 to-pink-600",
@@ -34,7 +34,7 @@ const avatarGradients = [
   "bg-gradient-to-br from-red-400 to-red-600",
   "bg-gradient-to-br from-yellow-400 to-yellow-600",
   "bg-gradient-to-br from-teal-400 to-teal-600",
-  "bg-gradient-to-br from-cyan-400 to-cyan-600"
+  "bg-gradient-to-br from-cyan-400 to-cyan-600",
 ];
 
 // Function to get initials from first and last name
@@ -53,10 +53,14 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
 
   if (!data || data.length === 0) {
     return (
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Top 5 Clientes por número de llamadas</h3>
-        <div className="flex items-center justify-center h-32">
-          <p className="text-sm text-gray-500">No hay datos disponibles para mostrar.</p>
+      <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+        <h3 className="mb-4 text-lg font-semibold text-gray-800">
+          Top 5 Clientes por número de llamadas
+        </h3>
+        <div className="flex h-32 items-center justify-center">
+          <p className="text-sm text-gray-500">
+            No hay datos disponibles para mostrar.
+          </p>
         </div>
       </div>
     );
@@ -76,39 +80,41 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
   const SortIcon = ({ column }: { column: SortableKey }) => {
     if (sortKey !== column) return null;
     return asc ? (
-      <ArrowUp className="inline w-3 h-3 ml-1 text-gray-400" />
+      <ArrowUp className="ml-1 inline h-3 w-3 text-gray-400" />
     ) : (
-      <ArrowDown className="inline w-3 h-3 ml-1 text-gray-400" />
+      <ArrowDown className="ml-1 inline h-3 w-3 text-gray-400" />
     );
   };
 
   return (
-    <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">Top 5 Clientes por número de llamadas</h3>
-      
+    <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
+      <h3 className="mb-4 text-lg font-semibold text-gray-800">
+        Top 5 Clientes por número de llamadas
+      </h3>
+
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
             <tr className="border-b border-gray-200">
-              <th className="text-left py-2 px-2 text-xs font-medium text-gray-500 uppercase tracking-wide">
+              <th className="px-2 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
                 Cliente
               </th>
-              <th 
-                className="text-left py-2 px-2 text-xs font-medium text-gray-500 uppercase tracking-wide cursor-pointer hover:text-gray-700 transition-colors"
+              <th
+                className="cursor-pointer px-2 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 transition-colors hover:text-gray-700"
                 onClick={() => handleSort("avg_duration")}
               >
                 Duración Promedio
                 <SortIcon column="avg_duration" />
               </th>
-              <th 
-                className="text-left py-2 px-2 text-xs font-medium text-gray-500 uppercase tracking-wide cursor-pointer hover:text-gray-700 transition-colors"
+              <th
+                className="cursor-pointer px-2 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 transition-colors hover:text-gray-700"
                 onClick={() => handleSort("avg_satisfaction")}
               >
                 Satisfacción Promedio
                 <SortIcon column="avg_satisfaction" />
               </th>
-              <th 
-                className="text-left py-2 px-2 text-xs font-medium text-gray-500 uppercase tracking-wide cursor-pointer hover:text-gray-700 transition-colors"
+              <th
+                className="cursor-pointer px-2 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500 transition-colors hover:text-gray-700"
                 onClick={() => handleSort("total_calls")}
               >
                 # Llamadas
@@ -118,18 +124,20 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
           </thead>
           <tbody className="divide-y divide-gray-100">
             {sorted.map((client) => (
-              <tr 
-                key={client.client_id} 
-                className="hover:bg-gray-50 transition-colors duration-200"
+              <tr
+                key={client.client_id}
+                className="transition-colors duration-200 hover:bg-gray-50"
               >
-                <td className="py-3 px-2">
+                <td className="px-2 py-3">
                   <div className="flex items-center gap-3">
                     {/* Avatar with gradient and initials */}
-                    <div className={`w-10 h-10 ${getAvatarGradient(client.client_id)} rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm`}>
+                    <div
+                      className={`h-10 w-10 ${getAvatarGradient(client.client_id)} flex items-center justify-center rounded-full text-sm font-bold text-white shadow-sm`}
+                    >
                       {getInitials(client.first_name, client.last_name)}
                     </div>
                     <div className="flex flex-col">
-                      <span className="font-medium text-gray-900 text-sm">
+                      <span className="text-sm font-medium text-gray-900">
                         {client.first_name} {client.last_name}
                       </span>
                       <span className="text-xs text-gray-500">
@@ -138,15 +146,15 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
                     </div>
                   </div>
                 </td>
-                <td className="py-3 px-2 text-gray-700 font-medium text-sm">
+                <td className="px-2 py-3 text-sm font-medium text-gray-700">
                   {(client.avg_duration / 60).toFixed(2)} min
                 </td>
-                <td className="py-3 px-2">
-                  <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-500 text-white">
+                <td className="px-2 py-3">
+                  <span className="inline-flex items-center rounded-full bg-purple-500 px-2.5 py-1 text-xs font-semibold text-white">
                     {client.avg_satisfaction.toFixed(2)}
                   </span>
                 </td>
-                <td className="py-3 px-2 text-gray-700 font-semibold">
+                <td className="px-2 py-3 font-semibold text-gray-700">
                   {client.total_calls}
                 </td>
               </tr>
@@ -156,15 +164,19 @@ export function TopClientsTable({ data }: { data: ClientMetrics[] }) {
       </div>
 
       {/* Optional: Show ranking indicators */}
-      <div className="mt-3 flex justify-between items-center text-xs text-gray-400">
+      <div className="mt-3 flex items-center justify-between text-xs text-gray-400">
         {/* The first branch said "Duración promedio" too, so the footer
             claimed the same sort order whatever column you clicked. */}
-        <span>Ordenado por: {
-          sortKey === "total_calls" ? "Total de llamadas" :
-          sortKey === "avg_duration" ? "Duración promedio" :
-          sortKey === "avg_satisfaction" ? "Satisfacción promedio" :
-          "ID de cliente"
-        }</span>
+        <span>
+          Ordenado por:{" "}
+          {sortKey === "total_calls"
+            ? "Total de llamadas"
+            : sortKey === "avg_duration"
+              ? "Duración promedio"
+              : sortKey === "avg_satisfaction"
+                ? "Satisfacción promedio"
+                : "ID de cliente"}
+        </span>
         <span>Mostrando top 5 de {data.length} clientes</span>
       </div>
     </div>

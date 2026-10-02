@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     // Forward file to HowlX server
     const forwardFormData = new FormData();
     forwardFormData.append("file", file);
-    
+
     let reportData;
     try {
       // Server-side, so this calls the API container directly; the
@@ -37,12 +37,18 @@ export async function POST(req: Request) {
         `${process.env.HOWLX_API_URL ?? "http://localhost:8000"}/upload`,
         forwardFormData,
       );
-    
+
       reportData = axiosResponse.data;
     } catch (error: unknown) {
-      const errText = error instanceof AxiosError ? error.response?.data || error.message : 'Unknown error';
+      const errText =
+        error instanceof AxiosError
+          ? error.response?.data || error.message
+          : "Unknown error";
       console.error("Failed to upload to HowlX:", errText);
-      return NextResponse.json({ error: "Upload to HowlX failed", details: errText }, { status: 500 });
+      return NextResponse.json(
+        { error: "Upload to HowlX failed", details: errText },
+        { status: 500 },
+      );
     }
 
     // The API answers with an envelope — { id, name, date, type, duration,
@@ -81,7 +87,10 @@ export async function POST(req: Request) {
 
     if (!validation.success) {
       console.error("Validation error:", validation.error);
-      return NextResponse.json({ error: "Invalid data", details: validation.error }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid data", details: validation.error },
+        { status: 400 },
+      );
     }
 
     const finalData = validation.data;
@@ -91,6 +100,9 @@ export async function POST(req: Request) {
     return NextResponse.json(savedCall, { status: 200 });
   } catch (err) {
     console.error("Upload failed:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }

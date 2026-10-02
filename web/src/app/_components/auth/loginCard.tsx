@@ -62,14 +62,17 @@ const LoginCard = () => {
   return (
     <div
       data-testid="login-card"
-      className="bg-white w-full max-w-md p-6 sm:p-10 rounded-lg flex flex-col"
+      className="flex w-full max-w-md flex-col rounded-lg bg-white p-6 sm:p-10"
     >
-      <h1 className="text-center font-normal text-2xl pb-8">Login</h1>
+      <h1 className="pb-8 text-center text-2xl font-normal">Login</h1>
 
-      <form onSubmit={handleLogin} className="flex flex-col items-center w-full">
+      <form
+        onSubmit={handleLogin}
+        className="flex w-full flex-col items-center"
+      >
         {error && <ErrorMessage message={error} />}
 
-        <div className="flex flex-col gap-4 w-full">
+        <div className="flex w-full flex-col gap-4">
           <FormField
             testId="login-email"
             type="email"
@@ -90,7 +93,7 @@ const LoginCard = () => {
           />
         </div>
 
-        <div className="flex flex-row justify-center py-8 w-full">
+        <div className="flex w-full flex-row justify-center py-8">
           {/* Disabled while in flight: the handler was re-entrant, so a double
               click fired two sign-in requests. */}
           <Button

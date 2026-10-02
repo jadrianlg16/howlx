@@ -11,7 +11,11 @@ export default function ProfilePage() {
   const { data: session, status } = useSession();
 
   if (status === "loading") {
-    return <div className="min-h-screen flex items-center justify-center">Cargando…</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        Cargando…
+      </div>
+    );
   }
   if (status === "unauthenticated") {
     redirect("/auth?mode=login");
@@ -21,22 +25,21 @@ export default function ProfilePage() {
     return <div>Ocurrió un error, recarga la página.</div>;
   }
 
-  
   const user = {
-    id:      session.user.id,                      
-    name:    session.user.name  ?? "Sin Nombre",   
-    email:   session.user.email ?? "Sin Email",
-    image:   session.user.image ?? undefined,
+    id: session.user.id,
+    name: session.user.name ?? "Sin Nombre",
+    email: session.user.email ?? "Sin Email",
+    image: session.user.image ?? undefined,
   };
 
   return (
     <div className="min-h-screen bg-gray-50 pt-24">
-      <div className="max-w-5xl mx-auto py-6 px-4 sm:px-6">
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+        <div className="overflow-hidden rounded-xl bg-white shadow-sm">
           <ProfileHeader user={user} />
 
-          <div className="p-8 grid lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-8">
+          <div className="grid gap-8 p-8 lg:grid-cols-3">
+            <div className="space-y-8 lg:col-span-2">
               <PersonalInfo user={user} />
             </div>
             <ProfileActions />

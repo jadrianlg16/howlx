@@ -1,14 +1,13 @@
 import { z } from "zod";
-import {
-  createTRPCRouter,
-  adminProcedure,
-} from "howl/server/api/trpc";
+import { createTRPCRouter, adminProcedure } from "howl/server/api/trpc";
 
 export const feedbackRouter = createTRPCRouter({
   getAll: adminProcedure
-    .input(z.object({
-      consultantId: z.number().optional(),
-    }))
+    .input(
+      z.object({
+        consultantId: z.number().optional(),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       const results = await ctx.db.client_feedback.findMany({
         where: input.consultantId
@@ -23,15 +22,15 @@ export const feedbackRouter = createTRPCRouter({
             },
           },
           consultant: {
-        select: {
-            id: true,
-            firstname: true,
-            lastname: true,
-            email: true,
-            rating: true,
-            user_id: true,
-        },
-        },
+            select: {
+              id: true,
+              firstname: true,
+              lastname: true,
+              email: true,
+              rating: true,
+              user_id: true,
+            },
+          },
         },
       });
       return results;

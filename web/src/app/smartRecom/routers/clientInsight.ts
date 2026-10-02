@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { generateClientInsight } from "howl/app/smartRecom/services/clientInsightService";
-import type { FileData } from '../models/types';
+import type { FileData } from "../models/types";
 
 export const clientInsightRouter = createTRPCRouter({
   getClientInsight: protectedProcedure
@@ -18,7 +18,7 @@ export const clientInsightRouter = createTRPCRouter({
               call_emotions: { include: { emotions: true } },
             },
           },
-        }
+        },
       });
       if (!client) throw new Error("Client not found");
 
@@ -44,7 +44,10 @@ export const clientInsightRouter = createTRPCRouter({
         // declares as `String?`, and the consumer calls `.map` on it. The
         // speaker-labelled segments live in `diarized_transcript Json?`.
         transcript: Array.isArray(call.diarized_transcript)
-          ? (call.diarized_transcript as unknown as { speaker: string; text: string }[])
+          ? (call.diarized_transcript as unknown as {
+              speaker: string;
+              text: string;
+            }[])
           : undefined,
       })) as FileData[];
 

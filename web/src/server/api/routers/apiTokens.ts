@@ -95,7 +95,10 @@ export const apiTokenRouter = createTRPCRouter({
       if (!token || token.user_id !== ctx.session.user.id) {
         // Same answer either way: whether a token id exists is not something
         // a stranger should be able to probe for.
-        throw new TRPCError({ code: "NOT_FOUND", message: "Token no encontrado" });
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Token no encontrado",
+        });
       }
 
       await ctx.db.api_token.update({

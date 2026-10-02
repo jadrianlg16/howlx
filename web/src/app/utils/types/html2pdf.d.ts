@@ -1,4 +1,4 @@
-declare module 'html2pdf.js' {
+declare module "html2pdf.js" {
   interface Html2PdfOptions {
     margin?: number | [number, number] | [number, number, number, number];
     filename?: string;
@@ -32,7 +32,10 @@ declare module 'html2pdf.js' {
     save(): Promise<void>;
     output(type?: string): Promise<string | Blob>;
     outputPdf(type?: string): Promise<string | Blob>;
-    then(onFulfilled?: () => void, onRejected?: (error: Error) => void): Promise<void>;
+    then(
+      onFulfilled?: () => void,
+      onRejected?: (error: Error) => void,
+    ): Promise<void>;
   }
 
   function html2pdf(): Html2PdfInstance;

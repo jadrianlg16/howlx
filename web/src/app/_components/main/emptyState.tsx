@@ -1,6 +1,6 @@
-import React from 'react';
-import { Upload } from 'lucide-react';
-import LoadAction from './loadAction';
+import React from "react";
+import { Upload } from "lucide-react";
+import LoadAction from "./loadAction";
 import { FaMicrophone } from "react-icons/fa";
 interface Props {
   onUpload: () => void;
@@ -13,20 +13,21 @@ export const EmptyState: React.FC<Props> = ({ onUpload, onRecord, close }) => {
     onUpload();
     if (close) close();
   };
-  
+
   const handleRecord = () => {
     onRecord();
     if (close) close();
   };
-   
 
   return (
-    <div className="flex flex-col items-center justify-center h-full w-full p-6 ">
-      <div className="text-center  w-full">
+    <div className="flex h-full w-full flex-col items-center justify-center p-6">
+      <div className="w-full text-center">
         {/* <Recording /> */}
-        <h2 className="text-2xl font-semibold text-purple-600 mb-4">¡Bienvenido a HowlX!</h2>
+        <h2 className="mb-4 text-2xl font-semibold text-purple-600">
+          ¡Bienvenido a HowlX!
+        </h2>
 
-        <div className='flex flex-row gap-10 items-center justify-center'>
+        <div className="flex flex-row items-center justify-center gap-10">
           <div className="flex-1">
             <LoadAction
               onClick={handleRecord}
@@ -46,7 +47,7 @@ export const EmptyState: React.FC<Props> = ({ onUpload, onRecord, close }) => {
             />
           </div>
         </div>
-        <p className="text-gray-500 text-sm">
+        <p className="text-sm text-gray-500">
           Aún no tienes ninguna llamada cargada
         </p>
       </div>

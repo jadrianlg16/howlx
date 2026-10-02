@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import { useState, useEffect } from "react";
 import { ResizablePanel } from "howl/app/_components/main/panels/resizablePanel";
@@ -21,38 +21,46 @@ export default function MainPage() {
 
   // Initialize state from sessionStorage if available
   const [files, setFiles] = useState<FileData[]>(() => {
-    if (typeof window !== 'undefined') {
-      const savedFiles = sessionStorage.getItem('howlx-files');
+    if (typeof window !== "undefined") {
+      const savedFiles = sessionStorage.getItem("howlx-files");
       return savedFiles ? JSON.parse(savedFiles) : [];
     }
     return [];
   });
 
-  const [selectedFileIndex, setSelectedFileIndex] = useState<number | null>(() => {
-    if (typeof window !== 'undefined') {
-      const savedIndex = sessionStorage.getItem('howlx-selected-index');
-      return savedIndex ? JSON.parse(savedIndex) : null;
-    }
-    return null;
-  });
+  const [selectedFileIndex, setSelectedFileIndex] = useState<number | null>(
+    () => {
+      if (typeof window !== "undefined") {
+        const savedIndex = sessionStorage.getItem("howlx-selected-index");
+        return savedIndex ? JSON.parse(savedIndex) : null;
+      }
+      return null;
+    },
+  );
 
   // Save to sessionStorage whenever files change, keeping only the most recent MAX_STORED_FILES
   useEffect(() => {
-    if (typeof window !== 'undefined' && files.length > 0) {
+    if (typeof window !== "undefined" && files.length > 0) {
       // Only keep the most recent files
       const recentFiles = files.slice(-MAX_STORED_FILES);
-      sessionStorage.setItem('howlx-files', JSON.stringify(recentFiles));
+      sessionStorage.setItem("howlx-files", JSON.stringify(recentFiles));
 
       // If selectedFileIndex is out of bounds after trimming, adjust it
-      if (selectedFileIndex !== null && selectedFileIndex >= recentFiles.length) {
+      if (
+        selectedFileIndex !== null &&
+        selectedFileIndex >= recentFiles.length
+      ) {
         setSelectedFileIndex(recentFiles.length - 1);
       }
     }
   }, [files, selectedFileIndex]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem('howlx-selected-index', JSON.stringify(selectedFileIndex));
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(
+        "howlx-selected-index",
+        JSON.stringify(selectedFileIndex),
+      );
     }
   }, [selectedFileIndex]);
 
@@ -72,10 +80,14 @@ export default function MainPage() {
    * the visibility classes change: there is still ONE AiAssistant and one
    * report, so switching tabs never resets a conversation.
    */
-  const [mobilePane, setMobilePane] = useState<'history' | 'report' | 'assistant'>('report');
+  const [mobilePane, setMobilePane] = useState<
+    "history" | "report" | "assistant"
+  >("report");
 
   const utils = api.useUtils();
-  const [loadingSavedCallId, setLoadingSavedCallId] = useState<number | null>(null);
+  const [loadingSavedCallId, setLoadingSavedCallId] = useState<number | null>(
+    null,
+  );
   /** Which step the running analysis reported last, for the modals. */
   const [analysisStage, setAnalysisStage] = useState<string | null>(null);
 
@@ -91,9 +103,7 @@ export default function MainPage() {
 
   const { data: session } = useSession();
   if (!session?.user) {
-    return (
-      <RestrictedAccess />
-    )
+    return <RestrictedAccess />;
   }
 
   /**
@@ -106,7 +116,10 @@ export default function MainPage() {
   const readDetail = async (response: Response) =>
     response
       .json()
-      .then((body: { detail?: string; error?: string }) => body?.detail ?? body?.error)
+      .then(
+        (body: { detail?: string; error?: string }) =>
+          body?.detail ?? body?.error,
+      )
       .catch(() => null);
 
   const completeUpload = async (file: File) => {
@@ -127,10 +140,14 @@ export default function MainPage() {
 
       if (!started.ok) {
         const detail = await readDetail(started);
-        throw new Error(detail ?? `Error ${started.status} ${started.statusText}`);
+        throw new Error(
+          detail ?? `Error ${started.status} ${started.statusText}`,
+        );
       }
 
-      const { request_id: requestId } = (await started.json()) as { request_id: string };
+      const { request_id: requestId } = (await started.json()) as {
+        request_id: string;
+      };
 
       const deadline = Date.now() + ANALYSIS_TIMEOUT_MS;
       let data: FileData | null = null;
@@ -144,10 +161,14 @@ export default function MainPage() {
 
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
 
-        const poll = await fetch(`/api/analyze/status/${requestId}`, { cache: "no-store" });
+        const poll = await fetch(`/api/analyze/status/${requestId}`, {
+          cache: "no-store",
+        });
         if (!poll.ok) {
           const detail = await readDetail(poll);
-          throw new Error(detail ?? `Error ${poll.status} consultando el análisis`);
+          throw new Error(
+            detail ?? `Error ${poll.status} consultando el análisis`,
+          );
         }
 
         const status = (await poll.json()) as {
@@ -170,8 +191,10 @@ export default function MainPage() {
       // Insert the newly returned FileData, keeping only the most recent MAX_STORED_FILES
       setFiles((prev) => {
         const updated = [...prev, data];
-        const trimmed = updated.length > MAX_STORED_FILES ?
-          updated.slice(-MAX_STORED_FILES) : updated;
+        const trimmed =
+          updated.length > MAX_STORED_FILES
+            ? updated.slice(-MAX_STORED_FILES)
+            : updated;
 
         // Automatically select the newly added file
         setSelectedFileIndex(trimmed.length - 1);
@@ -180,7 +203,9 @@ export default function MainPage() {
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       console.error("Error uploading file:", error);
-      toast.error(`No se pudo analizar la llamada: ${detail}`, { duration: 8000 });
+      toast.error(`No se pudo analizar la llamada: ${detail}`, {
+        duration: 8000,
+      });
     } finally {
       setAnalysisStage(null);
       closeUploadModal(); // Hide the modal even if there's an error
@@ -244,7 +269,9 @@ export default function MainPage() {
       setFiles((prev) => {
         const updated = [...prev, file as unknown as FileData];
         const trimmed =
-          updated.length > MAX_STORED_FILES ? updated.slice(-MAX_STORED_FILES) : updated;
+          updated.length > MAX_STORED_FILES
+            ? updated.slice(-MAX_STORED_FILES)
+            : updated;
         setSelectedFileIndex(trimmed.length - 1);
         return trimmed;
       });
@@ -262,10 +289,9 @@ export default function MainPage() {
     return files[selectedFileIndex]?.messages ?? [];
   };
 
-
   const updateMessagesForFile = (
     fileIndex: number,
-    newMessages: { role: "user" | "assistant"; text: string }[]
+    newMessages: { role: "user" | "assistant"; text: string }[],
   ) => {
     setFiles((prev) => {
       const updated = [...prev];
@@ -287,26 +313,27 @@ export default function MainPage() {
     });
   };
 
-
   return (
     // h-screen under an in-flow navbar overflows the document by exactly
     // the navbar's height; --navbar-height is published by the navbar itself.
-    <div className="h-[calc(100vh-var(--navbar-height,0px))] flex flex-col md:flex-row md:justify-center items-stretch bg-gray-50 overflow-hidden">
+    <div className="flex h-[calc(100vh-var(--navbar-height,0px))] flex-col items-stretch overflow-hidden bg-gray-50 md:flex-row md:justify-center">
       {/* Pane switcher — phones only. */}
-      <nav className="md:hidden flex shrink-0 border-b border-gray-200 bg-white">
-        {([
-          ['history', 'Llamadas'],
-          ['report', 'Reporte'],
-          ['assistant', 'Asistente'],
-        ] as const).map(([pane, label]) => (
+      <nav className="flex shrink-0 border-b border-gray-200 bg-white md:hidden">
+        {(
+          [
+            ["history", "Llamadas"],
+            ["report", "Reporte"],
+            ["assistant", "Asistente"],
+          ] as const
+        ).map(([pane, label]) => (
           <button
             key={pane}
             onClick={() => setMobilePane(pane)}
             aria-current={mobilePane === pane}
             className={`flex-1 py-3 text-sm font-medium transition-colors ${
               mobilePane === pane
-                ? 'text-[#B351FF] border-b-2 border-[#B351FF]'
-                : 'text-gray-500 border-b-2 border-transparent'
+                ? "border-b-2 border-[#B351FF] text-[#B351FF]"
+                : "border-b-2 border-transparent text-gray-500"
             }`}
           >
             {label}
@@ -321,7 +348,7 @@ export default function MainPage() {
         maxWidth={300}
         side="left"
         onResize={setLeftPanelWidth}
-        className={`${mobilePane === 'history' ? 'flex-1' : 'hidden'} md:block md:flex-none`}
+        className={`${mobilePane === "history" ? "flex-1" : "hidden"} md:block md:flex-none`}
       >
         <CallSideBar
           files={files}
@@ -330,7 +357,8 @@ export default function MainPage() {
           onAddNewFile={handleNewCallModalOpen}
           onOpenSavedCall={(id) => void handleOpenSavedCall(id)}
           openSavedCallId={
-            selectedFileIndex !== null && files[selectedFileIndex]?.id.startsWith("saved-")
+            selectedFileIndex !== null &&
+            files[selectedFileIndex]?.id.startsWith("saved-")
               ? Number(files[selectedFileIndex]!.id.slice("saved-".length))
               : null
           }
@@ -340,19 +368,24 @@ export default function MainPage() {
 
       {/* Área principal */}
       <main
-        className={`${mobilePane === 'report' ? 'flex-1' : 'hidden'} md:block md:flex-1 min-h-0 overflow-y-auto`}
+        className={`${mobilePane === "report" ? "flex-1" : "hidden"} min-h-0 overflow-y-auto md:block md:flex-1`}
       >
         {selectedFileIndex !== null && files.length > 0 ? (
           <ReportDisplay
             report={getDisplayedReport()!}
             transcript={getDisplayedTranscript()}
             title={files[selectedFileIndex]?.name ?? ""}
-            onTitleChange={(newTitle) => updateFileName(selectedFileIndex, newTitle)}
+            onTitleChange={(newTitle) =>
+              updateFileName(selectedFileIndex, newTitle)
+            }
             file={files[selectedFileIndex]!}
-            type={files[selectedFileIndex]?.type ?? ""} />
-
+            type={files[selectedFileIndex]?.type ?? ""}
+          />
         ) : (
-          <EmptyState onUpload={handleUploadModalOpen} onRecord={handleRecordModalOpen} />
+          <EmptyState
+            onUpload={handleUploadModalOpen}
+            onRecord={handleRecordModalOpen}
+          />
         )}
       </main>
       {/* Asistente de IA */}
@@ -362,22 +395,44 @@ export default function MainPage() {
         maxWidth={400}
         side="right"
         onResize={setRightPanelWidth}
-        className={`${mobilePane === 'assistant' ? 'flex-1' : 'hidden'} md:block md:flex-none`}
+        className={`${mobilePane === "assistant" ? "flex-1" : "hidden"} md:block md:flex-none`}
       >
         <AiAssistant
           selectedFileId={
-            selectedFileIndex !== null ? files[selectedFileIndex]?.id ?? null : null
+            selectedFileIndex !== null
+              ? (files[selectedFileIndex]?.id ?? null)
+              : null
           }
           files={files}
           initialMessages={getMessagesForSelectedFile()}
-          onUpdateMessages={(messages) => updateMessagesForFile(selectedFileIndex!, messages)}
+          onUpdateMessages={(messages) =>
+            updateMessagesForFile(selectedFileIndex!, messages)
+          }
         />
       </ResizablePanel>
 
       {/* Modal de carga */}
-      {showUploadModal && <UploadModal onClose={closeUploadModal} onUpload={completeUpload} stage={analysisStage} />}
-      {showRecordModal && <RecordModal onClose={closeRecordingModal} onUpload={completeUpload} stage={analysisStage} />}
-      {showNewCallModal && <NewCallModal onClose={closeNewCallModal} onUpload={handleUploadModalOpen} onRecord={handleRecordModalOpen} />}
+      {showUploadModal && (
+        <UploadModal
+          onClose={closeUploadModal}
+          onUpload={completeUpload}
+          stage={analysisStage}
+        />
+      )}
+      {showRecordModal && (
+        <RecordModal
+          onClose={closeRecordingModal}
+          onUpload={completeUpload}
+          stage={analysisStage}
+        />
+      )}
+      {showNewCallModal && (
+        <NewCallModal
+          onClose={closeNewCallModal}
+          onUpload={handleUploadModalOpen}
+          onRecord={handleRecordModalOpen}
+        />
+      )}
     </div>
   );
 }

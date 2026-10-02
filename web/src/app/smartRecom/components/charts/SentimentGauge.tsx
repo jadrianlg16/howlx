@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 // Paleta balanceada + gradientes suaves
 const SENTIMENT_COLORS = {
   positive: "#22c55e", // Verde más puro y brillante
-  neutral: "#facc15",  // Amarillo brillante
+  neutral: "#facc15", // Amarillo brillante
   negative: "#f43f5e", // Rojo fuerte
 };
 
@@ -14,10 +14,14 @@ const SENTIMENT_COLORS_DARK = {
   negative: "#e11d48",
 };
 
-export function SentimentGauge({ sentiments }: {
+export function SentimentGauge({
+  sentiments,
+}: {
   sentiments: Record<"positive" | "neutral" | "negative", number>;
 }) {
-  const [selectedSentiment, setSelectedSentiment] = useState<string | null>(null);
+  const [selectedSentiment, setSelectedSentiment] = useState<string | null>(
+    null,
+  );
 
   // Memoised on the three counts, not the `sentiments` object, so a parent
   // that rebuilds that object on every render does not rerun the memo below.
@@ -34,24 +38,27 @@ export function SentimentGauge({ sentiments }: {
 
   const { displayPercentage, displayLabel } = useMemo(() => {
     if (selectedSentiment) {
-      const selected = data.find(item => item.name === selectedSentiment);
+      const selected = data.find((item) => item.name === selectedSentiment);
       if (selected) {
         return {
-          displayPercentage: total > 0 ? Math.round((selected.value / total) * 100) : 0,
+          displayPercentage:
+            total > 0 ? Math.round((selected.value / total) * 100) : 0,
           displayLabel: selected.label,
         };
       }
     }
     const dominant = data.reduce((prev, current) =>
-      prev.value > current.value ? prev : current
+      prev.value > current.value ? prev : current,
     );
     return {
-      displayPercentage: total > 0 ? Math.round((dominant.value / total) * 100) : 0,
+      displayPercentage:
+        total > 0 ? Math.round((dominant.value / total) * 100) : 0,
       displayLabel: dominant.label,
     };
   }, [selectedSentiment, data, total]);
 
-  const [animatedPercentage, setAnimatedPercentage] = useState(displayPercentage);
+  const [animatedPercentage, setAnimatedPercentage] =
+    useState(displayPercentage);
 
   useEffect(() => {
     let frame: number;
@@ -74,26 +81,47 @@ export function SentimentGauge({ sentiments }: {
 
   const handleSentimentClick = (sentimentName: string) => {
     setSelectedSentiment((prev) =>
-      prev === sentimentName ? null : sentimentName
+      prev === sentimentName ? null : sentimentName,
     );
   };
 
   return (
-    <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-      <h3 className="text-base font-semibold text-gray-800 mb-4 text-center">
+    <div className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+      <h3 className="mb-4 text-center text-base font-semibold text-gray-800">
         Análisis de Sentimientos
       </h3>
 
       {/* Panel principal: Gauge + Porcentaje */}
-      <div className="flex flex-row justify-center items-center gap-6">
-        <div className="w-48 h-28">
+      <div className="flex flex-row items-center justify-center gap-6">
+        <div className="h-28 w-48">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <defs>
                 {data.map((entry) => (
-                  <linearGradient key={entry.name} id={`gradient-${entry.name}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor={SENTIMENT_COLORS[entry.name as keyof typeof SENTIMENT_COLORS]} />
-                    <stop offset="100%" stopColor={SENTIMENT_COLORS_DARK[entry.name as keyof typeof SENTIMENT_COLORS_DARK]} />
+                  <linearGradient
+                    key={entry.name}
+                    id={`gradient-${entry.name}`}
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor={
+                        SENTIMENT_COLORS[
+                          entry.name as keyof typeof SENTIMENT_COLORS
+                        ]
+                      }
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={
+                        SENTIMENT_COLORS_DARK[
+                          entry.name as keyof typeof SENTIMENT_COLORS_DARK
+                        ]
+                      }
+                    />
                   </linearGradient>
                 ))}
               </defs>
@@ -114,8 +142,11 @@ export function SentimentGauge({ sentiments }: {
                     key={`cell-${index}`}
                     fill={`url(#gradient-${entry.name})`}
                     style={{
-                      opacity: selectedSentiment && selectedSentiment !== entry.name ? 0.4 : 1,
-                      transition: 'opacity 0.2s ease'
+                      opacity:
+                        selectedSentiment && selectedSentiment !== entry.name
+                          ? 0.4
+                          : 1,
+                      transition: "opacity 0.2s ease",
                     }}
                   />
                 ))}
@@ -127,49 +158,55 @@ export function SentimentGauge({ sentiments }: {
         {/* Porcentaje con gradiente */}
         <div className="text-center">
           <div
-            className="text-5xl font-extrabold leading-tight bg-clip-text text-transparent"
+            className="bg-clip-text text-5xl font-extrabold leading-tight text-transparent"
             style={{
               backgroundImage: selectedSentiment
                 ? `linear-gradient(to right, ${SENTIMENT_COLORS[selectedSentiment as keyof typeof SENTIMENT_COLORS]}, ${SENTIMENT_COLORS_DARK[selectedSentiment as keyof typeof SENTIMENT_COLORS_DARK]})`
-                : 'none',
-              color: selectedSentiment ? undefined : '#1f2937'
+                : "none",
+              color: selectedSentiment ? undefined : "#1f2937",
             }}
           >
             {animatedPercentage}%
           </div>
-          <div className="text-sm text-gray-600 font-medium">
+          <div className="text-sm font-medium text-gray-600">
             Sentimiento {displayLabel}
           </div>
         </div>
       </div>
 
       {/* Leyenda */}
-      <div className="flex justify-center gap-4 mt-5">
+      <div className="mt-5 flex justify-center gap-4">
         {data.map((item) => {
-          const percentage = total > 0 ? Math.round((item.value / total) * 100) : 0;
+          const percentage =
+            total > 0 ? Math.round((item.value / total) * 100) : 0;
           const isSelected = selectedSentiment === item.name;
 
           return (
             <button
               key={item.name}
-              className={`flex items-center gap-2 px-2 py-1 rounded-md transition-all duration-200 hover:bg-gray-100 ${
-                isSelected ? 'bg-gray-200 ring-1 ring-gray-400' : ''
+              className={`flex items-center gap-2 rounded-md px-2 py-1 transition-all duration-200 hover:bg-gray-100 ${
+                isSelected ? "bg-gray-200 ring-1 ring-gray-400" : ""
               }`}
               onClick={() => handleSentimentClick(item.name)}
             >
               <div
-                className="w-3 h-3 rounded-full"
+                className="h-3 w-3 rounded-full"
                 style={{
-                  background: SENTIMENT_COLORS[item.name as keyof typeof SENTIMENT_COLORS],
+                  background:
+                    SENTIMENT_COLORS[
+                      item.name as keyof typeof SENTIMENT_COLORS
+                    ],
                 }}
               />
               <div className="flex flex-col leading-none">
-                <span className={`text-sm font-medium ${
-                  isSelected ? 'text-gray-900' : 'text-gray-700'
-                }`}>
+                <span
+                  className={`text-sm font-medium ${
+                    isSelected ? "text-gray-900" : "text-gray-700"
+                  }`}
+                >
                   {item.label}
                 </span>
-                <span className="text-xs text-gray-500 font-medium">
+                <span className="text-xs font-medium text-gray-500">
                   ({percentage}%)
                 </span>
               </div>
@@ -178,7 +215,7 @@ export function SentimentGauge({ sentiments }: {
         })}
       </div>
 
-      <div className="text-xs text-gray-400 mt-2 text-center">
+      <div className="mt-2 text-center text-xs text-gray-400">
         {selectedSentiment
           ? "Haz clic nuevamente para mostrar el sentimiento dominante"
           : "Haz clic en cualquier sentimiento para ver su porcentaje"}

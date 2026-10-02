@@ -1,9 +1,9 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { KeyRound, Copy, Check, Trash2, Plug } from 'lucide-react';
-import toast from 'react-hot-toast';
-import { api } from '@/trpc/react';
+import { useState } from "react";
+import { KeyRound, Copy, Check, Trash2, Plug } from "lucide-react";
+import toast from "react-hot-toast";
+import { api } from "@/trpc/react";
 
 /**
  * Personal API tokens, and how to plug an assistant into them.
@@ -19,8 +19,11 @@ import { api } from '@/trpc/react';
  * it is worth the small inconvenience.
  */
 export default function ApiTokens() {
-  const [name, setName] = useState('');
-  const [justCreated, setJustCreated] = useState<{ token: string; name: string } | null>(null);
+  const [name, setName] = useState("");
+  const [justCreated, setJustCreated] = useState<{
+    token: string;
+    name: string;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const utils = api.useUtils();
@@ -29,7 +32,7 @@ export default function ApiTokens() {
   const create = api.apiTokens.create.useMutation({
     onSuccess: async (result) => {
       setJustCreated({ token: result.token, name: result.name });
-      setName('');
+      setName("");
       setCopied(false);
       await utils.apiTokens.list.invalidate();
     },
@@ -38,7 +41,7 @@ export default function ApiTokens() {
 
   const revoke = api.apiTokens.revoke.useMutation({
     onSuccess: async () => {
-      toast.success('Token revocado.');
+      toast.success("Token revocado.");
       await utils.apiTokens.list.invalidate();
     },
     onError: (error) => toast.error(error.message),
@@ -51,65 +54,69 @@ export default function ApiTokens() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const origin = typeof window === 'undefined' ? 'http://localhost:5029' : window.location.origin;
+  const origin =
+    typeof window === "undefined"
+      ? "http://localhost:5029"
+      : window.location.origin;
 
   return (
-    <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 md:p-6 mt-8">
-      <div className="flex items-center gap-2 mb-1">
+    <section className="mt-8 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:p-6">
+      <div className="mb-1 flex items-center gap-2">
         <KeyRound size={18} className="text-primary" />
         <h2 className="text-xl font-bold text-gray-800">Tokens de API</h2>
       </div>
-      <p className="text-sm text-gray-600 mb-5">
+      <p className="mb-5 text-sm text-gray-600">
         Para conectar un asistente de IA a tus llamadas. Un token actúa como tú:
         ve exactamente lo que tú ves, y nada más. No puede cambiar la
         configuración ni borrar nada.
       </p>
 
       {/* ------------------------------------------------------------ Create */}
-      <div className="flex flex-wrap items-center gap-2 mb-4">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="¿Para qué es? p. ej. Claude Desktop"
           maxLength={100}
-          className="flex-1 min-w-[200px] text-sm border border-gray-300 rounded-lg px-3 py-2"
+          className="min-w-[200px] flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
         <button
           onClick={() => create.mutate({ name })}
           disabled={create.isPending}
-          className="px-4 py-2 text-sm font-medium bg-primary text-white rounded-lg hover:bg-purple-600 disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-purple-600 disabled:opacity-50"
         >
-          {create.isPending ? 'Creando…' : 'Crear token'}
+          {create.isPending ? "Creando…" : "Crear token"}
         </button>
       </div>
 
       {justCreated && (
-        <div className="mb-5 p-4 rounded-lg border border-amber-200 bg-amber-50">
-          <p className="text-sm font-medium text-amber-900 mb-2">
+        <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <p className="mb-2 text-sm font-medium text-amber-900">
             Cópialo ahora. No se puede volver a ver.
           </p>
           <div className="flex items-center gap-2">
-            <code className="flex-1 text-xs bg-white border border-amber-200 rounded px-2 py-2 overflow-x-auto whitespace-nowrap">
+            <code className="flex-1 overflow-x-auto whitespace-nowrap rounded border border-amber-200 bg-white px-2 py-2 text-xs">
               {justCreated.token}
             </code>
             <button
               onClick={copy}
-              className="shrink-0 inline-flex items-center gap-1 px-3 py-2 text-xs font-medium bg-amber-600 text-white rounded-md hover:bg-amber-700"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-600 px-3 py-2 text-xs font-medium text-white hover:bg-amber-700"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
-              {copied ? 'Copiado' : 'Copiar'}
+              {copied ? "Copiado" : "Copiar"}
             </button>
           </div>
 
           <details className="mt-3">
-            <summary className="text-xs text-amber-800 cursor-pointer inline-flex items-center gap-1">
+            <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-amber-800">
               <Plug size={11} /> Cómo conectarlo
             </summary>
-            <p className="text-xs text-amber-900 mt-2 mb-1">
-              En la configuración de tu asistente (Claude Desktop o Claude Code):
+            <p className="mb-1 mt-2 text-xs text-amber-900">
+              En la configuración de tu asistente (Claude Desktop o Claude
+              Code):
             </p>
-            <pre className="text-[11px] bg-white border border-amber-200 rounded p-2 overflow-x-auto">
-{`{
+            <pre className="overflow-x-auto rounded border border-amber-200 bg-white p-2 text-[11px]">
+              {`{
   "mcpServers": {
     "howlx": {
       "command": "node",
@@ -132,25 +139,28 @@ export default function ApiTokens() {
       ) : tokens.data?.length ? (
         <ul className="divide-y divide-gray-100">
           {tokens.data.map((token) => (
-            <li key={token.id} className="py-3 flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-[180px]">
-                <div className="flex items-center gap-2 flex-wrap">
+            <li
+              key={token.id}
+              className="flex flex-wrap items-center gap-3 py-3"
+            >
+              <div className="min-w-[180px] flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-gray-800">
-                    {token.name || 'Sin nombre'}
+                    {token.name || "Sin nombre"}
                   </span>
                   <code className="text-xs text-gray-500">{token.prefix}…</code>
                   {token.revokedAt && (
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-xs">
+                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
                       revocado
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-gray-400 mt-0.5">
-                  Creado {new Date(token.createdAt).toLocaleDateString('es-MX')}
-                  {' · '}
+                <div className="mt-0.5 text-xs text-gray-400">
+                  Creado {new Date(token.createdAt).toLocaleDateString("es-MX")}
+                  {" · "}
                   {token.lastUsedAt
-                    ? `usado ${new Date(token.lastUsedAt).toLocaleString('es-MX')}`
-                    : 'nunca usado'}
+                    ? `usado ${new Date(token.lastUsedAt).toLocaleString("es-MX")}`
+                    : "nunca usado"}
                 </div>
               </div>
 
@@ -158,7 +168,7 @@ export default function ApiTokens() {
                 <button
                   onClick={() => revoke.mutate(token.id)}
                   disabled={revoke.isPending}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-md hover:bg-red-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
                 >
                   <Trash2 size={12} /> Revocar
                 </button>
@@ -167,7 +177,9 @@ export default function ApiTokens() {
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-gray-500">Todavía no has creado ningún token.</p>
+        <p className="text-sm text-gray-500">
+          Todavía no has creado ningún token.
+        </p>
       )}
     </section>
   );

@@ -20,7 +20,10 @@ export async function GET(
 ) {
   const session = await auth();
   if (!session?.user?.id) {
-    return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required" },
+      { status: 401 },
+    );
   }
 
   const { id } = await params;
@@ -28,7 +31,10 @@ export async function GET(
   // The id goes into a URL path: keep it to what the API actually mints
   // (uuid4().hex) rather than forwarding arbitrary segments.
   if (!/^[a-f0-9]{32}$/.test(id)) {
-    return NextResponse.json({ error: "Malformed analysis id" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Malformed analysis id" },
+      { status: 400 },
+    );
   }
 
   try {
@@ -42,7 +48,8 @@ export async function GET(
     return new NextResponse(payload, {
       status: upstream.status,
       headers: {
-        "content-type": upstream.headers.get("content-type") ?? "application/json",
+        "content-type":
+          upstream.headers.get("content-type") ?? "application/json",
         "cache-control": "no-store",
       },
     });

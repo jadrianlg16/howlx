@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -10,8 +10,8 @@ import {
   AlertTriangle,
   CheckCircle,
   Info,
-  Search
-} from 'lucide-react';
+  Search,
+} from "lucide-react";
 
 /* ---------- Tipos ---------- */
 
@@ -79,40 +79,43 @@ interface Discovery {
   provider: string;
   models: DiscoveredModel[];
   /** `live` = the backend listed these. `catalogue` = we fell back to suggestions. */
-  source: 'live' | 'catalogue';
+  source: "live" | "catalogue";
   error: string | null;
   baseUrl: string | null;
 }
 
-type StatusKind = 'success' | 'error' | 'info' | 'warning';
+type StatusKind = "success" | "error" | "info" | "warning";
 
 const humanSize = (bytes: number | null): string =>
-  bytes && bytes > 0 ? `${(bytes / 1e9).toFixed(1)} GB` : '';
+  bytes && bytes > 0 ? `${(bytes / 1e9).toFixed(1)} GB` : "";
 
 const humanContext = (tokens: number | null): string => {
-  if (!tokens || tokens <= 0) return '';
+  if (!tokens || tokens <= 0) return "";
   return tokens >= 1000 ? `${Math.round(tokens / 1000)}k ctx` : `${tokens} ctx`;
 };
 
 /* ---------- Componente ---------- */
 const AIProviderSettings: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
-    ai_provider: 'google',
-    api_key: '',
-    base_url: '',
-    llm_model: 'gemini-2.5-flash',
-    transcription_engine: 'ai_provider',
+    ai_provider: "google",
+    api_key: "",
+    base_url: "",
+    llm_model: "gemini-2.5-flash",
+    transcription_engine: "ai_provider",
     temperature: 0.1,
     max_tokens: 4000,
     context_window: 0,
-    transcription_provider: '',
-    transcription_model: '',
-    transcription_api_key: '',
-    transcription_base_url: ''
+    transcription_provider: "",
+    transcription_model: "",
+    transcription_api_key: "",
+    transcription_base_url: "",
   });
 
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [status, setStatus] = useState<{ message: string; type: StatusKind } | null>(null);
+  const [status, setStatus] = useState<{
+    message: string;
+    type: StatusKind;
+  } | null>(null);
   const [isTestLoading, setIsTestLoading] = useState(false);
   const [isSaveLoading, setIsSaveLoading] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
@@ -129,30 +132,35 @@ const AIProviderSettings: React.FC = () => {
    * advertise a feature or a model the backend does not actually support.
    * The static map below is only a fallback for when that request fails.
    */
-  const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = useMemo(() => ({
-    google: {
-      info: 'Google Gemini. Get a free key from Google AI Studio.',
-      defaultModel: 'gemini-2.5-flash',
-      models: ['gemini-2.5-flash'],
-      supportsAudio: true,
-      supportsDiarization: true,
-      needsApiKey: true,
-      needsBaseUrl: false,
-      supportsModelDiscovery: false,
-      acceptsContextWindow: false
-    }
-  }), []);
+  const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = useMemo(
+    () => ({
+      google: {
+        info: "Google Gemini. Get a free key from Google AI Studio.",
+        defaultModel: "gemini-2.5-flash",
+        models: ["gemini-2.5-flash"],
+        supportsAudio: true,
+        supportsDiarization: true,
+        needsApiKey: true,
+        needsBaseUrl: false,
+        supportsModelDiscovery: false,
+        acceptsContextWindow: false,
+      },
+    }),
+    [],
+  );
 
   const [providerInfo, setProviderInfo] =
     useState<Record<string, ProviderInfo>>(FALLBACK_PROVIDERS);
-  const [providerOrder, setProviderOrder] = useState<Array<{ id: string; label: string }>>([]);
+  const [providerOrder, setProviderOrder] = useState<
+    Array<{ id: string; label: string }>
+  >([]);
 
   useEffect(() => {
     let cancelled = false;
 
     const loadProviders = async () => {
       try {
-        const response = await fetch('/api/admin/providers');
+        const response = await fetch("/api/admin/providers");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const payload = (await response.json()) as {
@@ -193,18 +201,20 @@ const AIProviderSettings: React.FC = () => {
             defaultBaseUrl: provider.default_base_url ?? undefined,
             baseUrlNote: provider.base_url_note ?? undefined,
             supportsModelDiscovery: provider.supports_model_discovery ?? false,
-            acceptsContextWindow: provider.accepts_context_window ?? false
+            acceptsContextWindow: provider.accepts_context_window ?? false,
           };
         }
         setProviderInfo(catalogue);
         // The picker used to hardcode its own six <option>s, so a provider
         // added to the registry was invisible here and a removed one still
         // selectable. Both lists now come from the same response.
-        setProviderOrder(payload.details.map((p) => ({ id: p.id, label: p.label })));
+        setProviderOrder(
+          payload.details.map((p) => ({ id: p.id, label: p.label })),
+        );
       } catch (error) {
         // Non-fatal: the page still works against the fallback, and the user
         // can type a model name.
-        console.warn('Could not load the provider catalogue:', error);
+        console.warn("Could not load the provider catalogue:", error);
       }
     };
 
@@ -218,26 +228,28 @@ const AIProviderSettings: React.FC = () => {
   const loadCurrentSettings = useCallback(async () => {
     try {
       const response = await fetch(`/api/admin/settings`);
-      if (!response.ok) throw new Error('Failed to load settings');
+      if (!response.ok) throw new Error("Failed to load settings");
 
       const loaded = (await response.json()) as Partial<AppSettings>;
-      setSettings(prev => ({
+      setSettings((prev) => ({
         ...prev,
         ...loaded,
         // The API sends null for "unset"; the inputs are controlled and React
         // warns (then drops to uncontrolled) the moment one receives null.
-        base_url: loaded.base_url ?? '',
+        base_url: loaded.base_url ?? "",
         context_window: loaded.context_window ?? 0,
-        transcription_provider: loaded.transcription_provider ?? '',
-        transcription_model: loaded.transcription_model ?? '',
-        transcription_base_url: loaded.transcription_base_url ?? ''
+        transcription_provider: loaded.transcription_provider ?? "",
+        transcription_model: loaded.transcription_model ?? "",
+        transcription_base_url: loaded.transcription_base_url ?? "",
       }));
-      showStatus('Settings loaded successfully', 'success');
+      showStatus("Settings loaded successfully", "success");
     } catch (error: unknown) {
       const message =
-        error instanceof Error ? error.message : 'Unknown error loading settings';
-      console.error('Error loading settings:', message);
-      showStatus('Failed to load current settings', 'error');
+        error instanceof Error
+          ? error.message
+          : "Unknown error loading settings";
+      console.error("Error loading settings:", message);
+      showStatus("Failed to load current settings", "error");
     }
   }, []);
 
@@ -263,34 +275,36 @@ const AIProviderSettings: React.FC = () => {
     // Discovered models belong to the backend they were discovered from.
     setDiscovery(null);
 
-    setSettings(prev => ({
+    setSettings((prev) => ({
       ...prev,
       ai_provider: provider,
       // Pre-filled so the field is answerable rather than an empty box.
       // The value comes from the backend, which resolves it for where it is
       // running — inside a container that is host.docker.internal, not
       // localhost.
-      base_url: info?.needsBaseUrl ? info.defaultBaseUrl ?? '' : '',
+      base_url: info?.needsBaseUrl ? (info.defaultBaseUrl ?? "") : "",
       // Cleared, never carried across: a Gemini model id sent to OpenAI is a
       // 404 at the next upload, and Ollama has no name worth guessing.
-      llm_model: info?.defaultModel ?? '',
-      context_window: info?.acceptsContextWindow ? prev.context_window : 0
+      llm_model: info?.defaultModel ?? "",
+      context_window: info?.acceptsContextWindow ? prev.context_window : 0,
     }));
   };
 
   /* ---------- Funciones ---------- */
   const showStatus = (message: string, type: StatusKind) => {
     setStatus({ message, type });
-    if (type === 'success') {
+    if (type === "success") {
       setTimeout(() => setStatus(null), 6000);
     }
   };
 
-  const currentProviderInfo: ProviderInfo | null = providerInfo[settings.ai_provider] ?? null;
+  const currentProviderInfo: ProviderInfo | null =
+    providerInfo[settings.ai_provider] ?? null;
 
   /** Models for the current provider: discovered if we have them, else suggestions. */
   const modelOptions: DiscoveredModel[] = useMemo(() => {
-    if (discovery && discovery.provider === settings.ai_provider) return discovery.models;
+    if (discovery && discovery.provider === settings.ai_provider)
+      return discovery.models;
     return (currentProviderInfo?.models ?? []).filter(Boolean).map((id) => ({
       id,
       label: id,
@@ -300,11 +314,12 @@ const AIProviderSettings: React.FC = () => {
       family: null,
       context_length: null,
       capabilities: [],
-      embedding_only: false
+      embedding_only: false,
     }));
   }, [discovery, settings.ai_provider, currentProviderInfo]);
 
-  const liveModels = discovery?.provider === settings.ai_provider && discovery.source === 'live';
+  const liveModels =
+    discovery?.provider === settings.ai_provider && discovery.source === "live";
 
   /**
    * True when we have a live list and the typed model is not on it.
@@ -315,7 +330,7 @@ const AIProviderSettings: React.FC = () => {
    */
   const modelNotInstalled =
     liveModels &&
-    settings.llm_model.trim() !== '' &&
+    settings.llm_model.trim() !== "" &&
     !modelOptions.some((m) => m.id === settings.llm_model.trim());
 
   const discoverModels = async () => {
@@ -323,16 +338,16 @@ const AIProviderSettings: React.FC = () => {
 
     try {
       setIsDiscovering(true);
-      showStatus('Asking the backend which models it has…', 'info');
+      showStatus("Asking the backend which models it has…", "info");
 
-      const response = await fetch('/api/admin/providers/models', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/admin/providers/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: settings.ai_provider,
           base_url: settings.base_url || null,
-          api_key: settings.api_key || null
-        })
+          api_key: settings.api_key || null,
+        }),
       });
       if (!response.ok) {
         const detail = await response
@@ -345,7 +360,7 @@ const AIProviderSettings: React.FC = () => {
       const result = (await response.json()) as {
         provider: string;
         models: DiscoveredModel[];
-        source: 'live' | 'catalogue';
+        source: "live" | "catalogue";
         error: string | null;
         base_url: string | null;
       };
@@ -355,15 +370,15 @@ const AIProviderSettings: React.FC = () => {
         models: result.models ?? [],
         source: result.source,
         error: result.error,
-        baseUrl: result.base_url
+        baseUrl: result.base_url,
       });
 
-      if (result.source !== 'live') {
+      if (result.source !== "live") {
         showStatus(
-          `Could not read the model list from ${result.base_url ?? 'that address'}: ${
-            result.error ?? 'no reason given'
+          `Could not read the model list from ${result.base_url ?? "that address"}: ${
+            result.error ?? "no reason given"
           }`,
-          'error'
+          "error",
         );
         return;
       }
@@ -371,7 +386,10 @@ const AIProviderSettings: React.FC = () => {
       const usable = result.models.filter((m) => !m.embedding_only);
       const first = usable[0];
       if (!first) {
-        showStatus('That backend answered, but has no chat-capable model loaded.', 'warning');
+        showStatus(
+          "That backend answered, but has no chat-capable model loaded.",
+          "warning",
+        );
         return;
       }
 
@@ -379,18 +397,18 @@ const AIProviderSettings: React.FC = () => {
       // does not have. A deliberate choice is never overwritten.
       const stillValid = result.models.some((m) => m.id === settings.llm_model);
       if (!stillValid) {
-        setSettings(prev => ({ ...prev, llm_model: first.id }));
+        setSettings((prev) => ({ ...prev, llm_model: first.id }));
       }
       showStatus(
-        `Found ${usable.length} model${usable.length === 1 ? '' : 's'} on ${
-          result.base_url ?? 'that host'
+        `Found ${usable.length} model${usable.length === 1 ? "" : "s"} on ${
+          result.base_url ?? "that host"
         }.`,
-        'success'
+        "success",
       );
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error('Model discovery error:', message);
-      showStatus(`Could not list models: ${message}`, 'error');
+      const message = error instanceof Error ? error.message : "Unknown error";
+      console.error("Model discovery error:", message);
+      showStatus(`Could not list models: ${message}`, "error");
     } finally {
       setIsDiscovering(false);
     }
@@ -413,19 +431,19 @@ const AIProviderSettings: React.FC = () => {
       : 0,
     transcription_provider: settings.transcription_provider || null,
     transcription_model: settings.transcription_model || null,
-    transcription_base_url: settings.transcription_base_url || null
+    transcription_base_url: settings.transcription_base_url || null,
   });
 
   /** Shared by Test and Save: the two things that make a request pointless. */
   const missingRequirement = (): string | null => {
-    if (!settings.ai_provider) return 'Choose a provider.';
+    if (!settings.ai_provider) return "Choose a provider.";
     if (!settings.llm_model.trim()) {
       return currentProviderInfo?.supportsModelDiscovery
-        ? 'Choose a model — press Refresh to list what this backend has.'
-        : 'Enter a model name.';
+        ? "Choose a model — press Refresh to list what this backend has."
+        : "Enter a model name.";
     }
     if (currentProviderInfo?.needsApiKey && !settings.api_key) {
-      return 'This provider needs an API key.';
+      return "This provider needs an API key.";
     }
     return null;
   };
@@ -433,17 +451,17 @@ const AIProviderSettings: React.FC = () => {
   const testProvider = async () => {
     const missing = missingRequirement();
     if (missing) {
-      showStatus(missing, 'error');
+      showStatus(missing, "error");
       return;
     }
 
     try {
       setIsTestLoading(true);
-      showStatus('Testing connection…', 'info');
+      showStatus("Testing connection…", "info");
 
       const response = await fetch(`/api/admin/test_provider`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: settings.ai_provider,
           api_key: settings.api_key,
@@ -454,31 +472,33 @@ const AIProviderSettings: React.FC = () => {
           // kind of thing this button exists to catch before an upload does.
           context_window: currentProviderInfo?.acceptsContextWindow
             ? settings.context_window || 0
-            : 0
-        })
+            : 0,
+        }),
       });
       if (!response.ok) {
         const detail = await response
           .json()
           .then((body: { detail?: string }) => body?.detail)
           .catch(() => null);
-        throw new Error(detail ?? `Test request failed (HTTP ${response.status})`);
+        throw new Error(
+          detail ?? `Test request failed (HTTP ${response.status})`,
+        );
       }
 
       const result: TestProviderResponse = await response.json();
 
       if (result.success) {
         showStatus(
-          `✅ Connection successful. Audio support: ${result.supports_audio ? 'yes' : 'no'}.`,
-          'success'
+          `✅ Connection successful. Audio support: ${result.supports_audio ? "yes" : "no"}.`,
+          "success",
         );
       } else {
-        showStatus(`❌ Connection failed: ${result.error}`, 'error');
+        showStatus(`❌ Connection failed: ${result.error}`, "error");
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error('Test error:', message);
-      showStatus(`❌ Test failed: ${message}`, 'error');
+      const message = error instanceof Error ? error.message : "Unknown error";
+      console.error("Test error:", message);
+      showStatus(`❌ Test failed: ${message}`, "error");
     } finally {
       setIsTestLoading(false);
     }
@@ -487,25 +507,27 @@ const AIProviderSettings: React.FC = () => {
   const saveSettings = async () => {
     const missing = missingRequirement();
     if (missing) {
-      showStatus(missing, 'error');
+      showStatus(missing, "error");
       return;
     }
 
     try {
       setIsSaveLoading(true);
-      showStatus('Saving settings…', 'info');
+      showStatus("Saving settings…", "info");
 
       const response = await fetch(`/api/admin/settings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payloadFor())
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payloadFor()),
       });
       if (!response.ok) {
         const detail = await response
           .json()
           .then((body: { detail?: string }) => body?.detail)
           .catch(() => null);
-        throw new Error(detail ?? `Failed to save settings (HTTP ${response.status})`);
+        throw new Error(
+          detail ?? `Failed to save settings (HTTP ${response.status})`,
+        );
       }
 
       const saved = (await response.json()) as { persisted?: boolean };
@@ -513,39 +535,52 @@ const AIProviderSettings: React.FC = () => {
         // Live but not durable. Silence here is how the previous behaviour —
         // in-memory settings, wiped by any restart — went unnoticed.
         showStatus(
-          '⚠️ Settings are live, but could not be written to the database, so a ' +
-            'restart will discard them. Check the API logs.',
-          'warning'
+          "⚠️ Settings are live, but could not be written to the database, so a " +
+            "restart will discard them. Check the API logs.",
+          "warning",
         );
       } else {
-        showStatus('✅ Settings saved. They will survive a restart.', 'success');
+        showStatus(
+          "✅ Settings saved. They will survive a restart.",
+          "success",
+        );
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error('Save error:', message);
-      showStatus(`❌ Failed to save settings: ${message}`, 'error');
+      const message = error instanceof Error ? error.message : "Unknown error";
+      console.error("Save error:", message);
+      showStatus(`❌ Failed to save settings: ${message}`, "error");
     } finally {
       setIsSaveLoading(false);
     }
   };
 
-  const handleInputChange = (field: keyof AppSettings, value: string | number) => {
-    setSettings(prev => ({ ...prev, [field]: value }));
+  const handleInputChange = (
+    field: keyof AppSettings,
+    value: string | number,
+  ) => {
+    setSettings((prev) => ({ ...prev, [field]: value }));
   };
 
   /** Number inputs hand back '' when cleared, and parseInt('') is NaN — which
    *  JSON.stringify writes as null and Pydantic rejects with a 422. */
-  const handleNumberChange = (field: keyof AppSettings, raw: string, fallback: number) => {
+  const handleNumberChange = (
+    field: keyof AppSettings,
+    raw: string,
+    fallback: number,
+  ) => {
     const parsed = parseInt(raw, 10);
-    setSettings(prev => ({ ...prev, [field]: Number.isFinite(parsed) ? parsed : fallback }));
+    setSettings((prev) => ({
+      ...prev,
+      [field]: Number.isFinite(parsed) ? parsed : fallback,
+    }));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.ctrlKey && e.key === 's') {
+    if (e.ctrlKey && e.key === "s") {
       e.preventDefault();
       void saveSettings();
     }
-    if (e.ctrlKey && e.key === 't') {
+    if (e.ctrlKey && e.key === "t") {
       e.preventDefault();
       void testProvider();
     }
@@ -559,46 +594,53 @@ const AIProviderSettings: React.FC = () => {
   /* ---------- JSX ---------- */
   return (
     <div className="min-h-screen p-5" onKeyDown={handleKeyDown}>
-      <div className="max-w-4xl mx-auto bg-white/95 backdrop-blur-sm rounded-2xl p-8 shadow-2xl">
-        <h1 className="text-center text-4xl font-light mb-8 bg-gradient-to-r from-purple-600 to-purple-800 bg-clip-text text-transparent">
+      <div className="mx-auto max-w-4xl rounded-2xl bg-white/95 p-8 shadow-2xl backdrop-blur-sm">
+        <h1 className="mb-8 bg-gradient-to-r from-purple-600 to-purple-800 bg-clip-text text-center text-4xl font-light text-transparent">
           🤖 AI Provider Settings
         </h1>
 
         {/* Selección del Proveedor */}
-        <div className="mb-8 p-6 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl border border-blue-200">
-          <div className="flex items-center mb-4">
-            <Settings className="w-5 h-5 text-blue-600 mr-2" />
+        <div className="mb-8 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-6">
+          <div className="mb-4 flex items-center">
+            <Settings className="mr-2 h-5 w-5 text-blue-600" />
             <h2 className="text-xl font-semibold text-gray-800">AI Provider</h2>
           </div>
 
           <select
             value={settings.ai_provider}
             onChange={(e) => handleProviderChange(e.target.value)}
-            className="w-full p-3 border border-gray-300 rounded-lg bg-white shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+            className="w-full rounded-lg border border-gray-300 bg-white p-3 shadow-sm transition-all focus:border-transparent focus:ring-2 focus:ring-blue-500"
           >
             {providerChoices.map((provider) => (
-              <option key={provider.id} value={provider.id}>{provider.label}</option>
+              <option key={provider.id} value={provider.id}>
+                {provider.label}
+              </option>
             ))}
           </select>
 
           {currentProviderInfo && (
-            <div className="mt-4 p-4 bg-blue-100 rounded-lg">
+            <div className="mt-4 rounded-lg bg-blue-100 p-4">
               <div className="flex items-start">
-                <Info className="w-5 h-5 text-blue-600 mr-2 mt-0.5 flex-shrink-0" />
+                <Info className="mr-2 mt-0.5 h-5 w-5 flex-shrink-0 text-blue-600" />
                 <div>
-                  <p className="text-blue-800 text-sm">{currentProviderInfo.info}</p>
+                  <p className="text-sm text-blue-800">
+                    {currentProviderInfo.info}
+                  </p>
                   <div className="mt-2 text-xs text-blue-600">
                     {/* Two facts, not one. Presenting only "Audio Support"
                         made Whisper look like the equal of the Gemini path;
                         it transcribes, but it hears no speakers and attributes
                         turns from the text afterwards. */}
-                    <span className="font-medium">Audio Support:</span> {currentProviderInfo.supportsAudio ? '✅' : '❌'}
+                    <span className="font-medium">Audio Support:</span>{" "}
+                    {currentProviderInfo.supportsAudio ? "✅" : "❌"}
                     {currentProviderInfo.supportsAudio && (
                       <span className="ml-3">
-                        <span className="font-medium">Diarización desde el audio:</span>{' '}
+                        <span className="font-medium">
+                          Diarización desde el audio:
+                        </span>{" "}
                         {currentProviderInfo.supportsDiarization
-                          ? '✅'
-                          : '❌ (los turnos se infieren del texto)'}
+                          ? "✅"
+                          : "❌ (los turnos se infieren del texto)"}
                       </span>
                     )}
                   </div>
@@ -609,23 +651,28 @@ const AIProviderSettings: React.FC = () => {
         </div>
 
         {/* Configuración del Modelo */}
-        <div className="mb-8 p-6 bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl border border-green-200">
-          <h2 className="text-xl font-semibold mb-4 text-gray-800">Model Configuration</h2>
+        <div className="mb-8 rounded-xl border border-green-200 bg-gradient-to-r from-green-50 to-emerald-50 p-6">
+          <h2 className="mb-4 text-xl font-semibold text-gray-800">
+            Model Configuration
+          </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {/* API Key */}
             {currentProviderInfo?.needsApiKey && (
               <div>
-                <label htmlFor="api-key" className="block text-sm font-medium text-gray-700 mb-2">
+                <label
+                  htmlFor="api-key"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   API Key *
                 </label>
                 <input
                   id="api-key"
                   type="password"
                   value={settings.api_key}
-                  onChange={(e) => handleInputChange('api_key', e.target.value)}
+                  onChange={(e) => handleInputChange("api_key", e.target.value)}
                   placeholder="Enter your API key"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
+                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-green-500"
                 />
               </div>
             )}
@@ -633,27 +680,39 @@ const AIProviderSettings: React.FC = () => {
             {/* Base URL */}
             {currentProviderInfo?.needsBaseUrl && (
               <div>
-                <label htmlFor="base-url" className="block text-sm font-medium text-gray-700 mb-2">
+                <label
+                  htmlFor="base-url"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   Base URL
                 </label>
                 <input
                   id="base-url"
                   type="text"
                   value={settings.base_url}
-                  onChange={(e) => handleInputChange('base_url', e.target.value)}
-                  placeholder={currentProviderInfo.defaultBaseUrl ?? 'http://host:port'}
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
+                  onChange={(e) =>
+                    handleInputChange("base_url", e.target.value)
+                  }
+                  placeholder={
+                    currentProviderInfo.defaultBaseUrl ?? "http://host:port"
+                  }
+                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-green-500"
                 />
                 {currentProviderInfo.baseUrlNote && (
-                  <p className="text-xs text-gray-500 mt-1">{currentProviderInfo.baseUrlNote}</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {currentProviderInfo.baseUrlNote}
+                  </p>
                 )}
               </div>
             )}
 
             {/* Model */}
             <div className="md:col-span-2">
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="llm-model" className="block text-sm font-medium text-gray-700">
+              <div className="mb-2 flex items-center justify-between">
+                <label
+                  htmlFor="llm-model"
+                  className="block text-sm font-medium text-gray-700"
+                >
                   Model *
                 </label>
                 {currentProviderInfo?.supportsModelDiscovery && (
@@ -661,14 +720,14 @@ const AIProviderSettings: React.FC = () => {
                     type="button"
                     onClick={discoverModels}
                     disabled={isDiscovering}
-                    className="inline-flex items-center text-xs font-medium text-green-700 hover:text-green-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="inline-flex items-center text-xs font-medium text-green-700 hover:text-green-900 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isDiscovering ? (
-                      <RefreshCw className="w-4 h-4 mr-1 animate-spin" />
+                      <RefreshCw className="mr-1 h-4 w-4 animate-spin" />
                     ) : (
-                      <Search className="w-4 h-4 mr-1" />
+                      <Search className="mr-1 h-4 w-4" />
                     )}
-                    {isDiscovering ? 'Reading…' : 'Refresh model list'}
+                    {isDiscovering ? "Reading…" : "Refresh model list"}
                   </button>
                 )}
               </div>
@@ -688,15 +747,15 @@ const AIProviderSettings: React.FC = () => {
                 type="text"
                 list="llm-model-options"
                 value={settings.llm_model}
-                onChange={(e) => handleInputChange('llm_model', e.target.value)}
+                onChange={(e) => handleInputChange("llm_model", e.target.value)}
                 placeholder={
                   currentProviderInfo?.supportsModelDiscovery
-                    ? 'Type a model id, or press Refresh to list them'
-                    : 'Enter model name'
+                    ? "Type a model id, or press Refresh to list them"
+                    : "Enter model name"
                 }
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all font-mono text-sm"
+                className="w-full rounded-lg border border-gray-300 p-3 font-mono text-sm transition-all focus:border-transparent focus:ring-2 focus:ring-green-500"
               />
               <datalist id="llm-model-options">
                 {modelOptions
@@ -707,13 +766,16 @@ const AIProviderSettings: React.FC = () => {
               </datalist>
 
               {modelNotInstalled && (
-                <p className="mt-2 text-xs text-amber-700 flex items-start">
-                  <AlertTriangle className="w-4 h-4 mr-1 flex-shrink-0" />
+                <p className="mt-2 flex items-start text-xs text-amber-700">
+                  <AlertTriangle className="mr-1 h-4 w-4 flex-shrink-0" />
                   <span>
-                    <span className="font-mono">{settings.llm_model}</span> is not in the list this
-                    backend returned. For Ollama the usual cause is a missing tag — pull it with{' '}
-                    <span className="font-mono">ollama pull {settings.llm_model}</span>, or pick one
-                    below.
+                    <span className="font-mono">{settings.llm_model}</span> is
+                    not in the list this backend returned. For Ollama the usual
+                    cause is a missing tag — pull it with{" "}
+                    <span className="font-mono">
+                      ollama pull {settings.llm_model}
+                    </span>
+                    , or pick one below.
                   </span>
                 </p>
               )}
@@ -723,41 +785,53 @@ const AIProviderSettings: React.FC = () => {
                   a 27B, which on a local box is the whole decision. */}
               {modelOptions.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs text-gray-500 mb-1">
+                  <p className="mb-1 text-xs text-gray-500">
                     {liveModels
-                      ? `${modelOptions.length} model${modelOptions.length === 1 ? '' : 's'} on ${
-                          discovery?.baseUrl ?? 'this backend'
+                      ? `${modelOptions.length} model${modelOptions.length === 1 ? "" : "s"} on ${
+                          discovery?.baseUrl ?? "this backend"
                         }`
-                      : 'Suggestions — press Refresh to read the real list'}
+                      : "Suggestions — press Refresh to read the real list"}
                   </p>
-                  <div className="max-h-56 overflow-y-auto rounded-lg border border-green-200 bg-white divide-y divide-green-100">
+                  <div className="max-h-56 divide-y divide-green-100 overflow-y-auto rounded-lg border border-green-200 bg-white">
                     {modelOptions.map((model) => {
                       const selected = model.id === settings.llm_model;
                       return (
                         <button
                           key={model.id}
                           type="button"
-                          onClick={() => handleInputChange('llm_model', model.id)}
+                          onClick={() =>
+                            handleInputChange("llm_model", model.id)
+                          }
                           disabled={model.embedding_only}
                           title={
                             model.embedding_only
-                              ? 'An embedding model cannot write a report'
+                              ? "An embedding model cannot write a report"
                               : undefined
                           }
-                          className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between gap-3 transition-colors ${
-                            selected ? 'bg-green-100' : 'hover:bg-green-50'
-                          } ${model.embedding_only ? 'opacity-40 cursor-not-allowed' : ''}`}
+                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
+                            selected ? "bg-green-100" : "hover:bg-green-50"
+                          } ${model.embedding_only ? "cursor-not-allowed opacity-40" : ""}`}
                         >
-                          <span className="font-mono truncate">{model.label}</span>
-                          <span className="text-xs text-gray-500 whitespace-nowrap flex items-center gap-2">
-                            {model.parameter_size && <span>{model.parameter_size}</span>}
-                            {humanSize(model.size_bytes) && <span>{humanSize(model.size_bytes)}</span>}
-                            {model.quantization && <span>{model.quantization}</span>}
+                          <span className="truncate font-mono">
+                            {model.label}
+                          </span>
+                          <span className="flex items-center gap-2 whitespace-nowrap text-xs text-gray-500">
+                            {model.parameter_size && (
+                              <span>{model.parameter_size}</span>
+                            )}
+                            {humanSize(model.size_bytes) && (
+                              <span>{humanSize(model.size_bytes)}</span>
+                            )}
+                            {model.quantization && (
+                              <span>{model.quantization}</span>
+                            )}
                             {humanContext(model.context_length) && (
                               <span>{humanContext(model.context_length)}</span>
                             )}
                             {model.embedding_only && (
-                              <span className="text-amber-600">embeddings only</span>
+                              <span className="text-amber-600">
+                                embeddings only
+                              </span>
                             )}
                           </span>
                         </button>
@@ -767,18 +841,22 @@ const AIProviderSettings: React.FC = () => {
                 </div>
               )}
 
-              {discovery?.provider === settings.ai_provider && discovery.error && (
-                <p className="mt-2 text-xs text-red-700 flex items-start">
-                  <AlertCircle className="w-4 h-4 mr-1 flex-shrink-0" />
-                  <span>{discovery.error}</span>
-                </p>
-              )}
+              {discovery?.provider === settings.ai_provider &&
+                discovery.error && (
+                  <p className="mt-2 flex items-start text-xs text-red-700">
+                    <AlertCircle className="mr-1 h-4 w-4 flex-shrink-0" />
+                    <span>{discovery.error}</span>
+                  </p>
+                )}
             </div>
 
             {/* Context window — local runtimes only. See RuntimeSettings.context_window. */}
             {currentProviderInfo?.acceptsContextWindow && (
               <div className="md:col-span-2">
-                <label htmlFor="context-window" className="block text-sm font-medium text-gray-700 mb-2">
+                <label
+                  htmlFor="context-window"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   Context window (tokens)
                 </label>
                 <input
@@ -787,16 +865,19 @@ const AIProviderSettings: React.FC = () => {
                   min={0}
                   step={1024}
                   value={settings.context_window}
-                  onChange={(e) => handleNumberChange('context_window', e.target.value, 0)}
+                  onChange={(e) =>
+                    handleNumberChange("context_window", e.target.value, 0)
+                  }
                   placeholder="0 = the runtime's own default"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all"
+                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-green-500"
                 />
-                <p className="text-xs text-gray-500 mt-1">
-                  Ollama truncates a longer prompt <strong>without any error</strong>, so at its
-                  stock 4k window a call of more than a few minutes is analysed from its tail only
-                  and the report reads as confident nonsense. 0 keeps Ollama&apos;s default; raise it
-                  to at least the length of your longest transcript, within what the model above
-                  supports.
+                <p className="mt-1 text-xs text-gray-500">
+                  Ollama truncates a longer prompt{" "}
+                  <strong>without any error</strong>, so at its stock 4k window
+                  a call of more than a few minutes is analysed from its tail
+                  only and the report reads as confident nonsense. 0 keeps
+                  Ollama&apos;s default; raise it to at least the length of your
+                  longest transcript, within what the model above supports.
                 </p>
               </div>
             )}
@@ -812,29 +893,38 @@ const AIProviderSettings: React.FC = () => {
           was inexpressible. Left empty, one provider does both, exactly as
           before.
         */}
-        <div className="mb-8 p-6 bg-gradient-to-r from-sky-50 to-cyan-50 rounded-xl border border-sky-200">
-          <h2 className="text-xl font-semibold text-gray-800 mb-1">Transcription backend</h2>
-          <p className="text-sm text-gray-600 mb-4">
+        <div className="mb-8 rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 p-6">
+          <h2 className="mb-1 text-xl font-semibold text-gray-800">
+            Transcription backend
+          </h2>
+          <p className="mb-4 text-sm text-gray-600">
             Opcional. Déjalo en “Same as the analysis provider” para que un solo
             proveedor haga todo.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <label htmlFor="transcription-provider" className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="transcription-provider"
+                className="mb-2 block text-sm font-medium text-gray-700"
+              >
                 Provider
               </label>
               <select
                 id="transcription-provider"
                 value={settings.transcription_provider}
-                onChange={(e) => handleInputChange('transcription_provider', e.target.value)}
-                className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                onChange={(e) =>
+                  handleInputChange("transcription_provider", e.target.value)
+                }
+                className="w-full rounded-lg border border-gray-300 bg-white p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
               >
                 <option value="">Same as the analysis provider</option>
                 {Object.entries(providerInfo)
                   .filter(([, info]) => info.supportsAudio)
                   .map(([id]) => (
-                    <option key={id} value={id}>{id}</option>
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
                   ))}
               </select>
             </div>
@@ -842,55 +932,74 @@ const AIProviderSettings: React.FC = () => {
             {settings.transcription_provider && (
               <>
                 <div>
-                  <label htmlFor="transcription-model" className="block text-sm font-medium text-gray-700 mb-2">
+                  <label
+                    htmlFor="transcription-model"
+                    className="mb-2 block text-sm font-medium text-gray-700"
+                  >
                     Model
                   </label>
                   <input
                     id="transcription-model"
                     type="text"
                     value={settings.transcription_model}
-                    onChange={(e) => handleInputChange('transcription_model', e.target.value)}
+                    onChange={(e) =>
+                      handleInputChange("transcription_model", e.target.value)
+                    }
                     placeholder="whisper-1 · Systran/faster-whisper-small"
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                    className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="transcription-base-url" className="block text-sm font-medium text-gray-700 mb-2">
+                  <label
+                    htmlFor="transcription-base-url"
+                    className="mb-2 block text-sm font-medium text-gray-700"
+                  >
                     Base URL
                   </label>
                   <input
                     id="transcription-base-url"
                     type="text"
                     value={settings.transcription_base_url}
-                    onChange={(e) => handleInputChange('transcription_base_url', e.target.value)}
+                    onChange={(e) =>
+                      handleInputChange(
+                        "transcription_base_url",
+                        e.target.value,
+                      )
+                    }
                     placeholder="http://whisper:8000/v1"
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                    className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
                   />
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="mt-1 text-xs text-gray-500">
                     Cualquier servicio compatible con la API de audio de OpenAI,
                     incluido uno propio.
                   </p>
                 </div>
 
                 <div>
-                  <label htmlFor="transcription-api-key" className="block text-sm font-medium text-gray-700 mb-2">
+                  <label
+                    htmlFor="transcription-api-key"
+                    className="mb-2 block text-sm font-medium text-gray-700"
+                  >
                     API Key
                   </label>
                   <input
                     id="transcription-api-key"
                     type="password"
                     value={settings.transcription_api_key}
-                    onChange={(e) => handleInputChange('transcription_api_key', e.target.value)}
+                    onChange={(e) =>
+                      handleInputChange("transcription_api_key", e.target.value)
+                    }
                     placeholder="Un servicio local acepta cualquier valor"
-                    className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent transition-all"
+                    className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
 
-                <div className="md:col-span-2 text-sm text-gray-600 bg-white/70 rounded-lg p-3 border border-sky-100">
-                  {providerInfo[settings.transcription_provider]?.supportsDiarization
-                    ? 'Este backend separa a los hablantes desde el audio.'
-                    : 'Este backend no oye a los hablantes: los turnos se infieren del texto con el modelo de análisis, que es más débil en llamadas con varias voces.'}
+                <div className="rounded-lg border border-sky-100 bg-white/70 p-3 text-sm text-gray-600 md:col-span-2">
+                  {providerInfo[settings.transcription_provider]
+                    ?.supportsDiarization
+                    ? "Este backend separa a los hablantes desde el audio."
+                    : "Este backend no oye a los hablantes: los turnos se infieren del texto con el modelo de análisis, que es más débil en llamadas con varias voces."}
                 </div>
               </>
             )}
@@ -898,28 +1007,39 @@ const AIProviderSettings: React.FC = () => {
         </div>
 
         {/* Configuración Avanzada */}
-        <div className="mb-8 p-6 bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl border border-purple-200">
+        <div className="mb-8 rounded-xl border border-purple-200 bg-gradient-to-r from-purple-50 to-pink-50 p-6">
           <button
             type="button"
-            className="w-full flex items-center justify-between cursor-pointer"
+            className="flex w-full cursor-pointer items-center justify-between"
             onClick={() => setShowAdvanced(!showAdvanced)}
             aria-expanded={showAdvanced}
           >
-            <h2 className="text-xl font-semibold text-gray-800">Advanced Settings</h2>
-            {showAdvanced ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+            <h2 className="text-xl font-semibold text-gray-800">
+              Advanced Settings
+            </h2>
+            {showAdvanced ? (
+              <ChevronUp className="h-5 w-5" />
+            ) : (
+              <ChevronDown className="h-5 w-5" />
+            )}
           </button>
 
           {showAdvanced && (
-            <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
-                <label htmlFor="transcription-engine" className="block text-sm font-medium text-gray-700 mb-2">
+                <label
+                  htmlFor="transcription-engine"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   Transcription Engine
                 </label>
                 <select
                   id="transcription-engine"
                   value={settings.transcription_engine}
-                  onChange={(e) => handleInputChange('transcription_engine', e.target.value)}
-                  className="w-full p-3 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  onChange={(e) =>
+                    handleInputChange("transcription_engine", e.target.value)
+                  }
+                  className="w-full rounded-lg border border-gray-300 bg-white p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-purple-500"
                 >
                   <option value="ai_provider">AI Provider</option>
                   <option value="whisperx" disabled>
@@ -929,7 +1049,10 @@ const AIProviderSettings: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="temperature" className="block text-sm font-medium text-gray-700 mb-2">
+                <label
+                  htmlFor="temperature"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   Temperature ({settings.temperature})
                 </label>
                 <input
@@ -939,30 +1062,38 @@ const AIProviderSettings: React.FC = () => {
                   max="2"
                   step="0.1"
                   value={settings.temperature}
-                  onChange={(e) => handleInputChange('temperature', parseFloat(e.target.value))}
-                  className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  onChange={(e) =>
+                    handleInputChange("temperature", parseFloat(e.target.value))
+                  }
+                  className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
-                <p className="text-xs text-gray-500 mt-1">
-                  Every prompt here asks for structured extraction, not prose. 0.1 is the default
-                  for a reason.
+                <p className="mt-1 text-xs text-gray-500">
+                  Every prompt here asks for structured extraction, not prose.
+                  0.1 is the default for a reason.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="max-tokens" className="block text-sm font-medium text-gray-700 mb-2">
+                <label
+                  htmlFor="max-tokens"
+                  className="mb-2 block text-sm font-medium text-gray-700"
+                >
                   Max Tokens
                 </label>
                 <input
                   id="max-tokens"
                   type="number"
                   value={settings.max_tokens}
-                  onChange={(e) => handleNumberChange('max_tokens', e.target.value, 4000)}
+                  onChange={(e) =>
+                    handleNumberChange("max_tokens", e.target.value, 4000)
+                  }
                   min="100"
                   max="32000"
-                  className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
+                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-purple-500"
                 />
-                <p className="text-xs text-gray-500 mt-1">
-                  Output ceiling per completion. Transcription has its own, much larger one.
+                <p className="mt-1 text-xs text-gray-500">
+                  Output ceiling per completion. Transcription has its own, much
+                  larger one.
                 </p>
               </div>
             </div>
@@ -971,48 +1102,61 @@ const AIProviderSettings: React.FC = () => {
 
         {/* Mensaje de Estado */}
         {status && (
-          <div className={`mb-6 p-4 rounded-lg flex items-start ${
-            status.type === 'success' ? 'bg-green-100 text-green-800' :
-            status.type === 'error' ? 'bg-red-100 text-red-800' :
-            status.type === 'warning' ? 'bg-amber-100 text-amber-900' :
-            'bg-blue-100 text-blue-800'
-          }`}>
-            {status.type === 'success' && <CheckCircle className="w-5 h-5 mr-2 flex-shrink-0" />}
-            {status.type === 'error' && <AlertCircle className="w-5 h-5 mr-2 flex-shrink-0" />}
-            {status.type === 'warning' && <AlertTriangle className="w-5 h-5 mr-2 flex-shrink-0" />}
-            {status.type === 'info' && <Info className="w-5 h-5 mr-2 flex-shrink-0" />}
+          <div
+            className={`mb-6 flex items-start rounded-lg p-4 ${
+              status.type === "success"
+                ? "bg-green-100 text-green-800"
+                : status.type === "error"
+                  ? "bg-red-100 text-red-800"
+                  : status.type === "warning"
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-blue-100 text-blue-800"
+            }`}
+          >
+            {status.type === "success" && (
+              <CheckCircle className="mr-2 h-5 w-5 flex-shrink-0" />
+            )}
+            {status.type === "error" && (
+              <AlertCircle className="mr-2 h-5 w-5 flex-shrink-0" />
+            )}
+            {status.type === "warning" && (
+              <AlertTriangle className="mr-2 h-5 w-5 flex-shrink-0" />
+            )}
+            {status.type === "info" && (
+              <Info className="mr-2 h-5 w-5 flex-shrink-0" />
+            )}
             <span>{status.message}</span>
           </div>
         )}
 
         {/* Botones de Acción */}
-        <div className="flex flex-col sm:flex-row gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row">
           <button
             type="button"
             onClick={testProvider}
             disabled={isTestLoading}
-            className="flex-1 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex flex-1 items-center justify-center rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 px-6 py-3 font-medium text-white transition-all duration-200 hover:from-blue-600 hover:to-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isTestLoading ? (
-              <RefreshCw className="w-5 h-5 mr-2 animate-spin" />
+              <RefreshCw className="mr-2 h-5 w-5 animate-spin" />
             ) : (
-              <TestTube className="w-5 h-5 mr-2" />
+              <TestTube className="mr-2 h-5 w-5" />
             )}
-            {isTestLoading ? 'Testing...' : 'Test Connection'}
+            {isTestLoading ? "Testing..." : "Test Connection"}
           </button>
 
           <button
             type="button"
             onClick={saveSettings}
             disabled={isSaveLoading}
-            className="flex-1 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex flex-1 items-center justify-center rounded-lg bg-gradient-to-r from-green-500 to-green-600 px-6 py-3 font-medium text-white transition-all duration-200 hover:from-green-600 hover:to-green-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaveLoading ? (
-              <RefreshCw className="w-5 h-5 mr-2 animate-spin" />
+              <RefreshCw className="mr-2 h-5 w-5 animate-spin" />
             ) : (
-              <Save className="w-5 h-5 mr-2" />
+              <Save className="mr-2 h-5 w-5" />
             )}
-            {isSaveLoading ? 'Saving...' : 'Save Settings'}
+            {isSaveLoading ? "Saving..." : "Save Settings"}
           </button>
         </div>
       </div>

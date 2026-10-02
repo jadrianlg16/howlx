@@ -1,9 +1,9 @@
-'use client';
+"use client";
 
-import { useEffect, useRef } from 'react';
-import { StickyNote } from 'lucide-react';
-import type { TranscriptEntry } from '@/app/utils/types/main';
-import { formatDurationFromSeconds } from '@/app/utils/dates';
+import { useEffect, useRef } from "react";
+import { StickyNote } from "lucide-react";
+import type { TranscriptEntry } from "@/app/utils/types/main";
+import { formatDurationFromSeconds } from "@/app/utils/dates";
 
 /**
  * Colour per speaker.
@@ -19,18 +19,18 @@ import { formatDurationFromSeconds } from '@/app/utils/dates';
  * three-party call or an unrelabelled one still reads.
  */
 const ROLE_COLORS: Record<string, string> = {
-  agent: 'text-blue-600',
-  agente: 'text-blue-600',
-  customer: 'text-purple-600',
-  cliente: 'text-purple-600',
+  agent: "text-blue-600",
+  agente: "text-blue-600",
+  customer: "text-purple-600",
+  cliente: "text-purple-600",
 };
 
 const FALLBACK_COLORS = [
-  'text-blue-600',
-  'text-purple-600',
-  'text-emerald-600',
-  'text-amber-600',
-  'text-rose-600',
+  "text-blue-600",
+  "text-purple-600",
+  "text-emerald-600",
+  "text-amber-600",
+  "text-rose-600",
 ];
 
 interface Props {
@@ -47,7 +47,11 @@ interface Props {
   highlightSeconds?: number | null;
 }
 
-const TranscriptSection = ({ transcript, onAddNote, highlightSeconds }: Props) => {
+const TranscriptSection = ({
+  transcript,
+  onAddNote,
+  highlightSeconds,
+}: Props) => {
   const speakers = [...new Set(transcript.map((entry) => entry.speaker))];
   const highlightRef = useRef<HTMLDivElement>(null);
 
@@ -69,48 +73,58 @@ const TranscriptSection = ({ transcript, onAddNote, highlightSeconds }: Props) =
   const indexAt = (seconds: number): number => {
     let best = -1;
     transcript.forEach((entry, index) => {
-      if (typeof entry.start !== 'number') return;
+      if (typeof entry.start !== "number") return;
       if (entry.start <= seconds) best = index;
-      if (typeof entry.end === 'number' && entry.start <= seconds && seconds <= entry.end) {
+      if (
+        typeof entry.end === "number" &&
+        entry.start <= seconds &&
+        seconds <= entry.end
+      ) {
         best = index;
       }
     });
     return best;
   };
 
-  const highlighted = highlightSeconds === null || highlightSeconds === undefined
-    ? -1
-    : indexAt(highlightSeconds);
+  const highlighted =
+    highlightSeconds === null || highlightSeconds === undefined
+      ? -1
+      : indexAt(highlightSeconds);
 
   useEffect(() => {
-    highlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    highlightRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
   }, [highlightSeconds]);
 
   return (
-    <div className="bg-gray-50 rounded-lg p-5">
-      <div className="text-sm space-y-6">
+    <div className="rounded-lg bg-gray-50 p-5">
+      <div className="space-y-6 text-sm">
         {transcript.length ? (
           transcript.map((entry, index) => {
             const isHighlighted = index === highlighted;
-            const canPin = typeof entry.start === 'number';
+            const canPin = typeof entry.start === "number";
 
             return (
               <div
                 key={index}
                 ref={isHighlighted ? highlightRef : undefined}
-                className={`group p-4 rounded-lg shadow-sm border transition-colors ${
+                className={`group rounded-lg border p-4 shadow-sm transition-colors ${
                   isHighlighted
-                    ? 'bg-purple-50 border-purple-300'
-                    : 'bg-white border-gray-100'
+                    ? "border-purple-300 bg-purple-50"
+                    : "border-gray-100 bg-white"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`font-semibold ${colorFor(entry.speaker)}`}>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`font-semibold ${colorFor(entry.speaker)}`}
+                    >
                       {entry.speaker}
                     </span>
                     {canPin && (
-                      <span className="text-xs text-gray-400 tabular-nums shrink-0">
+                      <span className="shrink-0 text-xs tabular-nums text-gray-400">
                         {formatDurationFromSeconds(entry.start)}
                       </span>
                     )}
@@ -124,7 +138,7 @@ const TranscriptSection = ({ transcript, onAddNote, highlightSeconds }: Props) =
                   {onAddNote && canPin && (
                     <button
                       onClick={() => onAddNote(Math.round(entry.start!))}
-                      className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-gray-500 hover:text-purple-700 hover:bg-purple-50 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100 transition-opacity"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-gray-500 opacity-100 transition-opacity hover:bg-purple-50 hover:text-purple-700 md:opacity-0 md:focus:opacity-100 md:group-hover:opacity-100"
                       title={`Anotar en ${formatDurationFromSeconds(entry.start)}`}
                     >
                       <StickyNote size={12} />
@@ -133,12 +147,16 @@ const TranscriptSection = ({ transcript, onAddNote, highlightSeconds }: Props) =
                   )}
                 </div>
 
-                <div className="ml-4 text-gray-700 leading-relaxed">{entry.text}</div>
+                <div className="ml-4 leading-relaxed text-gray-700">
+                  {entry.text}
+                </div>
               </div>
             );
           })
         ) : (
-          <p className="text-gray-500 text-center p-8">No transcript available.</p>
+          <p className="p-8 text-center text-gray-500">
+            No transcript available.
+          </p>
         )}
       </div>
     </div>

@@ -1,8 +1,15 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, AlertTriangle, Play, Eye, RotateCcw, Clock } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  AlertTriangle,
+  Play,
+  Eye,
+  RotateCcw,
+  Clock,
+} from "lucide-react";
+import toast from "react-hot-toast";
 
 /**
  * The scoring rubric, as versioned configuration.
@@ -40,14 +47,14 @@ interface RubricState {
 
 export default function ScoringRubric() {
   const [state, setState] = useState<RubricState | null>(null);
-  const [draft, setDraft] = useState('');
-  const [note, setNote] = useState('');
+  const [draft, setDraft] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/rubric');
+      const response = await fetch("/api/admin/rubric");
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as RubricState;
       setState(data);
@@ -69,14 +76,14 @@ export default function ScoringRubric() {
       .json()
       .then((body: { detail?: unknown }) => body?.detail)
       .catch(() => null);
-    if (typeof detail === 'string') return detail;
+    if (typeof detail === "string") return detail;
     return detail ? JSON.stringify(detail) : `HTTP ${response.status}`;
   };
 
   const post = async (path: string, payload?: unknown) => {
     const response = await fetch(`/api/admin${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
     if (!response.ok) throw new Error(await readDetail(response));
@@ -84,11 +91,16 @@ export default function ScoringRubric() {
   };
 
   const saveDraft = async () => {
-    setBusy('save');
+    setBusy("save");
     try {
-      const version = (await post('/rubric', { body: draft, note })) as unknown as Version;
-      toast.success(`Versión ${version.id} guardada. Valídala antes de activarla.`);
-      setNote('');
+      const version = (await post("/rubric", {
+        body: draft,
+        note,
+      })) as unknown as Version;
+      toast.success(
+        `Versión ${version.id} guardada. Valídala antes de activarla.`,
+      );
+      setNote("");
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -105,11 +117,11 @@ export default function ScoringRubric() {
         reason: string | null;
       };
       if (result.ok) {
-        toast.success('La rúbrica produjo un reporte válido.');
+        toast.success("La rúbrica produjo un reporte válido.");
       } else {
         // Not a toast alone: the reason is the whole point, and a toast
         // disappears before it can be read or acted on.
-        toast.error('La rúbrica no pasó la validación.');
+        toast.error("La rúbrica no pasó la validación.");
       }
       await load();
     } catch (error) {
@@ -137,10 +149,10 @@ export default function ScoringRubric() {
   };
 
   const useDefault = async () => {
-    setBusy('default');
+    setBusy("default");
     try {
-      await post('/rubric/deactivate');
-      toast.success('Se volvió a la rúbrica incluida.');
+      await post("/rubric/deactivate");
+      toast.success("Se volvió a la rúbrica incluida.");
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -151,8 +163,12 @@ export default function ScoringRubric() {
 
   const showPreview = async () => {
     try {
-      const response = await fetch(`/api/admin/rubric/preview?body=${encodeURIComponent(draft)}`);
-      const { system_prompt } = (await response.json()) as { system_prompt: string };
+      const response = await fetch(
+        `/api/admin/rubric/preview?body=${encodeURIComponent(draft)}`,
+      );
+      const { system_prompt } = (await response.json()) as {
+        system_prompt: string;
+      };
       setPreview(system_prompt);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
@@ -166,9 +182,11 @@ export default function ScoringRubric() {
   const isDefault = state.active_body.trim() === state.default_body.trim();
 
   return (
-    <div className="max-w-4xl mx-auto p-4 md:p-6 bg-white rounded-xl shadow-sm border border-gray-200 mt-8">
-      <h2 className="text-2xl font-bold text-gray-800 mb-1">Rúbrica de evaluación</h2>
-      <p className="text-sm text-gray-600 mb-6">
+    <div className="mx-auto mt-8 max-w-4xl rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:p-6">
+      <h2 className="mb-1 text-2xl font-bold text-gray-800">
+        Rúbrica de evaluación
+      </h2>
+      <p className="mb-6 text-sm text-gray-600">
         Define cómo se juzga una llamada. El formato de la respuesta se genera
         del esquema y no se puede editar aquí, así que ninguna redacción puede
         romper el contrato — pero sí puede empobrecer el reporte, y por eso una
@@ -178,11 +196,11 @@ export default function ScoringRubric() {
       <div className="mb-4 flex items-center gap-2 text-sm">
         <span className="text-gray-500">En uso:</span>
         {isDefault ? (
-          <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700">
             rúbrica incluida
           </span>
         ) : (
-          <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-800 font-medium">
+          <span className="rounded-full bg-green-100 px-2 py-0.5 font-medium text-green-800">
             versión personalizada
           </span>
         )}
@@ -195,34 +213,34 @@ export default function ScoringRubric() {
         rows={12}
         maxLength={state.max_chars}
         spellCheck={false}
-        className="w-full font-mono text-xs md:text-sm border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-y"
+        className="w-full resize-y rounded-lg border border-gray-300 p-3 font-mono text-xs focus:border-transparent focus:ring-2 focus:ring-purple-500 md:text-sm"
       />
 
-      <div className="flex flex-wrap items-center gap-3 mt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-3">
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="¿Por qué este cambio?"
           maxLength={500}
-          className="flex-1 min-w-[200px] text-sm border border-gray-300 rounded-lg px-3 py-2"
+          className="min-w-[200px] flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm"
         />
         <button
           onClick={saveDraft}
-          disabled={!draft.trim() || busy === 'save'}
-          className="px-4 py-2 text-sm font-medium bg-primary text-white rounded-lg hover:bg-purple-600 disabled:opacity-50"
+          disabled={!draft.trim() || busy === "save"}
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-purple-600 disabled:opacity-50"
         >
-          {busy === 'save' ? 'Guardando…' : 'Guardar versión'}
+          {busy === "save" ? "Guardando…" : "Guardar versión"}
         </button>
         <button
           onClick={showPreview}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           <Eye size={14} /> Ver prompt completo
         </button>
         <button
           onClick={useDefault}
-          disabled={isDefault || busy === 'default'}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40"
+          disabled={isDefault || busy === "default"}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
         >
           <RotateCcw size={14} /> Usar la incluida
         </button>
@@ -230,7 +248,7 @@ export default function ScoringRubric() {
 
       {preview !== null && (
         <div className="mt-4">
-          <div className="flex items-center justify-between mb-1">
+          <div className="mb-1 flex items-center justify-between">
             <span className="text-xs font-medium text-gray-500">
               Prompt de sistema resultante
             </span>
@@ -241,61 +259,70 @@ export default function ScoringRubric() {
               cerrar
             </button>
           </div>
-          <pre className="bg-gray-900 text-gray-100 text-xs rounded-lg p-3 overflow-x-auto whitespace-pre-wrap">
+          <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-gray-900 p-3 text-xs text-gray-100">
             {preview}
           </pre>
         </div>
       )}
 
       {/* ----------------------------------------------------------- History */}
-      <h3 className="text-lg font-semibold text-gray-800 mt-8 mb-3">Versiones</h3>
+      <h3 className="mb-3 mt-8 text-lg font-semibold text-gray-800">
+        Versiones
+      </h3>
       {state.versions.length === 0 ? (
         <p className="text-sm text-gray-500">
-          Todavía no hay versiones guardadas; se está usando la rúbrica incluida.
+          Todavía no hay versiones guardadas; se está usando la rúbrica
+          incluida.
         </p>
       ) : (
         <ul className="space-y-3">
           {state.versions.map((version) => (
             <li
               key={version.id}
-              className={`border rounded-lg p-4 ${
-                version.is_active ? 'border-green-300 bg-green-50/50' : 'border-gray-200'
+              className={`rounded-lg border p-4 ${
+                version.is_active
+                  ? "border-green-300 bg-green-50/50"
+                  : "border-gray-200"
               }`}
             >
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="text-sm font-semibold text-gray-800">#{version.id}</span>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-gray-800">
+                  #{version.id}
+                </span>
                 {version.is_active && (
-                  <span className="px-2 py-0.5 rounded-full bg-green-100 text-green-800 text-xs font-medium">
+                  <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">
                     activa
                   </span>
                 )}
                 {version.validated_at ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
                     <CheckCircle2 size={11} /> validada
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-xs font-medium">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
                     <AlertTriangle size={11} /> sin validar
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1 text-xs text-gray-400">
                   <Clock size={11} />
-                  {new Date(version.created_at).toLocaleString('es-MX')}
+                  {new Date(version.created_at).toLocaleString("es-MX")}
                 </span>
               </div>
 
               {version.note && (
-                <p className="text-sm text-gray-600 mb-2 italic">{version.note}</p>
+                <p className="mb-2 text-sm italic text-gray-600">
+                  {version.note}
+                </p>
               )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => validate(version.id)}
                   disabled={busy === `validate-${version.id}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-700 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                 >
                   <Play size={12} />
-                  {busy === `validate-${version.id}` ? 'Validando…' : 'Validar'}
+                  {busy === `validate-${version.id}` ? "Validando…" : "Validar"}
                 </button>
                 <button
                   onClick={() => activate(version.id)}
@@ -306,16 +333,16 @@ export default function ScoringRubric() {
                   }
                   title={
                     version.validated_at
-                      ? 'Poner esta versión en uso'
-                      : 'Hay que validarla primero'
+                      ? "Poner esta versión en uso"
+                      : "Hay que validarla primero"
                   }
-                  className="px-3 py-1.5 text-xs font-medium bg-primary text-white rounded-md hover:bg-purple-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Activar
                 </button>
                 <button
                   onClick={() => setDraft(version.body)}
-                  className="px-3 py-1.5 text-xs font-medium text-purple-700 rounded-md hover:bg-purple-50"
+                  className="rounded-md px-3 py-1.5 text-xs font-medium text-purple-700 hover:bg-purple-50"
                 >
                   Cargar en el editor
                 </button>
@@ -325,10 +352,10 @@ export default function ScoringRubric() {
                   can inspect is not evidence; this is. */}
               {version.validation_sample !== null && (
                 <details className="mt-3">
-                  <summary className="text-xs text-gray-500 cursor-pointer hover:text-gray-700">
+                  <summary className="cursor-pointer text-xs text-gray-500 hover:text-gray-700">
                     Reporte de la validación
                   </summary>
-                  <pre className="mt-2 bg-gray-50 border border-gray-200 rounded-md p-2 text-xs overflow-x-auto">
+                  <pre className="mt-2 overflow-x-auto rounded-md border border-gray-200 bg-gray-50 p-2 text-xs">
                     {JSON.stringify(version.validation_sample, null, 2)}
                   </pre>
                 </details>

@@ -1,27 +1,36 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { authorizeConsultantAccess } from "howl/server/api/authz";
-import { getCallsByRangeSP, generateFeedbackMetrics } from "../services/feedbackManagerService";
+import {
+  getCallsByRangeSP,
+  generateFeedbackMetrics,
+} from "../services/feedbackManagerService";
 import { generateAISummaryFromMetrics } from "../services/aiSummaryService";
 
 export const feedbackManagerRouter = createTRPCRouter({
   getFeedbackMetrics: protectedProcedure
-    .input(z.object({
-      consultantId: z.number(),
-      interval: z.enum(["dia", "semana", "mes"]),
-    }))
+    .input(
+      z.object({
+        consultantId: z.number(),
+        interval: z.enum(["dia", "semana", "mes"]),
+      }),
+    )
     .query(async ({ ctx, input }) => {
       // The client sends a consultantId; it is checked rather than trusted.
       // Unauthenticated callers previously read any consultant's metrics —
       // including client names and email addresses in topClients — just by
       // incrementing this number.
-      await authorizeConsultantAccess(ctx.db, ctx.session.user.id, input.consultantId);
+      await authorizeConsultantAccess(
+        ctx.db,
+        ctx.session.user.id,
+        input.consultantId,
+      );
 
       const formattedDate = new Date().toISOString().split("T")[0]!;
       const calls = await getCallsByRangeSP(
         input.consultantId,
         formattedDate,
-        input.interval
+        input.interval,
       );
 
       const today = new Date();
@@ -44,12 +53,17 @@ export const feedbackManagerRouter = createTRPCRouter({
     }),
 
   generateAISummary: protectedProcedure
-    .input(z.object({
-      metrics: z.any(), // Puedes tipar esto mejor si lo deseas
-      interval: z.enum(["dia", "semana", "mes"]),
-    }))
+    .input(
+      z.object({
+        metrics: z.any(), // Puedes tipar esto mejor si lo deseas
+        interval: z.enum(["dia", "semana", "mes"]),
+      }),
+    )
     .mutation(async ({ input }) => {
-      const summary = await generateAISummaryFromMetrics(input.metrics, input.interval);
+      const summary = await generateAISummaryFromMetrics(
+        input.metrics,
+        input.interval,
+      );
       return { summary };
     }),
 });

@@ -1,11 +1,11 @@
 export interface TranscriptEntry {
-    speaker: string;
-    text: string;
-    /** Segment bounds in seconds, as the analysis API emits them. */
-    start?: number;
-    end?: number;
-  }
-  
+  speaker: string;
+  text: string;
+  /** Segment bounds in seconds, as the analysis API emits them. */
+  start?: number;
+  end?: number;
+}
+
 export interface Report {
   feedback: string;
   keyTopics: string[];
@@ -40,9 +40,9 @@ export interface FileData {
   date: string;
   type: string;
   duration: string;
-  
+
   report: Report;
-  transcript?: TranscriptEntry[]; 
+  transcript?: TranscriptEntry[];
   messages?: {
     role: "user" | "assistant";
     text: string;

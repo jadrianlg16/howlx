@@ -1,4 +1,4 @@
-import { Markdown } from '@/app/_components/markdown';
+import { Markdown } from "@/app/_components/markdown";
 
 interface Props {
   role: "user" | "assistant";
@@ -11,10 +11,10 @@ export const ChatMessage: React.FC<Props> = ({ role, text }) => {
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-2`}>
       <div
-        className={`max-w-[85%] px-4 py-2 rounded-lg text-sm ${
+        className={`max-w-[85%] rounded-lg px-4 py-2 text-sm ${
           isUser
-            ? "bg-purple-500 text-white rounded-br-none"
-            : "bg-gray-100 text-gray-800 rounded-bl-none"
+            ? "rounded-br-none bg-purple-500 text-white"
+            : "rounded-bl-none bg-gray-100 text-gray-800"
         }`}
       >
         {/*

@@ -1,19 +1,18 @@
 import { z } from "zod";
-import bcrypt from 'bcryptjs';
+import bcrypt from "bcryptjs";
 
-import {
-  createTRPCRouter,
-  publicProcedure,
-} from "howl/server/api/trpc";
+import { createTRPCRouter, publicProcedure } from "howl/server/api/trpc";
 
 export const signupRouter = createTRPCRouter({
-    signup: publicProcedure
+  signup: publicProcedure
     .input(
       z.object({
         name: z.string().min(1, "Name is required"),
         email: z.string().email("Invalid email"),
-        password: z.string().min(6, "Password must be at least 6 characters long"),
-      })
+        password: z
+          .string()
+          .min(6, "Password must be at least 6 characters long"),
+      }),
     )
     .mutation(async ({ ctx, input }) => {
       const { name, email, password } = input;
@@ -41,4 +40,4 @@ export const signupRouter = createTRPCRouter({
   // src/, so it is removed rather than gated. Account deletion, if it is ever
   // wanted, belongs behind an admin-only procedure that identifies the target
   // by id and refuses to delete the caller's own last administrator.
-})
+});

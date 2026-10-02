@@ -27,7 +27,9 @@ const DAY_FIRST = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
  * Returns null rather than guessing, so callers decide what an unparseable
  * date means instead of silently getting today.
  */
-export function parseCallDate(raw: string | Date | null | undefined): Date | null {
+export function parseCallDate(
+  raw: string | Date | null | undefined,
+): Date | null {
   if (!raw) return null;
   if (raw instanceof Date) return isNaN(raw.getTime()) ? null : raw;
 
@@ -69,7 +71,7 @@ function localDate(year: number, month: number, day: number): Date | null {
 /** Localised date for display, or a dash when the value can't be trusted. */
 export function formatCallDate(
   raw: string | Date | null | undefined,
-  fallback = '—',
+  fallback = "—",
 ): string {
   const parsed = parseCallDate(raw);
   return parsed ? parsed.toLocaleDateString() : fallback;
@@ -82,9 +84,9 @@ export function formatCallDate(
 export function formatDurationFromSeconds(
   seconds: number | string | null | undefined,
 ): string {
-  const total = typeof seconds === 'string' ? parseInt(seconds, 10) : seconds;
+  const total = typeof seconds === "string" ? parseInt(seconds, 10) : seconds;
   if (total === null || total === undefined || isNaN(total) || total < 0) {
-    return '—';
+    return "—";
   }
 
   const whole = Math.round(total);
@@ -92,7 +94,7 @@ export function formatDurationFromSeconds(
   const minutes = Math.floor((whole % 3600) / 60);
   const secs = whole % 60;
 
-  const pad = (n: number) => n.toString().padStart(2, '0');
+  const pad = (n: number) => n.toString().padStart(2, "0");
   return hours > 0
     ? `${hours}:${pad(minutes)}:${pad(secs)}`
     : `${minutes}:${pad(secs)}`;
@@ -102,10 +104,10 @@ export function formatDurationFromSeconds(
 export function parseDurationToSeconds(
   duration: string | number | null | undefined,
 ): number {
-  if (typeof duration === 'number') return Math.max(0, Math.round(duration));
+  if (typeof duration === "number") return Math.max(0, Math.round(duration));
   if (!duration) return 0;
 
-  const parts = duration.split(':').map((part) => parseInt(part, 10));
+  const parts = duration.split(":").map((part) => parseInt(part, 10));
   if (parts.some((part) => isNaN(part))) return 0;
 
   return parts.reduce((total, part) => total * 60 + part, 0);

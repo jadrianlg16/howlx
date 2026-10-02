@@ -5,7 +5,10 @@ import { askAI } from "./aiService";
  * The Feedback Manager's coaching summary: the period's metrics, the previous
  * period's and the change between them, written up by the configured model.
  */
-export async function generateAISummaryFromMetrics(metrics: FeedbackMetrics, interval: "dia" | "semana" | "mes") {
+export async function generateAISummaryFromMetrics(
+  metrics: FeedbackMetrics,
+  interval: "dia" | "semana" | "mes",
+) {
   const { current, previous, deltas, sentiments, topClients } = metrics;
 
   // Verifica si no hay datos reales
@@ -26,7 +29,9 @@ Promedio de duración: ${formatDuration(current.avg_duration)}
 Promedio de satisfacción (escala 0-10): ${current.avg_satisfaction.toFixed(1)}
 
 Distribución por tipo:
-${Object.entries(current.calls_by_type).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
+${Object.entries(current.calls_by_type)
+  .map(([k, v]) => `- ${k}: ${v}`)
+  .join("\n")}
 
 Sentimientos:
 - Positivas: ${sentiments.positive}
@@ -45,9 +50,12 @@ Diferencia en promedio de duración: ${formatDurationDelta(deltas.avg_duration)}
 Diferencia en promedio de satisfacción: ${deltas.avg_satisfaction.toFixed(1)}
 
 Top 5 clientes:
-${topClients.map(c => 
-  `- ${c.first_name} ${c.last_name} (${c.email}): ${c.total_calls} llamadas, duración ${formatDuration(c.avg_duration)}, satisfacción ${c.avg_satisfaction}`
-).join("\n")}
+${topClients
+  .map(
+    (c) =>
+      `- ${c.first_name} ${c.last_name} (${c.email}): ${c.total_calls} llamadas, duración ${formatDuration(c.avg_duration)}, satisfacción ${c.avg_satisfaction}`,
+  )
+  .join("\n")}
 
 `;
 

@@ -1,14 +1,11 @@
-import { expect, describe, it } from '@jest/globals';
+import { expect, describe, it } from "@jest/globals";
 
 const test = () => {
-    return true;
+  return true;
 };
 
-describe('Test', () => {
-    it('should return true', () => {
-        expect(test()).toBe(true);
-    });
-
-
-})
-
+describe("Test", () => {
+  it("should return true", () => {
+    expect(test()).toBe(true);
+  });
+});

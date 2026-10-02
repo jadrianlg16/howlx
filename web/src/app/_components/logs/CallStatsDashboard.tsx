@@ -1,9 +1,9 @@
-"use client"
-import React, { useState, useEffect } from 'react';
-import StatsCard from './statsCard';
-import type { TrendData } from '@/app/utils/types/logs';
-import type { CallLogEntry } from '@/app/utils/types/callLogTypes';
-import { formatDurationFromSeconds, parseCallDate } from '@/app/utils/dates';
+"use client";
+import React, { useState, useEffect } from "react";
+import StatsCard from "./statsCard";
+import type { TrendData } from "@/app/utils/types/logs";
+import type { CallLogEntry } from "@/app/utils/types/callLogTypes";
+import { formatDurationFromSeconds, parseCallDate } from "@/app/utils/dates";
 
 /**
  * The three cards above the call log.
@@ -72,14 +72,22 @@ const CallStatsDashboard: React.FC = () => {
   const [avgTimeData, setAvgTimeData] = useState<TrendData[]>([]);
   const [positiveCallsData, setPositiveCallsData] = useState<TrendData[]>([]);
 
-  const [current, setCurrent] = useState<PeriodTotals>({ calls: 0, avgSeconds: 0, positive: 0 });
-  const [previous, setPrevious] = useState<PeriodTotals>({ calls: 0, avgSeconds: 0, positive: 0 });
+  const [current, setCurrent] = useState<PeriodTotals>({
+    calls: 0,
+    avgSeconds: 0,
+    positive: 0,
+  });
+  const [previous, setPrevious] = useState<PeriodTotals>({
+    calls: 0,
+    avgSeconds: 0,
+    positive: 0,
+  });
 
   useEffect(() => {
     const fetchCallLogs = async () => {
       try {
         setIsLoading(true);
-        const response = await fetch('/api/callLogs');
+        const response = await fetch("/api/callLogs");
 
         if (response.status === 404) {
           // The account exists but no administrator has linked it to a
@@ -90,12 +98,12 @@ const CallStatsDashboard: React.FC = () => {
         }
 
         if (!response.ok) {
-          throw new Error('Failed to fetch call logs');
+          throw new Error("Failed to fetch call logs");
         }
 
-        processData(await response.json() as CallLogEntry[]);
+        processData((await response.json()) as CallLogEntry[]);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unknown error occurred');
+        setError(err instanceof Error ? err.message : "Unknown error occurred");
       } finally {
         setIsLoading(false);
       }
@@ -122,7 +130,7 @@ const CallStatsDashboard: React.FC = () => {
 
         bucket.calls += 1;
         bucket.totalSeconds += Number(log.time) || 0;
-        if (log.rating === 'Positive') bucket.positive += 1;
+        if (log.rating === "Positive") bucket.positive += 1;
       }
 
       const previousBuckets = buckets.slice(0, WINDOW_DAYS);
@@ -131,22 +139,30 @@ const CallStatsDashboard: React.FC = () => {
       setCurrent(totalsOf(currentBuckets));
       setPrevious(totalsOf(previousBuckets));
 
-      setClientCallsData(currentBuckets.map((b, i) => ({ day: i + 1, value: b.calls })));
+      setClientCallsData(
+        currentBuckets.map((b, i) => ({ day: i + 1, value: b.calls })),
+      );
       setAvgTimeData(
         currentBuckets.map((b, i) => ({
           day: i + 1,
           // Minutes, so the sparkline's shape is readable next to a mm:ss value.
-          value: b.calls ? Math.round((b.totalSeconds / b.calls / 60) * 10) / 10 : 0,
+          value: b.calls
+            ? Math.round((b.totalSeconds / b.calls / 60) * 10) / 10
+            : 0,
         })),
       );
-      setPositiveCallsData(currentBuckets.map((b, i) => ({ day: i + 1, value: b.positive })));
+      setPositiveCallsData(
+        currentBuckets.map((b, i) => ({ day: i + 1, value: b.positive })),
+      );
     };
 
     void fetchCallLogs();
   }, []);
 
   if (isLoading) {
-    return <div className="w-full p-10 text-center">Cargando estadísticas...</div>;
+    return (
+      <div className="w-full p-10 text-center">Cargando estadísticas...</div>
+    );
   }
 
   if (unprovisioned) {
@@ -154,7 +170,9 @@ const CallStatsDashboard: React.FC = () => {
   }
 
   if (error) {
-    return <div className="w-full p-10 text-center text-red-500">Error: {error}</div>;
+    return (
+      <div className="w-full p-10 text-center text-red-500">Error: {error}</div>
+    );
   }
 
   const subtitle = `Últimos ${WINDOW_DAYS} días`;
@@ -162,7 +180,7 @@ const CallStatsDashboard: React.FC = () => {
   return (
     // gap-20 between three cards is 160px of dead space that a phone does
     // not have, and w-5/6 leaves the column narrower than the content.
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-20 mb-0 w-full md:w-5/6">
+    <div className="mb-0 grid w-full grid-cols-1 gap-4 md:w-5/6 md:grid-cols-3 md:gap-20">
       <StatsCard
         title="Client Calls"
         subtitle={subtitle}

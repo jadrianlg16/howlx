@@ -14,8 +14,7 @@ export const callRouter = createTRPCRouter({
    * stored diarized transcripts were unreachable from the one screen built to
    * display them.
    */
-  getRecentForWorkspace: protectedProcedure
-  .query(async ({ ctx }) => {
+  getRecentForWorkspace: protectedProcedure.query(async ({ ctx }) => {
     const consultantId = await consultantIdForUser(ctx.db, ctx.session.user.id);
     if (consultantId === null) return [];
 
@@ -43,98 +42,108 @@ export const callRouter = createTRPCRouter({
    * upload. Authorized against the caller rather than trusting the id.
    */
   getWorkspaceFile: protectedProcedure
-  .input(z.number())
-  .query(async ({ ctx, input }) => {
-    const call = await ctx.db.calls.findUnique({
-      where: { id: input },
-      include: { call_emotions: { include: { emotions: true } } },
-    });
+    .input(z.number())
+    .query(async ({ ctx, input }) => {
+      const call = await ctx.db.calls.findUnique({
+        where: { id: input },
+        include: { call_emotions: { include: { emotions: true } } },
+      });
 
-    if (!call) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Llamada no encontrada" });
-    }
+      if (!call) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Llamada no encontrada",
+        });
+      }
 
-    await authorizeConsultantAccess(ctx.db, ctx.session.user.id, call.consultant_id);
+      await authorizeConsultantAccess(
+        ctx.db,
+        ctx.session.user.id,
+        call.consultant_id,
+      );
 
-    const totalSeconds = call.duration ?? 0;
-    const pad = (n: number) => n.toString().padStart(2, "0");
+      const totalSeconds = call.duration ?? 0;
+      const pad = (n: number) => n.toString().padStart(2, "0");
 
-    return {
-      id: `saved-${call.id}`,
-      name: call.name ?? "Llamada guardada",
-      date: call.date.toISOString().slice(0, 10),
-      type: call.type ?? "",
-      duration: `${pad(Math.floor(totalSeconds / 3600))}:${pad(Math.floor((totalSeconds % 3600) / 60))}:${pad(totalSeconds % 60)}`,
-      rating: 0,
-      transcript: Array.isArray(call.diarized_transcript) ? call.diarized_transcript : [],
-      report: {
-        summary: call.summary ?? "",
-        feedback: call.feedback ?? "",
-        keyTopics: call.main_ideas ?? [],
-        emotions: call.call_emotions.map((link) => link.emotions.name),
-        sentiment: call.sentiment_analysis ?? "",
-        output: call.output ?? "",
-        riskWords: call.risk_words ?? [],
+      return {
+        id: `saved-${call.id}`,
+        name: call.name ?? "Llamada guardada",
+        date: call.date.toISOString().slice(0, 10),
+        type: call.type ?? "",
+        duration: `${pad(Math.floor(totalSeconds / 3600))}:${pad(Math.floor((totalSeconds % 3600) / 60))}:${pad(totalSeconds % 60)}`,
         rating: 0,
-        satisfaction: call.satisfaction ?? 0,
-      },
-    };
-  }),
+        transcript: Array.isArray(call.diarized_transcript)
+          ? call.diarized_transcript
+          : [],
+        report: {
+          summary: call.summary ?? "",
+          feedback: call.feedback ?? "",
+          keyTopics: call.main_ideas ?? [],
+          emotions: call.call_emotions.map((link) => link.emotions.name),
+          sentiment: call.sentiment_analysis ?? "",
+          output: call.output ?? "",
+          riskWords: call.risk_words ?? [],
+          rating: 0,
+          satisfaction: call.satisfaction ?? 0,
+        },
+      };
+    }),
 
   createCall: protectedProcedure
-  .input(callSchema)
-  .mutation(async ({ ctx, input }) => {
+    .input(callSchema)
+    .mutation(async ({ ctx, input }) => {
+      const { client_id, consultant_id, emotions, ...restData } = input;
 
-    const { client_id, consultant_id, emotions, ...restData } = input;
-
-    // This used to look for an existing call with the same (date, client,
-    // consultant) and UPDATE it — an implicit upsert on a day-granular key.
-    // A consultant who spoke to the same client twice in one day silently
-    // destroyed the first call, transcript and all, and the toast said
-    // "actualizada" as though that were the intent. No unique constraint
-    // backs that key, and the iOS write path (callController.createCall)
-    // always inserted, so the two writers disagreed about what a call is.
-    // Two calls with one client on one day are two calls.
-    const result = await ctx.db.calls.create({
-      data: {
-        ...restData,
-        client: {
-          connect: {
-            id: client_id,
-          }
+      // This used to look for an existing call with the same (date, client,
+      // consultant) and UPDATE it — an implicit upsert on a day-granular key.
+      // A consultant who spoke to the same client twice in one day silently
+      // destroyed the first call, transcript and all, and the toast said
+      // "actualizada" as though that were the intent. No unique constraint
+      // backs that key, and the iOS write path (callController.createCall)
+      // always inserted, so the two writers disagreed about what a call is.
+      // Two calls with one client on one day are two calls.
+      const result = await ctx.db.calls.create({
+        data: {
+          ...restData,
+          client: {
+            connect: {
+              id: client_id,
+            },
+          },
+          consultant: {
+            connect: {
+              id: consultant_id,
+            },
+          },
         },
-        consultant: {
-          connect: {
-            id: consultant_id,
-          }
-        }
+      });
+
+      // The report has always displayed emotions and the schema has always had
+      // `emotions` + `call_emotions` to hold them, but no writer ever filled
+      // them: the tables had DDL and zero rows, and Client Insight hardcoded
+      // `emotions: []` because there was nothing to read. `emotions.name` is
+      // unique and VARCHAR(100), so names are normalised and deduplicated
+      // before they become rows.
+      const names = [
+        ...new Set(
+          (emotions ?? [])
+            .map((name) => name.trim().slice(0, 100))
+            .filter(Boolean),
+        ),
+      ];
+
+      for (const name of names) {
+        const emotion = await ctx.db.emotions.upsert({
+          where: { name },
+          create: { name },
+          update: {},
+        });
+
+        await ctx.db.call_emotions.create({
+          data: { call_id: result.id, emotion_id: emotion.id },
+        });
       }
-    });
 
-    // The report has always displayed emotions and the schema has always had
-    // `emotions` + `call_emotions` to hold them, but no writer ever filled
-    // them: the tables had DDL and zero rows, and Client Insight hardcoded
-    // `emotions: []` because there was nothing to read. `emotions.name` is
-    // unique and VARCHAR(100), so names are normalised and deduplicated
-    // before they become rows.
-    const names = [...new Set(
-      (emotions ?? [])
-        .map((name) => name.trim().slice(0, 100))
-        .filter(Boolean),
-    )];
-
-    for (const name of names) {
-      const emotion = await ctx.db.emotions.upsert({
-        where: { name },
-        create: { name },
-        update: {},
-      });
-
-      await ctx.db.call_emotions.create({
-        data: { call_id: result.id, emotion_id: emotion.id },
-      });
-    }
-
-    return { message: "creada", result: result }
-  }),
+      return { message: "creada", result: result };
+    }),
 });
