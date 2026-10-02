@@ -117,12 +117,12 @@ export const buildTour = (restart: () => void): Step[] => [
     caption:
       "The diarized transcript. A second model pass renamed SPEAKER_00 and SPEAKER_01 to Agente and Cliente.",
     ms: 7_000,
-    run: () => click("Full Transcript"),
+    run: () => click("Transcripción completa"),
   },
   {
     caption: "Back to the report — the assistant answers beside it.",
     ms: 1_400,
-    run: () => click("Report"),
+    run: () => click("Reporte de la llamada"),
   },
   {
     caption: "Ask the call a question…",

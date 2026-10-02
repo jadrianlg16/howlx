@@ -8,7 +8,7 @@ guardan junto a la llamada.
 Hay dos tipos, en la misma pestaña **Notas**:
 
 - **Nota de la llamada** — escribe y presiona *Agregar nota*.
-- **Nota fijada a un momento** — en la pestaña *Full Transcript*, presiona
+- **Nota fijada a un momento** — en la pestaña *Transcripción completa*, presiona
   **Anotar** en la intervención que te interesa. Vuelve a Notas con la marca de
   tiempo puesta; escribe y guarda.
 

@@ -52,7 +52,7 @@ or entirely offline with local Whisper and a local model.
 
 | Upload, with progress by stage | The diarized transcript |
 |---|---|
-| ![The upload dialog at step 4 of 5, "Identificando a los participantes"](docs/media/upload-stages.png) | ![The Full Transcript tab, with Agente and Cliente turns and their timestamps](docs/media/transcript.png) |
+| ![The upload dialog at step 4 of 5, "Identificando a los participantes"](docs/media/upload-stages.png) | ![The Transcripción completa tab, with Agente and Cliente turns and their timestamps](docs/media/transcript.png) |
 
 - **Capture.** Upload audio **or video** (a Zoom, Teams or Meet export works
   as is), or record in the browser. The recorder mixes the microphone with tab
@@ -235,7 +235,7 @@ docker compose --profile local-whisper up -d
 docker compose exec whisper curl -X POST http://localhost:8000/v1/models/Systran/faster-whisper-small
 ```
 
-Then, in the admin AI settings page under **Transcription backend**, choose
+Then, in the admin AI settings page under **Backend de transcripción**, choose
 provider `openai`, base URL `http://whisper:8000/v1`, model
 `Systran/faster-whisper-small` and any non-empty API key. What you give up is
 diarization: Whisper returns no speaker information, so the turns are inferred

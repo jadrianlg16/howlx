@@ -24,7 +24,7 @@ Son independientes a propósito: un agente excelente puede dejar a un cliente
 molesto. La satisfacción es la que se guarda y la que alimenta los tableros; a
 partir de 7 la llamada cuenta como positiva.
 
-## Full Transcript
+## Transcripción completa
 
 La transcripción con el hablante y el momento de cada intervención. Cada
 intervención tiene un botón **Anotar** para dejar una nota fijada a ese
