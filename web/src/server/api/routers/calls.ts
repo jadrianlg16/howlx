@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { callSchema } from "@/app/utils/schemas/callSchema";
-import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
+import {
+  createTRPCRouter,
+  consultantProcedure,
+  protectedProcedure,
+} from "howl/server/api/trpc";
 import { authorizeConsultantAccess, consultantIdForUser } from "../authz";
 
 export const callRouter = createTRPCRouter({
@@ -89,10 +93,22 @@ export const callRouter = createTRPCRouter({
       };
     }),
 
-  createCall: protectedProcedure
+  createCall: consultantProcedure
     .input(callSchema)
     .mutation(async ({ ctx, input }) => {
       const { client_id, consultant_id, emotions, ...restData } = input;
+
+      // A call is filed under the consultant who saves it. The id travels in
+      // the payload because the workspace has always sent it, but it is
+      // checked, not trusted: accepting any id let one account put calls —
+      // scores, summaries, transcripts — on another consultant's record, where
+      // they would count in that person's metrics and appear in their logs.
+      if (consultant_id !== ctx.consultantId) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Solo puedes guardar llamadas a tu propio nombre.",
+        });
+      }
 
       // This used to look for an existing call with the same (date, client,
       // consultant) and UPDATE it — an implicit upsert on a day-granular key.
@@ -112,7 +128,7 @@ export const callRouter = createTRPCRouter({
           },
           consultant: {
             connect: {
-              id: consultant_id,
+              id: ctx.consultantId,
             },
           },
         },

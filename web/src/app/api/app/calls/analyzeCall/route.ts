@@ -24,6 +24,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Missing fields" }, { status: 400 });
   }
 
+  // Resolved before the upload rather than after it: an account with no
+  // consultant profile cannot own a call, and finding that out once the
+  // analysis has run means the model was paid for a result that is then
+  // thrown away.
+  const consultantId = await sessionController.getConsultantId(sessionData);
+  if (consultantId === null) {
+    return NextResponse.json(
+      { error: "Your account is not linked to a consultant profile." },
+      { status: 403 },
+    );
+  }
+
   try {
     // Forward file to HowlX server
     const forwardFormData = new FormData();
@@ -58,7 +70,6 @@ export async function POST(req: Request) {
     // all undefined and calls saved through this route landed hollow.
     const envelope = reportData;
     const report = envelope.report ?? {};
-    const consultantId = await sessionController.getConsultantId(sessionData);
 
     const parsedInput = {
       name: envelope.name ?? "Recording",
@@ -74,7 +85,7 @@ export async function POST(req: Request) {
       date: parseCallDate(envelope.date) ?? new Date(),
       main_ideas: report.keyTopics ?? [],
       type: envelope.type ?? "recording",
-      consultant_id: parseInt(String(consultantId), 10),
+      consultant_id: consultantId,
       client_id: parseInt(String(clientId), 10),
       feedback: report.feedback ?? undefined,
       sentiment_analysis: report.sentiment ?? undefined,
