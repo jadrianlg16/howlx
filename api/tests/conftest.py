@@ -1,16 +1,22 @@
-"""Shared fixtures.
+"""Shared fixtures, and the switch for tests that need the embedding model.
 
-No network, no database, no model downloads: every test here runs against
-in-memory fakes. That is the point of the refactor — the pipeline used to be
-reachable only through a live server, so the old suite required localhost:8000
-to be up and patched the OCI SDK in autouse fixtures just to import.
+No network and no database: the providers, Postgres and the network are
+in-memory fakes. The one real dependency is the embedding model, which the
+in-app guide's tests load because what they check is retrieval over the real
+guide. Those tests carry the ``model`` marker:
+
+* ``pytest`` runs them when the model is already in the local Hugging Face
+  cache, with Hugging Face forced offline, and skips them with a reason when
+  it is not. A fresh clone with no network therefore passes.
+* ``pytest --download-model`` lets them fetch the model (about 130MB) first.
 """
 
 from __future__ import annotations
 
+import os
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 import pytest
 
@@ -18,13 +24,64 @@ import pytest
 # the running container does.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.providers.base import (  # noqa: E402
+from app.providers.base import (
     AIProvider,
     Capabilities,
     Message,
     ProviderConfig,
     ProviderKind,
 )
+from app.services.embeddings import DEFAULT_MODEL_NAME
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--download-model",
+        action="store_true",
+        default=False,
+        help=(
+            f"let tests marked 'model' download {DEFAULT_MODEL_NAME} (about 130MB) "
+            "when it is not already in the local Hugging Face cache"
+        ),
+    )
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if not config.getoption("--download-model"):
+        # Read when huggingface_hub is first imported, which happens lazily,
+        # inside the first test that loads the model. Offline, a cached model
+        # loads without a single request, and a missing one fails fast.
+        os.environ["HF_HUB_OFFLINE"] = "1"
+
+
+def _model_is_cached(name: str) -> bool:
+    """Whether the model can be loaded without touching the network."""
+    if Path(name).is_dir():
+        return True
+    try:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(name, local_files_only=True)
+    except Exception:  # noqa: BLE001 - any failure means "not available offline"
+        return False
+    return True
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    needs_model = [item for item in items if item.get_closest_marker("model")]
+    if not needs_model or config.getoption("--download-model"):
+        return
+    if _model_is_cached(DEFAULT_MODEL_NAME):
+        return
+
+    skip = pytest.mark.skip(
+        reason=(
+            f"{DEFAULT_MODEL_NAME} is not in the local Hugging Face cache; "
+            "run `pytest --download-model` to fetch it (about 130MB)"
+        )
+    )
+    for item in needs_model:
+        item.add_marker(skip)
 
 
 class FakeProvider(AIProvider):
