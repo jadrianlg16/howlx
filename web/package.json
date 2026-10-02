@@ -19,8 +19,7 @@
     "preview": "next build && next start",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "jest --verbose",
-    "cypress": "cypress run"
+    "test": "jest --verbose"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.7.2",
@@ -74,7 +73,6 @@
     "@types/react-dom": "^18.3.0",
     "@typescript-eslint/eslint-plugin": "^8.29.1",
     "@typescript-eslint/parser": "^8.29.1",
-    "cypress": "^14.2.1",
     "eslint": "^9.24.0",
     "eslint-config-next": "^15.0.1",
     "eslint-import-resolver-typescript": "^4.3.2",
