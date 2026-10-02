@@ -47,11 +47,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    if not config.getoption("--download-model"):
-        # Read when huggingface_hub is first imported, which happens lazily,
-        # inside the first test that loads the model. Offline, a cached model
-        # loads without a single request, and a missing one fails fast.
-        os.environ["HF_HUB_OFFLINE"] = "1"
+    # Read when huggingface_hub is first imported, which happens lazily, inside
+    # the first test that loads the model. Offline, a cached model loads
+    # without a single request; --download-model overrides an inherited
+    # HF_HUB_OFFLINE=1, such as the API image's.
+    os.environ["HF_HUB_OFFLINE"] = "0" if config.getoption("--download-model") else "1"
 
 
 def _model_is_cached(name: str) -> bool:
