@@ -17,7 +17,7 @@ specifically.
 - **React 18** + TypeScript (`strict`, `noUncheckedIndexedAccess`) + Tailwind
 - **tRPC v11** for typed client↔server calls (`src/server/api/`)
 - **Prisma 5** for the ORM, plus a raw `pg` pool in `src/lib/database.ts` used by
-  seven modules: five route handlers, the shared role resolver
+  several route handlers, the middleware, the shared role resolver
   (`src/app/api/roles/utils.ts`) and the Feedback Manager service. That pool
   reads the split `DB_*` variables independently of `DATABASE_URL`, which is
   why compose passes both.

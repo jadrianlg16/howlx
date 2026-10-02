@@ -317,6 +317,7 @@ Copy `.env.example` to `.env`. The main variables compose reads:
 | `JWT_SECRET` | empty | Signs the tokens issued by `/api/app/auth/login` for the iOS client |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | `howlx`, `howlx_local_dev`, `howlx` | Database credentials. Compose builds `DATABASE_URL` and the `DB_*` variables from them |
 | `WEB_PORT` | `5029` | Host port for the web app |
+| `WEB_BIND` | `127.0.0.1` | Host address the web app is published on. `0.0.0.0` exposes it to the LAN, with the seeded demo administrator's known password |
 | `SITE_URL` | `http://localhost:5029` | The public origin, passed to next-auth as `AUTH_URL`. Change it together with `WEB_PORT` |
 | `MAX_UPLOAD_MB` | `500` | Upload size ceiling |
 | `HOWLX_SECRET_KEY` | empty | Encrypts the provider keys saved from the admin settings page before they are stored. Unset, they are stored as entered |
