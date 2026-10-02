@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-export const emotionsSchema = z.object({
-  call_id: z.number(),
-  emotion_id: z.number(),
-});
-
 export const transcriptEntrySchema = z.object({
   speaker: z.string(),
   text: z.string(),

@@ -39,18 +39,6 @@ export interface ClientInsightResponse {
   reports: FileData[];
 }
 
-export interface Call {
-  id: number;
-  name: string;
-  date: Date;
-  duration: number;
-  satisfaction: number;
-  summary: string;
-  client_id: number;
-  type: string;
-  sentiment_analysis: string;
-}
-
 export interface FeedbackMetrics {
   current: {
     total_calls: number;

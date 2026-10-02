@@ -23,9 +23,3 @@ export interface UserUpdateData {
   accessLevel: AccessLevel;
   supervisedUsers?: number[];
 }
-
-// Estructura para datos de supervisión
-export interface SupervisionData {
-  supervisorId: number;
-  supervisedId: number;
-}
