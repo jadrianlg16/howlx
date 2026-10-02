@@ -31,3 +31,8 @@ mutagen==1.47.0
 
 # Encrypts the API keys saved from the settings page (app/storage/encryption.py).
 cryptography==50.0.2
+
+# Not imported by app/. torch needs it on Python 3.12, and the CPU wheel index
+# resolves it to 78.1.0, which has a path traversal in PackageIndex
+# (CVE-2025-47273). Pinned to the fix in the same major version.
+setuptools==78.1.1
