@@ -154,11 +154,11 @@
 > paths cited in the walkthrough below no longer exist. `web/init.sql`, a copy
 > of `db/init/01-schema.sql`, is gone, as are the unused `googleapis`
 > dependency, the broken `npm run db:migrate` script, the uncalled
-> `/api/analyze` route and `api/.github/workflows/cicd.yml`.
+> `/api/analyze` route and `api/.github/workflows/cicd.yml`. Compose now
+> passes `HOWLX_ADMIN_TOKEN` to both services and the admin proxy sends it, so
+> the Python service's seven configuration endpoints require it.
 >
-> **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
-> Python service's seven configuration endpoints remain unauthenticated
-> behind the Next middleware. Deep Analysis re-embeds every chunk on
+> **Still open.** Deep Analysis re-embeds every chunk on
 > every question. The seeded calls carry no emotions, since they predate the
 > write path. A single-speaker recording can still be presented as a
 > fabricated two-person dialogue: the gate that is supposed to catch it counts
