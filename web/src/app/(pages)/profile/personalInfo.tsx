@@ -1,4 +1,3 @@
-// src/app/(pages)/profile/components/PersonalInfo.tsx
 "use client";
 
 interface User {

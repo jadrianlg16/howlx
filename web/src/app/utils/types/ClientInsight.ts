@@ -1,4 +1,3 @@
-// types/ClientInsight.ts
 export interface ClientInsight {
   clientName: string;
   lastContact: Date;

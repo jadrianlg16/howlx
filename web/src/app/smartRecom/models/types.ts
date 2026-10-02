@@ -1,5 +1,3 @@
-// src/smartFeatures/models/types.ts
-
 export interface FileData {
   id: number;
   name: string;

@@ -1,4 +1,3 @@
-// src/app/(pages)/profile/components/ProfileHeader.tsx
 "use client";
 import Image from "next/image";
 

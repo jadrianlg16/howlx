@@ -1,4 +1,3 @@
-// nav/navDropDown.tsx
 "use client";
 import { useState, useRef, useEffect } from "react";
 import type { Session } from "next-auth";

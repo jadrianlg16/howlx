@@ -1,4 +1,3 @@
-//smartRecom/routers/clientInsight.ts
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
 import { generateClientInsight } from "howl/app/smartRecom/services/clientInsightService";

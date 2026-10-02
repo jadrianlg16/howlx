@@ -1,4 +1,3 @@
-// src/app/api/call-logs/route.ts
 import { query } from "@/lib/database";
 import { auth } from "@/server/auth";
 import { NextResponse } from "next/server";

@@ -1,4 +1,3 @@
-// src/app/_components/dashboard/dashboardClientView.tsx
 "use client";
 
 import { useEffect, useState } from "react";

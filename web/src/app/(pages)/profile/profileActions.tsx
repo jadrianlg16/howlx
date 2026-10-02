@@ -1,4 +1,3 @@
-// src/app/(pages)/profile/components/ProfileActions.tsx
 "use client";
 import Link from "next/link";
 import { signOut } from "next-auth/react";

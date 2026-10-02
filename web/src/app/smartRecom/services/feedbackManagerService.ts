@@ -1,4 +1,3 @@
-// services/feedbackManagerService.ts
 import { query } from "@/lib/database";
 import type { FeedbackMetrics } from "../models/types";
 
