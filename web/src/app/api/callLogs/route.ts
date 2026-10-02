@@ -1,10 +1,24 @@
+import { TRPCError } from "@trpc/server";
+import { NextResponse } from "next/server";
 import { query } from "@/lib/database";
 import { auth } from "@/server/auth";
-import { NextResponse } from "next/server";
+import { db } from "@/server/db";
+import { readableConsultantIds } from "@/server/api/authz";
 
+/**
+ * Every saved call the caller may read, newest first, for the logs table and
+ * the dashboards.
+ *
+ * Who may read what comes from `readableConsultantIds`, the same rule the
+ * workspace, Client Insight and retrieval use: a consultant their own calls,
+ * a supervisor theirs and their team's, an administrator everyone's. This
+ * route used to re-derive that rule in its own SQL.
+ *
+ * `?consultant_id=` narrows the list to one consultant the caller may read;
+ * any other id is a 403.
+ */
 export async function GET(request: Request) {
   try {
-    // Verificar autenticación
     const session = await auth();
 
     if (!session?.user?.id) {
@@ -14,44 +28,44 @@ export async function GET(request: Request) {
       );
     }
 
-    const userId = session.user.id;
-
-    // Obtener el consultor ID del usuario actual
-    const consultantResult = await query(
-      `SELECT id FROM consultant WHERE user_id = $1`,
-      [userId],
-    );
-
-    if (consultantResult.length === 0) {
-      return NextResponse.json(
-        { error: "Consultor no encontrado para este usuario" },
-        { status: 404 },
-      );
+    let scope: "all" | number[];
+    try {
+      scope = await readableConsultantIds(db, session.user.id);
+    } catch (error) {
+      // No consultant profile. A 404, not a 403: the logs page reads it as
+      // "this account is not activated yet" rather than as a failure.
+      if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        return NextResponse.json(
+          { error: "Consultor no encontrado para este usuario" },
+          { status: 404 },
+        );
+      }
+      throw error;
     }
 
-    const consultantId = consultantResult[0]?.id ?? null;
+    // null means "everyone": only an administrator gets it.
+    let consultantIds: number[] | null = scope === "all" ? null : scope;
 
-    // Verificar si el usuario es administrador
-    const isAdmin = await query(
-      `SELECT 1 FROM administration WHERE administrator_id = $1`,
-      [consultantId],
-    );
+    const filter = new URL(request.url).searchParams.get("consultant_id");
+    if (filter !== null) {
+      const id = Number(filter);
+      if (
+        !Number.isSafeInteger(id) ||
+        (scope !== "all" && !scope.includes(id))
+      ) {
+        return NextResponse.json(
+          { error: "No autorizado para ver este consultor" },
+          { status: 403 },
+        );
+      }
+      consultantIds = [id];
+    }
 
-    // Verificar si el usuario es supervisor
-    const isSupervisor = await query(
-      `SELECT 1 FROM supervision WHERE supervisor_id = $1`,
-      [consultantId],
-    );
-
-    // Obtener parámetros de la URL
-    const { searchParams } = new URL(request.url);
-    const filterConsultantId = searchParams.get("consultant_id");
-
-    // Construir la consulta SQL basada en el rol
-    let sqlQuery = `
-      SELECT 
+    const logs = await query(
+      `
+      SELECT
         c.id,
-        c.date as "callDate", 
+        c.date as "callDate",
         c.name as "tittle",
         c.main_ideas as "keyTopics",
         c.sentiment_analysis as "sentiment",
@@ -72,7 +86,7 @@ export async function GET(request: Request) {
         c.consultant_id,
         c.duration as time,
         c.type as category,
-        CASE 
+        CASE
           WHEN c.satisfaction >= 7 THEN 'Positive'
           ELSE 'Negative'
         END AS rating,
@@ -82,69 +96,13 @@ export async function GET(request: Request) {
       FROM calls c
       LEFT JOIN client cl ON c.client_id = cl.id
       LEFT JOIN company co ON cl.company_id = co.id
-      WHERE 1=1
-    `;
+      WHERE $1::int[] IS NULL OR c.consultant_id = ANY($1::int[])
+      ORDER BY c.date DESC
+      `,
+      [consultantIds],
+    );
 
-    const queryParams = [];
-    let paramIndex = 1;
-
-    // Aplicar filtros según el rol
-    if (isAdmin.length > 0) {
-      // Los administradores pueden ver todo
-    } else if (isSupervisor.length > 0) {
-      // Supervisores ven sus propias llamadas y las de sus supervisados
-
-      // Obtener los consultores supervisados
-      const supervisedIds = await query(
-        `SELECT supervised_id FROM supervision WHERE supervisor_id = $1`,
-        [consultantId],
-      );
-
-      if (supervisedIds.length > 0) {
-        // Extraer los IDs de supervisados
-        const supervisedConsultantIds = supervisedIds.map(
-          (item) => item.supervised_id,
-        );
-
-        if (filterConsultantId) {
-          // Si se proporciona un consultant_id específico, verificar que sea el propio o uno supervisado
-          const filterId = parseInt(filterConsultantId);
-          if (
-            filterId === consultantId ||
-            supervisedConsultantIds.includes(filterId)
-          ) {
-            sqlQuery += ` AND c.consultant_id = $${paramIndex++}`;
-            queryParams.push(filterId);
-          } else {
-            // No tiene acceso a ese consultor
-            return NextResponse.json(
-              { error: "No autorizado para ver este consultor" },
-              { status: 403 },
-            );
-          }
-        } else {
-          // Incluir llamadas propias y de supervisados
-          sqlQuery += ` AND (c.consultant_id = $${paramIndex++} OR c.consultant_id = ANY($${paramIndex++}))`;
-          queryParams.push(consultantId, supervisedConsultantIds);
-        }
-      } else {
-        // Solo llamadas propias si no supervisa a nadie
-        sqlQuery += ` AND c.consultant_id = $${paramIndex++}`;
-        queryParams.push(consultantId);
-      }
-    } else {
-      // Consultores solo ven sus propias llamadas
-      sqlQuery += ` AND c.consultant_id = $${paramIndex++}`;
-      queryParams.push(consultantId);
-    }
-
-    // Ordenar por fecha más reciente
-    sqlQuery += ` ORDER BY c.date DESC`;
-
-    // Ejecutar la consulta con los parámetros adecuados
-    const logs = await query(sqlQuery, queryParams);
-
-    // Transformar resultados para que coincidan con la estructura esperada por el frontend
+    // The shape the logs table and the dashboards expect.
     const transformedLogs = logs.map((log) => ({
       ...log,
       callDate: log.callDate
@@ -158,11 +116,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json(transformedLogs);
   } catch (error) {
-    console.error("Error al obtener logs de llamadas:", error);
+    console.error("Could not read the call logs:", error);
     return NextResponse.json(
-      {
-        error: "Error del servidor interno",
-      },
+      { error: "Error del servidor interno" },
       { status: 500 },
     );
   }

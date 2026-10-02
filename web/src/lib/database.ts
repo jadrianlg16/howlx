@@ -28,9 +28,12 @@ if (process.env.NODE_ENV !== "production") {
   global._pool = pool;
 }
 
+/** A statement parameter. Arrays bind as Postgres arrays (`= ANY($1)`). */
+export type QueryParam = string | number | boolean | null | number[];
+
 export async function query<T extends QueryResultRow = QueryResultRow>(
   sql: string,
-  params?: (string | number | boolean | null)[],
+  params?: QueryParam[],
 ): Promise<T[]> {
   const client = await pool.connect();
   try {
@@ -51,7 +54,7 @@ export async function query<T extends QueryResultRow = QueryResultRow>(
 /** Runs statements on the one connection a transaction holds. */
 export type TransactionQuery = <T extends QueryResultRow = QueryResultRow>(
   sql: string,
-  params?: (string | number | boolean | null | number[])[],
+  params?: QueryParam[],
 ) => Promise<T[]>;
 
 /**
