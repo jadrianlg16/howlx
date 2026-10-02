@@ -127,15 +127,12 @@ retries, the pipeline, retrieval, prompts and the injection defence) is in
 
 ## Engineering highlights
 
-- **Authorization in one place, deny-by-default.** Who may see what is resolved
-  from the session in the web app; the Python service has no notion of
-  identity. [`web/src/middleware.ts`](web/src/middleware.ts) lets signed-in
-  users reach only `help/*`, `providers` and `chat` through the `/backend/*`
-  rewrite and refuses everything else with a 403, so a new Python endpoint is
-  unreachable from a browser until someone decides who may call it. Retrieval
-  and admin settings go through Node routes that resolve the caller first; the
-  MCP endpoint reuses the same tRPC procedures. FastAPI's CORS list is empty
-  ([`api/app/main.py`](api/app/main.py)).
+- **Authorization in one place, deny-by-default.** The Python service has no
+  notion of identity; the web app resolves the caller and decides. Its
+  [middleware](web/src/middleware.ts) forwards a short allowlist under
+  `/backend/*` and refuses the rest, so a new Python endpoint is unreachable
+  from a browser until someone decides who may call it (see
+  [Security](#security)).
 - **One AI path, through a layered API.** Every model call, including the
   TypeScript features (which call `POST /generate`), goes through one provider
   interface, so the provider chosen in the settings page applies everywhere.
@@ -156,15 +153,14 @@ retries, the pipeline, retrieval, prompts and the injection defence) is in
   multi-stage build that ships Next's standalone output and runs as a non-root
   user. [`api/Dockerfile`](api/Dockerfile) installs CPU-only PyTorch and bakes
   the embedding model into the image, so the first question is not a
-  90-second download, and its
-  [entrypoint](api/docker-entrypoint.sh) hands a transcript volume written by
-  an older, root-run image to the service user before dropping to it.
+  90-second download. Both run as unprivileged users.
 - **Strict types, and tests that need no services.** TypeScript runs in
   `strict` mode with `noUncheckedIndexedAccess`
   ([`web/tsconfig.json`](web/tsconfig.json)). The API's pytest suite runs
   against in-memory fakes, with no database, no API key and no network, and
   [CI](.github/workflows/ci.yml) runs lint, type checks, both test suites and
-  every build (see [Tests and checks](#tests-and-checks)).
+  the web and demo builds; it does not build the Docker images (see
+  [Tests and checks](#tests-and-checks)).
 
 ## Tech stack
 
@@ -207,10 +203,6 @@ a reachable server. See [db/init/README.md](db/init/README.md).
 The first build takes a while: it installs CPU-only PyTorch and downloads the
 embedding model into the image.
 
-FastAPI's own `/docs` page is not on the web app's allowlist, so it is not
-reachable in this setup; the route table is in
-[docs/AI-ARCHITECTURE.md](docs/AI-ARCHITECTURE.md#the-endpoint-surface).
-
 **If the sign-in fails or Logs is empty, you have a stale database volume.**
 Postgres runs `db/init` only on an empty data directory, so a volume left over
 from an older version is reused silently. Start clean (this deletes the
@@ -246,8 +238,8 @@ from the words by the analysis model.
 [`demo/`](demo/README.md) builds the call workspace as a static page with no
 server. It imports the real components from `web/src` and replaces only tRPC,
 next-auth, a few Next modules, three HTTP endpoints and the PDF library with
-fixtures and stubs, so it changes whenever the app does. Because it imports from `web/src`, the web
-dependencies must be installed first:
+fixtures and stubs, so it changes whenever the app does. Install the web
+dependencies first:
 
 ```bash
 cd web && npm ci
@@ -267,18 +259,13 @@ ruff format --check .
 pytest
 ```
 
-The suite covers the providers (message mapping, JSON mode, timeouts, retries
-and backoff), the analysis pipeline and its schemas, prompt construction,
-retrieval and the answer pipeline, the rubric and admin gates, encryption of
-stored keys, where a provider's base URL may point, media extraction,
-background-job tracking and the in-app guide.
-Providers, Postgres and HTTP are in-memory fakes, so it needs no API key, no
-database and no network. Two groups depend on the machine: the in-app guide's
-tests use the real `intfloat/e5-small-v2` embedding model and are skipped unless
-it is already in the local Hugging Face cache (`pytest --download-model`
-fetches it, about 130MB, and runs everything), and the two tests that shell out
-to ffmpeg skip when it is not on `PATH`. On Linux, installing CPU-only PyTorch
-first keeps pip from pulling the much larger CUDA build.
+The suite covers the providers, the analysis pipeline and its schemas,
+retrieval, the rubric and admin gates, key encryption, where a provider's base
+URL may point, media extraction and the in-app guide, against in-memory fakes:
+no API key, database or network. The guide's tests need the
+`intfloat/e5-small-v2` model in the local Hugging Face cache and skip
+otherwise (`pytest --download-model` fetches it, about 130MB); the two ffmpeg
+tests skip without ffmpeg on `PATH`.
 
 **Web** (Node.js 20). From `web/`:
 
@@ -291,13 +278,10 @@ SKIP_ENV_VALIDATION=1 npm run build
 ```
 
 `src/env.js` validates environment variables whenever Next loads its config, so
-the type check and the build need `SKIP_ENV_VALIDATION=1` outside Docker (the
-web Dockerfile sets it too). ESLint reports no errors and no warnings. The Jest
-tests run the tRPC routers against an in-memory database to check who may read
-which calls and which parts of the client directory, and cover sign-in
-throttling, the Content-Security-Policy, the sign-in and sign-up forms,
-API-token minting and checking, the Markdown export, and how the AI settings
-page matches a provider and address to the key the API holds for it.
+the type check and the build need `SKIP_ENV_VALIDATION=1` outside Docker.
+The Jest tests run the tRPC routers and route handlers against an in-memory
+database to check who may read what, and cover sign-in throttling, the CSP,
+the AI settings page's logic, API tokens, the forms and the Markdown export.
 
 **CI.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to
 `main` and on pull requests, with four jobs: **web** (the commands above),
@@ -337,62 +321,37 @@ not forwarded by `docker-compose.yml`; `.env.example` and
 
 ## Security
 
-What is enforced, and where:
-
-- **Who may read a call.** Every procedure and route that returns calls,
-  transcripts, reports, notes or feedback resolves the caller from the session
-  and applies the same rule: consultants read their own calls, supervisors also
-  their team's, administrators everything
-  ([`web/src/server/api/authz.ts`](web/src/server/api/authz.ts) holds it for
-  tRPC, the MCP bridge and retrieval). A new sign-up has no consultant
-  profile, so it can read no calls or clients, and use none of the AI tools,
-  until an administrator gives it a role. Client Insight briefs only from the
-  calls the caller may read, and the client resolver puts only those clients
-  in the model's prompt. Client email addresses, the consultant roster and
-  client and company management are for administrators.
-- **Sign-in throttling**
-  ([`web/src/server/auth/loginThrottle.ts`](web/src/server/auth/loginThrottle.ts)).
-  The browser and iOS sign-in share one limit: five wrong passwords lock an
-  account for a minute, and each further failure doubles the wait, up to
-  fifteen; twenty failures from one client address do the same for that
-  address. The form says how long to wait, and the iOS route answers 429 with
-  `Retry-After`. The counts live in the web process's memory, which fits the
-  single web container; several instances would need a shared store such as
-  Redis.
+- **Who may read what.** Every procedure and route that returns calls,
+  transcripts, reports, notes or feedback applies one rule, resolved from the
+  session ([`authz.ts`](web/src/server/api/authz.ts)): consultants read their
+  own calls, supervisors their team's too, administrators everything. A new
+  sign-up has no consultant profile, so it reads nothing and spends no model
+  quota (uploads, both assistants and the AI tools all need a profile) until
+  an administrator gives it a role. Client emails, the consultant roster and
+  client management are for administrators.
+- **Sign-in and sign-up**
+  ([`loginThrottle.ts`](web/src/server/auth/loginThrottle.ts)). Five wrong
+  passwords lock an account for a minute, doubling with each further failure
+  up to fifteen; twenty from one address lock that address. Sign-up answers
+  the same way whether or not an address is registered, and allows ten
+  attempts an hour per address.
 - **Where a provider may point**
-  ([`api/app/providers/egress.py`](api/app/providers/egress.py)). An
-  administrator sets each provider's base URL and the API connects there, so
-  the address is checked. Allowed: `http` and `https` to loopback, private and
-  public addresses, which is what Ollama or LM Studio on `localhost`,
-  `host.docker.internal` or the LAN, and the local Whisper container, need.
-  Refused: other schemes; link-local addresses (`169.254.0.0/16`,
-  `fe80::/10`), where cloud metadata services live, plus the other metadata
-  addresses and names; `0.0.0.0/8` and `::`; and the `db` and `web` services,
-  by name and by address. The check runs as the connection is opened, against
-  the address being connected to, so a DNS name that changes its answer cannot
-  get round it. Every refusal reads the same, as does every failure to
-  connect; the cause goes to the API's log.
-- **Response headers** ([`web/next.config.js`](web/next.config.js),
-  [`web/src/server/csp.ts`](web/src/server/csp.ts)). `nosniff`,
-  `strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, a
-  Permissions-Policy that allows only the microphone and screen capture the
-  recorder uses, and on every page a Content-Security-Policy with
-  `frame-ancestors 'none'` whose scripts must carry a per-request nonce
-  (`'strict-dynamic'`, no `'unsafe-inline'`, no `eval`). Styles still allow
-  `'unsafe-inline'`: React style attributes, the charts, the toasts and the PDF
-  export depend on it, and a nonce cannot cover an attribute.
-- **Model quota.** Everything that calls a model needs a consultant
-  profile: uploads, both assistants, Client Insight, the coaching summary and
-  Deep Analysis. A new sign-up cannot spend anything until it is given a role.
-- **Sign-up** answers the same way, after the same work, whether or not the
-  address already has an account, so it cannot be used to find out which
-  addresses do; and each client address may try ten sign-ups an hour.
-- **The API's admin endpoints.** With `HOWLX_ADMIN_TOKEN` set, which is
-  recommended, the API refuses configuration and rubric changes to any request
-  without it; the web app's administrator-only proxy is the one caller that
-  sends it.
-- **Containers.** Both services run as unprivileged users, and only `web`
-  publishes a port.
+  ([`egress.py`](api/app/providers/egress.py)). Loopback, private and public
+  addresses are allowed, which is where Ollama, LM Studio and the Whisper
+  container live. Link-local and cloud-metadata addresses, `0.0.0.0`, other
+  schemes and the `db` and `web` services are refused, checked against the
+  address actually connected to. Refusals and connection failures each read
+  the same; the cause goes to the API's log.
+- **Headers** ([`csp.ts`](web/src/server/csp.ts),
+  [`next.config.js`](web/next.config.js)). A per-request nonce CSP for scripts
+  (`'strict-dynamic'`, no `'unsafe-inline'`, no `eval`), `frame-ancestors
+  'none'`, `nosniff`, a strict referrer policy and a Permissions-Policy that
+  allows only the recorder's microphone and screen capture. Styles keep
+  `'unsafe-inline'`: React style attributes, the charts and the PDF export
+  need it.
+- **The API's admin endpoints** require `HOWLX_ADMIN_TOKEN` when it is set
+  (recommended); the administrator-only proxy is the one caller that sends it.
+  Only `web` publishes a port, on `127.0.0.1` by default.
 
 ## Project structure
 
@@ -433,26 +392,16 @@ howlx/
 
 ## Limitations
 
-- **Not hardened for the open internet.** Apart from the admin token,
-  which covers only the configuration endpoints and only when it is set, the
-  FastAPI service has no authentication of its own and relies on not being
-  published. Sign-up is public, though a new account can read nothing and
-  spend nothing until an administrator gives it a role. Run it locally or
-  behind a network you control.
-- **Sign-in and sign-up limits are per process, and the per-address ones
-  trust a header.** Each web instance counts on its own. The client address comes from
-  `X-Forwarded-For`; exposed with no proxy in front to set it, a client can
-  send its own and spread its attempts over invented addresses. The
-  per-account limit does not depend on it. Like any lockout, both can be
-  tripped on purpose by someone else, and with Docker Desktop's port
-  publishing every browser can arrive from one address, so the per-address
-  limit then counts them all together.
-- **A provider URL can still reach the host and the LAN, by design**, because
-  that is where local models run; `PROVIDER_URL_DENY_NETWORKS` closes ranges
-  you do not want reachable. How long a refused or failed connection takes
-  can still differ between a closed port and an open one. Provider calls do not
-  go through `HTTP(S)_PROXY`, so the API needs a direct route to a hosted
-  provider.
+- **Not hardened for the open internet.** Beyond the optional admin token,
+  the FastAPI service has no authentication of its own and relies on not being
+  published. Run it locally or behind a network you control.
+- **Sign-in limits are per process and trust `X-Forwarded-For`** for the
+  client address, which a client can set when no proxy does. Several web
+  instances would need a shared store, and like any lockout these can be
+  tripped on purpose.
+- **A provider URL can reach the host and the LAN, by design**, since local
+  models live there (`PROVIDER_URL_DENY_NETWORKS` closes ranges), and provider
+  calls ignore `HTTP(S)_PROXY`.
 - **Keys entered in the settings page are stored as entered unless
   `HOWLX_SECRET_KEY` is set**, in which case they are encrypted in the
   `ai_settings` table. Without it, a database dump contains them.
