@@ -1,6 +1,39 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { contentSecurityPolicy, createNonce } from "howl/server/csp";
+
+/**
+ * Two jobs, split by path: gating the FastAPI service under /backend, and
+ * giving every page its Content-Security-Policy nonce.
+ */
+export async function middleware(request: NextRequest) {
+  if (/^\/backend(\/|$)/.test(request.nextUrl.pathname)) {
+    return gateBackend(request);
+  }
+  return withContentSecurityPolicy(request);
+}
+
+/**
+ * A page response with a CSP that only this response's nonce satisfies.
+ *
+ * The policy goes on the request as well as the response: Next.js reads the
+ * nonce from the request's header and stamps it on the scripts it renders.
+ * That only happens when the page renders per request, which is why the root
+ * layout opts out of static rendering.
+ */
+function withContentSecurityPolicy(request: NextRequest): NextResponse {
+  const policy = contentSecurityPolicy(createNonce(), {
+    development: process.env.NODE_ENV === "development",
+  });
+
+  const headers = new Headers(request.headers);
+  headers.set("Content-Security-Policy", policy);
+
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("Content-Security-Policy", policy);
+  return response;
+}
 
 /**
  * Gates the FastAPI service.
@@ -37,7 +70,7 @@ import type { NextRequest } from "next/server";
  */
 const ALLOWED = [/^help(\/|$)/, /^providers$/, /^chat$/];
 
-export async function middleware(request: NextRequest) {
+async function gateBackend(request: NextRequest): Promise<NextResponse> {
   const token = await getToken({
     req: request,
     secret: process.env.AUTH_SECRET,
@@ -78,5 +111,19 @@ export const config = {
   // Note that large uploads do NOT come through here: Next buffers a
   // middleware-matched body and caps its size, so recordings go via
   // /api/analyze/start, which checks the session itself and streams onward.
-  matcher: ["/backend/:path*"],
+  // That is also why /api is left out of the page matcher below.
+  matcher: [
+    "/backend/:path*",
+    {
+      // Pages only: not API routes (JSON), not static files, which carry no
+      // script to protect.
+      source:
+        "/((?!api/|_next/static|_next/image|favicon.ico|images/|fonts/).*)",
+      // Prefetches fetch RSC data, not HTML, so they need no nonce.
+      missing: [
+        { type: "header", key: "next-router-prefetch" },
+        { type: "header", key: "purpose", value: "prefetch" },
+      ],
+    },
+  ],
 };

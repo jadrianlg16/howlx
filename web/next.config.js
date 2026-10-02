@@ -6,6 +6,25 @@ import { fileURLToPath } from "node:url";
 
 import "./src/env.js";
 
+/**
+ * Sent with every response. The Content-Security-Policy is not here: it needs
+ * a fresh nonce per page, so the middleware sets it (src/middleware.ts,
+ * src/server/csp.ts). Its `frame-ancestors 'none'` and the X-Frame-Options
+ * below say the same thing to new and old browsers.
+ */
+const SECURITY_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "X-Frame-Options", value: "DENY" },
+  {
+    // The recorder needs the microphone and screen capture, from this
+    // origin only; nothing needs the camera or location.
+    key: "Permissions-Policy",
+    value:
+      "microphone=(self), display-capture=(self), camera=(), geolocation=(), payment=(), usb=()",
+  },
+];
+
 /** @type {import("next").NextConfig} */
 const config = {
   // Emit a self-contained server bundle so the Docker runtime stage doesn't
@@ -24,6 +43,10 @@ const config = {
    * cross-origin requests at all: its CORS middleware lists no origins
    * (api/app/main.py).
    */
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+
   async rewrites() {
     const apiUrl = process.env.HOWLX_API_URL ?? "http://localhost:8000";
     return [{ source: "/backend/:path*", destination: `${apiUrl}/:path*` }];
