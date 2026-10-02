@@ -252,7 +252,9 @@ class OpenAIProvider(OpenAICompatibleProvider):
                 "response_format": (None, "verbose_json"),
                 "timestamp_granularities[]": (None, "segment"),
             },
-            timeout_seconds=self.transcription_timeout_seconds,
+            # The same rule as Gemini's: never shorter than the configured
+            # per-request deadline.
+            timeout_seconds=max(self.transcription_timeout_seconds, self.config.timeout_seconds),
         )
 
         # Deliberately NOT attributed here.

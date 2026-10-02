@@ -169,6 +169,28 @@ class TestGoogleTimeouts:
         assert last_call(FakeGeminiModel.built)["request_options"] == {"timeout": 900.0}
 
 
+class TestOpenAITranscriptionTimeout:
+    async def _sent_timeout(self, timeout_seconds: float) -> float:
+        from app.providers.openai_compatible import OpenAIProvider
+
+        provider = OpenAIProvider(cfg(timeout_seconds=timeout_seconds))
+        seen: dict[str, float] = {}
+
+        async def post_files(path, files, *, timeout_seconds=None):
+            seen["timeout"] = timeout_seconds
+            return {"segments": [{"text": "hola", "start": 0.0, "end": 1.0}]}
+
+        provider._transport.post_files = post_files
+        await provider.transcribe_audio(b"RIFF", "audio/wav")
+        return seen["timeout"]
+
+    async def test_transcription_keeps_its_longer_deadline(self):
+        assert await self._sent_timeout(60.0) == 300.0
+
+    async def test_a_longer_configured_timeout_also_lifts_transcription(self):
+        assert await self._sent_timeout(900.0) == 900.0
+
+
 class TestRequestTimeoutSetting:
     def test_the_environment_sets_the_timeout_for_every_request(self, monkeypatch):
         from app.config import Environment, SettingsStore
