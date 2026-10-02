@@ -1,23 +1,22 @@
-# HOWLX — local-first stack.
+# HowlX — the whole stack on one machine.
 #
-#   cp .env.example .env      # fill in AUTH_SECRET, JWT_SECRET, GEMINI_API_KEY
+#   cp .env.example .env      # set AUTH_SECRET and GEMINI_API_KEY
 #   docker compose up --build
 #   open http://localhost:5029
 #
 # Only `web` publishes a host port. The browser reaches the FastAPI service
 # through the web origin at /backend/* (see web/next.config.js rewrites), which
-# keeps this to one port per the Project Dashboard's contract and sidesteps the
-# CORS config in api/app/main.py.
+# keeps the stack to one published port and the browser same-origin, so the API
+# needs no CORS.
 
-# Overridden by the Project Dashboard, which runs compose with
-# -p sidetool-howlx. Service containers are therefore left unnamed so both
-# invocations can coexist.
+# Containers are left unnamed (no container_name), so a second copy of the
+# stack can run under another project name with `docker compose -p`.
 name: howlx
 
 services:
   db:
-    # pgvector image is a drop-in superset of postgres:16 — having the
-    # extension available now means the RAG refactor won't need a new image.
+    # pgvector image is a drop-in superset of postgres:16, so moving retrieval
+    # into the database later needs no image change.
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-howlx}
@@ -88,14 +87,13 @@ services:
       db:
         condition: service_healthy
     ports:
-      # Both launch paths (this file directly, and the Project Dashboard's
-      # `-p sidetool-howlx`) hardcoded 5029, so whichever started second could
-      # not bind. Override with WEB_PORT to run the two side by side.
+      # Set WEB_PORT when 5029 is taken, or to run a second copy of the stack
+      # beside this one.
       - "${WEB_PORT:-5029}:3000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-howlx}:${POSTGRES_PASSWORD:-howlx_local_dev}@db:5432/${POSTGRES_DB:-howlx}
       # The raw `pg` pool in src/lib/database.ts reads these separately from
-      # DATABASE_URL — eight modules depend on it, five of them route handlers.
+      # DATABASE_URL — seven modules depend on it, five of them route handlers.
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: ${POSTGRES_DB:-howlx}
