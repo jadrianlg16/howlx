@@ -1,100 +1,40 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
   Settings,
   Save,
   TestTube,
   RefreshCw,
   AlertCircle,
   AlertTriangle,
-  CheckCircle,
   Info,
   Search,
 } from "lucide-react";
 
-/* ---------- Tipos ---------- */
+import { AdvancedSettingsSection } from "./advancedSettingsSection";
+import {
+  FALLBACK_PROVIDERS,
+  catalogueFromDetails,
+  type AppSettings,
+  type DiscoveredModel,
+  type Discovery,
+  type ProviderDetails,
+  type ProviderInfo,
+  type Status,
+  type StatusKind,
+  type TestProviderResponse,
+} from "./aiProviderTypes";
+import { ModelList } from "./modelList";
+import { StatusMessage } from "./statusMessage";
+import { TranscriptionBackendSection } from "./transcriptionBackendSection";
 
-/** One model a backend reported it can actually run. See `ModelInfo` in `providers/base.py`. */
-interface DiscoveredModel {
-  id: string;
-  label: string;
-  size_bytes: number | null;
-  parameter_size: string | null;
-  quantization: string | null;
-  family: string | null;
-  context_length: number | null;
-  capabilities: string[];
-  embedding_only: boolean;
-}
-
-interface ProviderInfo {
-  info: string;
-  /**
-   * What to select when switching to this provider. Not `models[0]`: the
-   * registry pins Gemini to gemini-2.5-flash on purpose — the first entry is
-   * the moving `gemini-flash-latest` alias, whose free-tier quota is
-   * exhausted after about six uploads. Empty where there is nothing worth
-   * guessing (Ollama, LM Studio, custom).
-   */
-  defaultModel: string;
-  /** Suggestions only — the backend's own list wins. See `models` in `registry.py`. */
-  models: string[];
-  supportsAudio: boolean;
-  supportsDiarization: boolean;
-  needsApiKey: boolean;
-  needsBaseUrl: boolean;
-  defaultBaseUrl?: string;
-  baseUrlNote?: string;
-  supportsModelDiscovery: boolean;
-  acceptsContextWindow: boolean;
-}
-
-interface AppSettings {
-  ai_provider: string;
-  api_key: string;
-  base_url: string;
-  llm_model: string;
-  transcription_engine: string;
-  temperature: number;
-  max_tokens: number;
-  /** Ollama only. 0 = the runtime's own default. */
-  context_window: number;
-  /** Empty means "transcribe with the analysis provider", which is the default. */
-  transcription_provider: string;
-  transcription_model: string;
-  transcription_api_key: string;
-  transcription_base_url: string;
-}
-
-interface TestProviderResponse {
-  success: boolean;
-  supports_audio?: boolean;
-  test_response?: string;
-  error?: string;
-}
-
-/** What `POST /providers/models` answered, for the provider it was asked about. */
-interface Discovery {
-  provider: string;
-  models: DiscoveredModel[];
-  /** `live` = the backend listed these. `catalogue` = we fell back to suggestions. */
-  source: "live" | "catalogue";
-  error: string | null;
-  baseUrl: string | null;
-}
-
-type StatusKind = "success" | "error" | "info" | "warning";
-
-const humanSize = (bytes: number | null): string =>
-  bytes && bytes > 0 ? `${(bytes / 1e9).toFixed(1)} GB` : "";
-
-const humanContext = (tokens: number | null): string => {
-  if (!tokens || tokens <= 0) return "";
-  return tokens >= 1000 ? `${Math.round(tokens / 1000)}k ctx` : `${tokens} ctx`;
-};
-
-/* ---------- Componente ---------- */
+/**
+ * The administrator's AI configuration: which provider and model analyse
+ * calls, an optional separate transcription backend, and sampling limits.
+ *
+ * Reads and writes go through `/api/admin/*`, which checks that the caller is
+ * an administrator before forwarding to the API. What the page offers comes
+ * from the API's own provider catalogue, not from a list kept here.
+ */
 const AIProviderSettings: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>({
     ai_provider: "google",
@@ -111,44 +51,13 @@ const AIProviderSettings: React.FC = () => {
     transcription_base_url: "",
   });
 
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [status, setStatus] = useState<{
-    message: string;
-    type: StatusKind;
-  } | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
   const [isTestLoading, setIsTestLoading] = useState(false);
   const [isSaveLoading, setIsSaveLoading] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
 
-  /* ---------- Provider catalogue, served by the API ----------
-   *
-   * This used to be a hardcoded object listing gemini-1.5-flash,
-   * gemini-1.0-pro and claude-3-opus-20240229. It went stale: Google has
-   * since retired those Gemini models, so the page offered options that 404.
-   *
-   * GET /backend/providers describes each provider from the registry, with
-   * capabilities read off the implementation classes — so the page cannot
-   * advertise a feature or a model the backend does not actually support.
-   * The static map below is only a fallback for when that request fails.
-   */
-  const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = useMemo(
-    () => ({
-      google: {
-        info: "Google Gemini. Get a free key from Google AI Studio.",
-        defaultModel: "gemini-2.5-flash",
-        models: ["gemini-2.5-flash"],
-        supportsAudio: true,
-        supportsDiarization: true,
-        needsApiKey: true,
-        needsBaseUrl: false,
-        supportsModelDiscovery: false,
-        acceptsContextWindow: false,
-      },
-    }),
-    [],
-  );
-
+  /* ---------- Provider catalogue, served by the API ---------- */
   const [providerInfo, setProviderInfo] =
     useState<Record<string, ProviderInfo>>(FALLBACK_PROVIDERS);
   const [providerOrder, setProviderOrder] = useState<
@@ -164,50 +73,14 @@ const AIProviderSettings: React.FC = () => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const payload = (await response.json()) as {
-          details?: Array<{
-            id: string;
-            label: string;
-            description: string;
-            default_model: string;
-            models: string[];
-            requires_api_key: boolean;
-            accepts_base_url: boolean;
-            default_base_url?: string | null;
-            base_url_note?: string;
-            supports_model_discovery?: boolean;
-            accepts_context_window?: boolean;
-            supports_audio: boolean;
-            supports_diarization?: boolean;
-          }>;
+          details?: ProviderDetails[];
         };
 
         if (cancelled || !payload.details?.length) return;
 
-        const catalogue: Record<string, ProviderInfo> = {};
-        for (const provider of payload.details) {
-          catalogue[provider.id] = {
-            info: provider.description,
-            defaultModel: provider.default_model,
-            // May legitimately be empty. For Ollama it now *is* empty, because
-            // no name is right to suggest for a host we have not asked — see
-            // the comment on `models` in registry.py.
-            models: provider.models.length
-              ? provider.models
-              : [provider.default_model].filter(Boolean),
-            supportsAudio: provider.supports_audio,
-            supportsDiarization: provider.supports_diarization ?? false,
-            needsApiKey: provider.requires_api_key,
-            needsBaseUrl: provider.accepts_base_url,
-            defaultBaseUrl: provider.default_base_url ?? undefined,
-            baseUrlNote: provider.base_url_note ?? undefined,
-            supportsModelDiscovery: provider.supports_model_discovery ?? false,
-            acceptsContextWindow: provider.accepts_context_window ?? false,
-          };
-        }
-        setProviderInfo(catalogue);
-        // The picker used to hardcode its own six <option>s, so a provider
-        // added to the registry was invisible here and a removed one still
-        // selectable. Both lists now come from the same response.
+        // The provider picker and the capabilities shown for each provider
+        // come from the same response, so they cannot disagree.
+        setProviderInfo(catalogueFromDetails(payload.details));
         setProviderOrder(
           payload.details.map((p) => ({ id: p.id, label: p.label })),
         );
@@ -259,15 +132,11 @@ const AIProviderSettings: React.FC = () => {
 
   /* ---------- Switching provider ----------
    *
-   * Handled in the change handler, deliberately not in an effect.
-   *
-   * The previous version reset the form from an effect keyed on the provider
-   * *and* the catalogue object, so it could not tell a user switching provider
-   * from the page merely learning about one. Both routes ran the reset: the
-   * catalogue arrives after the first paint, and the saved configuration
-   * arrives separately, so loading a stored Ollama setup looked like a switch
-   * and the model field was wiped before the operator saw it. The change
-   * handler is the one place that knows a human chose this.
+   * Handled in the change handler, deliberately not in an effect. The
+   * catalogue and the saved configuration both arrive after the first paint,
+   * and an effect keyed on them could not tell an administrator switching
+   * provider from the page loading a saved one; it would wipe the saved
+   * model. The change handler is the one place that knows a person chose.
    */
   const handleProviderChange = (provider: string) => {
     const info = providerInfo[provider];
@@ -417,10 +286,9 @@ const AIProviderSettings: React.FC = () => {
   /**
    * What actually goes over the wire.
    *
-   * `api_key` is sent as-is or not at all. The page used to overwrite it with
-   * the literal string `not-needed` whenever the selected provider needed no
-   * key, and the backend stored that — so choosing Ollama destroyed the saved
-   * Gemini key, and switching back failed authentication with no clue why.
+   * `api_key` is sent as typed, never replaced with a placeholder for a
+   * provider that needs no key, so switching to Ollama and back does not
+   * overwrite a saved Gemini key.
    */
   const payloadFor = (): Record<string, unknown> => ({
     ...settings,
@@ -532,8 +400,8 @@ const AIProviderSettings: React.FC = () => {
 
       const saved = (await response.json()) as { persisted?: boolean };
       if (saved.persisted === false) {
-        // Live but not durable. Silence here is how the previous behaviour —
-        // in-memory settings, wiped by any restart — went unnoticed.
+        // Live but not durable: said out loud, because otherwise the loss
+        // only shows after the next restart.
         showStatus(
           "⚠️ Settings are live, but could not be written to the database, so a " +
             "restart will discard them. Check the API logs.",
@@ -627,10 +495,9 @@ const AIProviderSettings: React.FC = () => {
                     {currentProviderInfo.info}
                   </p>
                   <div className="mt-2 text-xs text-blue-600">
-                    {/* Two facts, not one. Presenting only "Audio Support"
-                        made Whisper look like the equal of the Gemini path;
-                        it transcribes, but it hears no speakers and attributes
-                        turns from the text afterwards. */}
+                    {/* Two facts, not one: a backend can transcribe audio
+                        without hearing who is speaking (Whisper attributes
+                        turns from the text afterwards). */}
                     <span className="font-medium">Audio Support:</span>{" "}
                     {currentProviderInfo.supportsAudio ? "✅" : "❌"}
                     {currentProviderInfo.supportsAudio && (
@@ -733,14 +600,9 @@ const AIProviderSettings: React.FC = () => {
               </div>
 
               {/*
-                A free-text input with a datalist, never a bare <select>.
-
-                The <select> it replaces was populated from four names written
-                in the source, so on a host with eleven models pulled it
-                offered nothing that existed there and gave no way to type what
-                did — the model field was effectively read-only and wrong.
-                Ollama ids also carry a tag (`gemma3:27b`), which no curated
-                list can predict.
+                A free-text input with a datalist rather than a <select>: a
+                local host can have any model pulled, and Ollama ids carry a
+                tag (`gemma3:27b`) that no fixed list can predict.
               */}
               <input
                 id="llm-model"
@@ -780,65 +642,14 @@ const AIProviderSettings: React.FC = () => {
                 </p>
               )}
 
-              {/* The discovered list, with the facts that distinguish one local
-                  model from another. A bare list of names cannot tell a 3B from
-                  a 27B, which on a local box is the whole decision. */}
               {modelOptions.length > 0 && (
-                <div className="mt-3">
-                  <p className="mb-1 text-xs text-gray-500">
-                    {liveModels
-                      ? `${modelOptions.length} model${modelOptions.length === 1 ? "" : "s"} on ${
-                          discovery?.baseUrl ?? "this backend"
-                        }`
-                      : "Suggestions — press Refresh to read the real list"}
-                  </p>
-                  <div className="max-h-56 divide-y divide-green-100 overflow-y-auto rounded-lg border border-green-200 bg-white">
-                    {modelOptions.map((model) => {
-                      const selected = model.id === settings.llm_model;
-                      return (
-                        <button
-                          key={model.id}
-                          type="button"
-                          onClick={() =>
-                            handleInputChange("llm_model", model.id)
-                          }
-                          disabled={model.embedding_only}
-                          title={
-                            model.embedding_only
-                              ? "An embedding model cannot write a report"
-                              : undefined
-                          }
-                          className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
-                            selected ? "bg-green-100" : "hover:bg-green-50"
-                          } ${model.embedding_only ? "cursor-not-allowed opacity-40" : ""}`}
-                        >
-                          <span className="truncate font-mono">
-                            {model.label}
-                          </span>
-                          <span className="flex items-center gap-2 whitespace-nowrap text-xs text-gray-500">
-                            {model.parameter_size && (
-                              <span>{model.parameter_size}</span>
-                            )}
-                            {humanSize(model.size_bytes) && (
-                              <span>{humanSize(model.size_bytes)}</span>
-                            )}
-                            {model.quantization && (
-                              <span>{model.quantization}</span>
-                            )}
-                            {humanContext(model.context_length) && (
-                              <span>{humanContext(model.context_length)}</span>
-                            )}
-                            {model.embedding_only && (
-                              <span className="text-amber-600">
-                                embeddings only
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <ModelList
+                  models={modelOptions}
+                  selectedId={settings.llm_model}
+                  live={liveModels}
+                  baseUrl={discovery?.baseUrl ?? null}
+                  onSelect={(id) => handleInputChange("llm_model", id)}
+                />
               )}
 
               {discovery?.provider === settings.ai_provider &&
@@ -884,250 +695,19 @@ const AIProviderSettings: React.FC = () => {
           </div>
         </div>
 
-        {/*
-          Transcription backend.
+        <TranscriptionBackendSection
+          settings={settings}
+          providerInfo={providerInfo}
+          onChange={handleInputChange}
+        />
 
-          Turning audio into text and reasoning over that text are different
-          jobs wanting different models, and they used to be welded to one
-          provider — so "local Whisper for the audio, Gemini for the report"
-          was inexpressible. Left empty, one provider does both, exactly as
-          before.
-        */}
-        <div className="mb-8 rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 p-6">
-          <h2 className="mb-1 text-xl font-semibold text-gray-800">
-            Transcription backend
-          </h2>
-          <p className="mb-4 text-sm text-gray-600">
-            Opcional. Déjalo en “Same as the analysis provider” para que un solo
-            proveedor haga todo.
-          </p>
+        <AdvancedSettingsSection
+          settings={settings}
+          onChange={handleInputChange}
+          onNumberChange={handleNumberChange}
+        />
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="transcription-provider"
-                className="mb-2 block text-sm font-medium text-gray-700"
-              >
-                Provider
-              </label>
-              <select
-                id="transcription-provider"
-                value={settings.transcription_provider}
-                onChange={(e) =>
-                  handleInputChange("transcription_provider", e.target.value)
-                }
-                className="w-full rounded-lg border border-gray-300 bg-white p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
-              >
-                <option value="">Same as the analysis provider</option>
-                {Object.entries(providerInfo)
-                  .filter(([, info]) => info.supportsAudio)
-                  .map(([id]) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            {settings.transcription_provider && (
-              <>
-                <div>
-                  <label
-                    htmlFor="transcription-model"
-                    className="mb-2 block text-sm font-medium text-gray-700"
-                  >
-                    Model
-                  </label>
-                  <input
-                    id="transcription-model"
-                    type="text"
-                    value={settings.transcription_model}
-                    onChange={(e) =>
-                      handleInputChange("transcription_model", e.target.value)
-                    }
-                    placeholder="whisper-1 · Systran/faster-whisper-small"
-                    className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="transcription-base-url"
-                    className="mb-2 block text-sm font-medium text-gray-700"
-                  >
-                    Base URL
-                  </label>
-                  <input
-                    id="transcription-base-url"
-                    type="text"
-                    value={settings.transcription_base_url}
-                    onChange={(e) =>
-                      handleInputChange(
-                        "transcription_base_url",
-                        e.target.value,
-                      )
-                    }
-                    placeholder="http://whisper:8000/v1"
-                    className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
-                  />
-                  <p className="mt-1 text-xs text-gray-500">
-                    Cualquier servicio compatible con la API de audio de OpenAI,
-                    incluido uno propio.
-                  </p>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="transcription-api-key"
-                    className="mb-2 block text-sm font-medium text-gray-700"
-                  >
-                    API Key
-                  </label>
-                  <input
-                    id="transcription-api-key"
-                    type="password"
-                    value={settings.transcription_api_key}
-                    onChange={(e) =>
-                      handleInputChange("transcription_api_key", e.target.value)
-                    }
-                    placeholder="Un servicio local acepta cualquier valor"
-                    className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
-                  />
-                </div>
-
-                <div className="rounded-lg border border-sky-100 bg-white/70 p-3 text-sm text-gray-600 md:col-span-2">
-                  {providerInfo[settings.transcription_provider]
-                    ?.supportsDiarization
-                    ? "Este backend separa a los hablantes desde el audio."
-                    : "Este backend no oye a los hablantes: los turnos se infieren del texto con el modelo de análisis, que es más débil en llamadas con varias voces."}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Configuración Avanzada */}
-        <div className="mb-8 rounded-xl border border-purple-200 bg-gradient-to-r from-purple-50 to-pink-50 p-6">
-          <button
-            type="button"
-            className="flex w-full cursor-pointer items-center justify-between"
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            aria-expanded={showAdvanced}
-          >
-            <h2 className="text-xl font-semibold text-gray-800">
-              Advanced Settings
-            </h2>
-            {showAdvanced ? (
-              <ChevronUp className="h-5 w-5" />
-            ) : (
-              <ChevronDown className="h-5 w-5" />
-            )}
-          </button>
-
-          {showAdvanced && (
-            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div>
-                <label
-                  htmlFor="transcription-engine"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                  Transcription Engine
-                </label>
-                <select
-                  id="transcription-engine"
-                  value={settings.transcription_engine}
-                  onChange={(e) =>
-                    handleInputChange("transcription_engine", e.target.value)
-                  }
-                  className="w-full rounded-lg border border-gray-300 bg-white p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-purple-500"
-                >
-                  <option value="ai_provider">AI Provider</option>
-                  <option value="whisperx" disabled>
-                    WhisperX (no implementado)
-                  </option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="temperature"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                  Temperature ({settings.temperature})
-                </label>
-                <input
-                  id="temperature"
-                  type="range"
-                  min="0"
-                  max="2"
-                  step="0.1"
-                  value={settings.temperature}
-                  onChange={(e) =>
-                    handleInputChange("temperature", parseFloat(e.target.value))
-                  }
-                  className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  Every prompt here asks for structured extraction, not prose.
-                  0.1 is the default for a reason.
-                </p>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="max-tokens"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                  Max Tokens
-                </label>
-                <input
-                  id="max-tokens"
-                  type="number"
-                  value={settings.max_tokens}
-                  onChange={(e) =>
-                    handleNumberChange("max_tokens", e.target.value, 4000)
-                  }
-                  min="100"
-                  max="32000"
-                  className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-purple-500"
-                />
-                <p className="mt-1 text-xs text-gray-500">
-                  Output ceiling per completion. Transcription has its own, much
-                  larger one.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Mensaje de Estado */}
-        {status && (
-          <div
-            className={`mb-6 flex items-start rounded-lg p-4 ${
-              status.type === "success"
-                ? "bg-green-100 text-green-800"
-                : status.type === "error"
-                  ? "bg-red-100 text-red-800"
-                  : status.type === "warning"
-                    ? "bg-amber-100 text-amber-900"
-                    : "bg-blue-100 text-blue-800"
-            }`}
-          >
-            {status.type === "success" && (
-              <CheckCircle className="mr-2 h-5 w-5 flex-shrink-0" />
-            )}
-            {status.type === "error" && (
-              <AlertCircle className="mr-2 h-5 w-5 flex-shrink-0" />
-            )}
-            {status.type === "warning" && (
-              <AlertTriangle className="mr-2 h-5 w-5 flex-shrink-0" />
-            )}
-            {status.type === "info" && (
-              <Info className="mr-2 h-5 w-5 flex-shrink-0" />
-            )}
-            <span>{status.message}</span>
-          </div>
-        )}
+        {status && <StatusMessage status={status} />}
 
         {/* Botones de Acción */}
         <div className="flex flex-col gap-4 sm:flex-row">
