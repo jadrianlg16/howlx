@@ -11,14 +11,27 @@ class ClientsController {
     return this.instance;
   }
 
-  public async getClients(): Promise<client[]> {
+  /**
+   * Every client, with its company.
+   *
+   * Without `includeEmail` the address comes back as an empty string rather
+   * than being left out: the iOS client decodes this list with a fixed shape,
+   * and a missing key would fail the whole response rather than one field.
+   */
+  public async getClients({
+    includeEmail,
+  }: {
+    includeEmail: boolean;
+  }): Promise<client[]> {
     const clients = await db.client.findMany({
       include: {
         company: true,
       },
     });
 
-    return clients;
+    return includeEmail
+      ? clients
+      : clients.map((client) => ({ ...client, email: "" }));
   }
 }
 

@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 
 import {
   createTRPCRouter,
-  protectedProcedure,
+  consultantProcedure,
   adminProcedure,
 } from "howl/server/api/trpc";
 import { companySchema } from "@/app/utils/schemas/companySchemas";
@@ -25,7 +25,13 @@ export const companyRouter = createTRPCRouter({
       });
     }),
 
-  getAll: protectedProcedure.query(async ({ ctx }) => {
+  /**
+   * Every company, for the administrator's directory and for the company
+   * picker a consultant fills in when saving a call. Companies are the
+   * organisation's customers, not people, so a consultant may list them; an
+   * account outside the organisation chart may not.
+   */
+  getAll: consultantProcedure.query(async ({ ctx }) => {
     const companies = ctx.db.company.findMany({
       include: {
         address: true,
@@ -40,23 +46,22 @@ export const companyRouter = createTRPCRouter({
     return companies;
   }),
 
-  getById: protectedProcedure
-    .input(z.number())
-    .query(async ({ ctx, input }) => {
-      return ctx.db.company.findUnique({
-        where: {
-          id: input,
-        },
-        include: {
-          address: true,
-          _count: {
-            select: {
-              client: true,
-            },
+  /** One company, for the administrator's directory. */
+  getById: adminProcedure.input(z.number()).query(async ({ ctx, input }) => {
+    return ctx.db.company.findUnique({
+      where: {
+        id: input,
+      },
+      include: {
+        address: true,
+        _count: {
+          select: {
+            client: true,
           },
         },
-      });
-    }),
+      },
+    });
+  }),
 
   editCompany: adminProcedure
     .input(companySchema.extend({ id: z.number() }))

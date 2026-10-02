@@ -1,6 +1,6 @@
 import { clientSchema } from "@/app/utils/schemas/clientSchema";
 import { TRPCError } from "@trpc/server";
-import { createTRPCRouter, protectedProcedure, adminProcedure } from "../trpc";
+import { createTRPCRouter, consultantProcedure, adminProcedure } from "../trpc";
 import { z } from "zod";
 
 export const clientRouter = createTRPCRouter({
@@ -14,7 +14,12 @@ export const clientRouter = createTRPCRouter({
       });
     }),
 
-  get: protectedProcedure
+  /**
+   * Full client rows, contact details included, optionally for one company.
+   * The administrator's directory is the only screen that shows a client's
+   * email address, so it is the only caller.
+   */
+  get: adminProcedure
     .input(z.number().nullable())
     .query(async ({ ctx, input }) => {
       if (!input) {
@@ -35,23 +40,32 @@ export const clientRouter = createTRPCRouter({
       }
     }),
 
-  getById: protectedProcedure
-    .input(z.number())
-    .query(async ({ ctx, input }) => {
-      return ctx.db.client.findUnique({
-        where: {
-          id: input,
-        },
-        include: {
-          company: true,
-        },
-      });
-    }),
-
-  getAll: protectedProcedure.query(async ({ ctx }) => {
-    return ctx.db.client.findMany({
+  /** One full client row, for the administrator's directory. */
+  getById: adminProcedure.input(z.number()).query(async ({ ctx, input }) => {
+    return ctx.db.client.findUnique({
+      where: {
+        id: input,
+      },
       include: {
         company: true,
+      },
+    });
+  }),
+
+  /**
+   * Who a call can be filed against: the client picker when saving a call and
+   * the one in Client Insight. A consultant needs the whole list — a call can
+   * be with any client — but only names and the company, so that is all this
+   * returns. Email addresses stay on the administrator's directory (`get`).
+   */
+  getAll: consultantProcedure.query(async ({ ctx }) => {
+    return ctx.db.client.findMany({
+      select: {
+        id: true,
+        firstname: true,
+        lastname: true,
+        company_id: true,
+        company: { select: { id: true, name: true } },
       },
     });
   }),
