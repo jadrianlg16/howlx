@@ -11,13 +11,13 @@ interface Props {
 /**
  * The animated owl shown while data or an AI response is on its way.
  *
- * next/image serves an animated GIF as-is rather than re-encoding it, so this
- * only buys a fixed box (no layout shift) and lazy loading.
+ * next/image serves an animated image as-is rather than re-encoding it, so
+ * this only buys a fixed box (no layout shift) and lazy loading.
  */
 export function LoadingAnimation({ alt, width = 80, className = "" }: Props) {
   return (
     <Image
-      src="/images/loading.gif"
+      src="/images/loading.webp"
       alt={alt}
       width={width}
       height={Math.round((width * 7) / 9)}

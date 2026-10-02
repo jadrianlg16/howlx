@@ -7,19 +7,13 @@ import { getProviders, signIn } from "next-auth/react";
 import toast from "react-hot-toast";
 
 /**
- * Sign in with an identity provider — but only the ones that exist.
+ * Sign in with an identity provider, but only the ones that are configured.
  *
- * This block used to render a Microsoft button and a Google button
- * unconditionally, and both called `signIn("microsoft-entra-id")`: the Google
- * button signed in with Microsoft, and there has never been a Google provider
- * in `auth/config.ts` to sign in with. Entra ID itself is registered only when
- * its three environment variables are set, which they are not in the default
- * deployment, so in practice both buttons called a provider that did not
- * exist. The Microsoft button also pointed at `/images/msoft.png`, which is not
- * in `public/images` — a broken image next to a dead control.
- *
- * Asking next-auth what it actually offers means the buttons match reality, and
- * keep matching it if someone configures a provider later.
+ * Entra ID is registered in `server/auth/config.ts` only when its three
+ * environment variables are set, so the buttons come from next-auth's own
+ * list of providers rather than being hardcoded. With nothing configured, the
+ * block renders no buttons at all, and a provider configured later appears
+ * without a code change.
  */
 
 interface ProviderInfo {
@@ -32,7 +26,7 @@ interface ProviderInfo {
  * than a broken image; drop a file in `public/images` and add it here.
  */
 const LOGOS: Record<string, string> = {
-  google: "/images/google.webp",
+  "microsoft-entra-id": "/images/msoft.png",
 };
 
 const LoginWith = ({ login }: { login?: boolean }) => {

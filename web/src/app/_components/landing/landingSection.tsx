@@ -341,7 +341,7 @@ const LandingSection = () => {
                     playsInline
                     className="absolute inset-0 w-full h-full object-cover"
                 >
-                    <source src="images/owl.mp4" type="video/mp4" />
+                    <source src="/images/owl.mp4" type="video/mp4" />
                     Your browser does not support the video tag.
                 </video>
                 
