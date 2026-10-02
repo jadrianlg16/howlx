@@ -19,6 +19,7 @@ from ..providers import (
     discover_models,
     get_spec,
 )
+from ..providers.egress import POLICY, DestinationNotAllowed
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,24 @@ def _settings_view() -> dict[str, Any]:
         **settings_store.current.masked().model_dump(mode="json"),
         "available_keys": settings_store.keys.available(),
     }
+
+
+async def _refused_base_url(base_url: str | None) -> str | None:
+    """Why *base_url* may not be used, or None when it may (or is unset).
+
+    The same rule every provider connection enforces (app/providers/egress.py),
+    applied up front so a refused address is reported when it is entered
+    rather than on the next upload. The message is the same whatever the
+    reason; the reason is logged.
+    """
+    if not base_url:
+        return None
+    try:
+        await POLICY.validate(base_url)
+    except DestinationNotAllowed as exc:
+        logger.warning("Refused base URL %r: %s", base_url, exc.detail)
+        return str(exc)
+    return None
 
 
 @router.get("/settings")
@@ -64,6 +83,14 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
         incoming, new_keys = settings_store.resolve_submission(payload)
     except KeyNotAvailable as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    for base_url in (
+        incoming.base_url,
+        incoming.transcription_base_url if incoming.uses_separate_transcription_provider else None,
+    ):
+        refused = await _refused_base_url(base_url)
+        if refused:
+            raise HTTPException(status_code=400, detail=refused)
 
     try:
         # Construct once up front so a bad combination is rejected here, with a
@@ -154,6 +181,16 @@ async def list_provider_models(payload: dict[str, Any], _: AdminDep) -> dict[str
     spec = get_spec(kind)
     base_url = str(payload.get("base_url") or "").strip() or None
 
+    refused = await _refused_base_url(base_url)
+    if refused:
+        return {
+            "provider": provider_id,
+            "models": [{"id": name, "label": name} for name in spec.models],
+            "source": "catalogue",
+            "error": refused,
+            "base_url": base_url,
+        }
+
     # The same rule POST /settings applies: a masked key means the key saved
     # for this provider at this address, and nothing else. Without it, this
     # endpoint would send a stored key to whatever base URL it was handed.
@@ -200,6 +237,11 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=f"Unknown provider {provider_id!r}") from exc
 
     base_url = payload.get("base_url") or None
+
+    refused = await _refused_base_url(base_url)
+    if refused:
+        return {"success": False, "provider": provider_id, "model": model, "error": refused}
+
     try:
         api_key = settings_store.resolve_key(provider_id, base_url, payload.get("api_key"))
     except KeyNotAvailable as exc:

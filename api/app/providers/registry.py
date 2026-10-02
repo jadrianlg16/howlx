@@ -301,11 +301,13 @@ async def discover_models(config: ProviderConfig) -> dict[str, object]:
         # Deliberately broad. A typo in the base URL reaches httpx as
         # InvalidURL, not ProviderError, and a 500 for "you typed the address
         # wrong" tells the operator nothing about the field they need to fix.
-        logger.warning("Model discovery for %s raised %s", spec.kind.value, type(exc).__name__)
+        # The exception itself stays in the log: its type and text described
+        # whatever answered at that address, which is not the page's business.
+        logger.warning("Model discovery for %s raised %r", spec.kind.value, exc)
         return {
             "models": fallback,
             "source": "catalogue",
-            "error": f"{type(exc).__name__}: {exc}"[:200],
+            "error": "Could not ask this backend for its models. Check the base URL.",
             "base_url": config.base_url or spec.default_base_url,
         }
     finally:

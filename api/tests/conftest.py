@@ -144,6 +144,38 @@ def _no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name.lower(), raising=False)
 
 
+@pytest.fixture(autouse=True)
+def offline_dns(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+    """Answer the provider egress policy's DNS lookups from a table.
+
+    The policy resolves every provider host, and the ``db`` and ``web`` names
+    it denies, before connecting; left alone those are real lookups. Here an
+    IP literal resolves to itself, ``localhost`` to the loopback address, a
+    name a test adds to the returned dict to what it lists, and anything else
+    not at all.
+    """
+    import ipaddress
+
+    from app.providers import egress
+
+    table: dict[str, list[str]] = {"localhost": ["127.0.0.1"]}
+
+    async def resolve(host: str, port: int) -> list:
+        literal = host.strip("[]")
+        try:
+            return [ipaddress.ip_address(literal)]
+        except ValueError:
+            pass
+        if host in table:
+            return [ipaddress.ip_address(a) for a in table[host]]
+        raise OSError(f"{host!r} does not resolve in the test table")
+
+    monkeypatch.setattr(egress, "_resolve", resolve)
+    # A cached lookup from an earlier test must not leak into this one.
+    monkeypatch.setattr(egress.POLICY, "_denied_cache", None)
+    return table
+
+
 @pytest.fixture
 def fake_provider():
     return FakeProvider

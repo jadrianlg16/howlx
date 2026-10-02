@@ -10,6 +10,10 @@ or not at all:
   paying a TCP and TLS handshake on every completion;
 * **retries with backoff** for transient failures, so one 429 no longer surfaces
   to the user as a failed call analysis.
+
+Every connection is made through :class:`~.egress.GuardedTransport`, which
+refuses base URLs that point at metadata or internal service addresses; see
+:mod:`.egress`.
 """
 
 from __future__ import annotations
@@ -23,11 +27,21 @@ from typing import Any
 import httpx
 
 from .base import ProviderError
+from .egress import POLICY, DestinationNotAllowed, EgressPolicy, GuardedTransport
 
 logger = logging.getLogger(__name__)
 
 #: Statuses worth retrying: rate limits and transient upstream faults.
 RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
+
+#: The one thing a caller learns when no HTTP response came back.
+#:
+#: Connection refused, reset, timed out, spoke something other than HTTP: each
+#: used to be named in the error (``ConnectError``, ``RemoteProtocolError``,
+#: ``ReadTimeout``), and with an arbitrary base URL that made the settings
+#: page a port scanner — a refused port, an open non-HTTP one (Postgres) and a
+#: filtered one all read differently. The specific cause is logged instead.
+UNREACHABLE = "the provider could not be reached at the configured base URL"
 
 
 class HttpTransport:
@@ -43,6 +57,7 @@ class HttpTransport:
         timeout_seconds: float,
         max_retries: int,
         secret: str | None = None,
+        policy: EgressPolicy | None = None,
     ) -> None:
         self._provider = provider
         self._model = model
@@ -50,10 +65,28 @@ class HttpTransport:
         #: Redacted out of any error text before it reaches the caller. See
         #: :meth:`_error_detail` for why error bodies are quoted at all.
         self._secret = secret or None
+        policy = policy or POLICY
+
+        # The scheme and the host name are checked here, so a bad URL fails
+        # when the provider is built (and when settings are saved); the
+        # addresses it resolves to are checked on every connection.
+        try:
+            policy.check_url_shape(base_url)
+        except DestinationNotAllowed as exc:
+            logger.warning("%s: refused base URL: %s", provider, exc.detail)
+            raise ProviderError(str(exc), provider=provider, model=model) from exc
+
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             headers=dict(headers),
             timeout=timeout_seconds,
+            # Never follow a redirect: a provider that answers with one is
+            # misconfigured, and following it would connect wherever it points.
+            follow_redirects=False,
+            # An explicit transport also stops httpx routing through an
+            # HTTP(S)_PROXY from the environment, which would connect on the
+            # policy's behalf to a destination the policy never saw.
+            transport=GuardedTransport(policy),
         )
 
     async def get_json(
@@ -120,9 +153,28 @@ class HttpTransport:
                 if not retryable:
                     raise last_error from exc
 
+            except DestinationNotAllowed as exc:
+                logger.warning(
+                    "%s: refused to connect for %s %s: %s",
+                    self._provider,
+                    method,
+                    path,
+                    exc.detail,
+                )
+                raise ProviderError(str(exc), provider=self._provider, model=self._model) from exc
+
             except (httpx.TimeoutException, httpx.TransportError) as exc:
+                logger.warning(
+                    "%s: %s %s%s failed: %s: %s",
+                    self._provider,
+                    method,
+                    self._client.base_url,
+                    path,
+                    type(exc).__name__,
+                    exc,
+                )
                 last_error = ProviderError(
-                    f"{method} {path} failed: {type(exc).__name__}",
+                    f"{method} {path} failed: {UNREACHABLE}",
                     provider=self._provider,
                     model=self._model,
                     retryable=True,
