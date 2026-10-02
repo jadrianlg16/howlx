@@ -231,6 +231,10 @@ def describe_providers() -> list[dict[str, object]]:
             # on ProviderSpec.models.
             "models": list(spec.models),
             "requires_api_key": spec.requires_api_key,
+            # Whether a key can be sent at all. A provider that takes one but
+            # does not require it (Custom, LM Studio) wants an optional field;
+            # Ollama never sends one.
+            "uses_api_key": spec.uses_api_key,
             "accepts_base_url": spec.accepts_base_url,
             "default_base_url": spec.default_base_url,
             "base_url_note": spec.base_url_hint_note,

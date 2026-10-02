@@ -266,6 +266,22 @@ class TestRegistryNoLongerLies:
             assert "default_base_url" in provider
 
 
+class TestKeyFieldsPerProvider:
+    def test_the_catalogue_says_which_providers_can_take_a_key(self):
+        described = {p["id"]: p for p in describe_providers()}
+        assert {k for k, p in described.items() if p["uses_api_key"]} == {
+            "google",
+            "openai",
+            "claude",
+            "lm_studio",
+            "custom",
+        }
+        # Optional, not required: these can be keyless, so the page should
+        # offer the field without demanding it.
+        assert described["custom"]["requires_api_key"] is False
+        assert described["lm_studio"]["requires_api_key"] is False
+
+
 class TestBaseUrlHintsPerProvider:
     """Each provider's pre-fill has to be an address that could work."""
 
