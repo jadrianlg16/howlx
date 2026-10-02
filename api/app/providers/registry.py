@@ -82,8 +82,8 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         implementation=GoogleProvider,
         label="Google Gemini",
         description=(
-            "Default. Transcribes audio and generates the analysis, so the whole "
-            "pipeline runs on one free key from Google AI Studio."
+            "Por defecto. Transcribe el audio y genera el análisis, así que todo "
+            "el flujo funciona con una sola key gratuita de Google AI Studio."
         ),
         # Pinned deliberately, and NOT to gemini-flash-latest.
         #
@@ -113,9 +113,9 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         implementation=OpenAIProvider,
         label="OpenAI",
         description=(
-            "GPT models for analysis, Whisper for transcription. Paid. Whisper "
-            "returns no speaker information, so turns are attributed from the "
-            "text afterwards — weaker than the Gemini path on multi-speaker calls."
+            "Modelos GPT para el análisis y Whisper para la transcripción. De pago. "
+            "Whisper no distingue hablantes, así que los turnos se infieren del "
+            "texto después: más débil que Gemini en llamadas con varias voces."
         ),
         default_model="gpt-4o-mini",
         models=("gpt-4o-mini", "gpt-4o", "gpt-4.1", "gpt-4.1-mini"),
@@ -126,7 +126,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         kind=ProviderKind.CLAUDE,
         implementation=ClaudeProvider,
         label="Anthropic Claude",
-        description="Strong at analysis. Cannot transcribe — pair it with another provider.",
+        description="Bueno para el análisis. No transcribe: combínalo con otro proveedor.",
         default_model="claude-sonnet-4-5",
         models=("claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5"),
         requires_api_key=True,
@@ -137,9 +137,9 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         implementation=OllamaProvider,
         label="Ollama (local)",
         description=(
-            "Runs entirely on your machine. No key, no data leaves the host. "
-            "Press Refresh to read the models this host has pulled — that list "
-            "is the only accurate one."
+            "Corre por completo en tu máquina: sin key y sin que los datos salgan "
+            "del equipo. Actualiza la lista de modelos para ver los que este host "
+            "tiene descargados; es la única lista exacta."
         ),
         # Empty on purpose, and not a regression.
         #
@@ -156,10 +156,10 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         uses_api_key=False,
         accepts_base_url=True,
         base_url_hint_note=(
-            "Pre-filled with the address that works from wherever HOWLX is "
-            "running — inside a container localhost is the container, so an "
-            "Ollama on your machine is host.docker.internal. Change the "
-            "default for every deployment with OLLAMA_BASE_URL."
+            "Viene con la dirección que funciona desde donde corre HowlX: dentro "
+            "de un contenedor, localhost es el contenedor, así que un Ollama en "
+            "tu máquina es host.docker.internal. OLLAMA_BASE_URL cambia el valor "
+            "por defecto de toda la instalación."
         ),
     ),
     ProviderKind.LM_STUDIO: ProviderSpec(
@@ -167,28 +167,28 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         implementation=LMStudioProvider,
         label="LM Studio (local)",
         description=(
-            "Local server with an OpenAI-compatible endpoint. No key needed. "
-            "Refresh lists whatever LM Studio currently has loaded."
+            "Servidor local con un endpoint compatible con OpenAI. No necesita key. "
+            "Actualizar la lista muestra lo que LM Studio tiene cargado."
         ),
         default_model="",
         models=(),
         requires_api_key=False,
         accepts_base_url=True,
         base_url_hint_note=(
-            "Include the /v1 suffix. From a container, host.docker.internal "
-            "reaches LM Studio running on your machine."
+            "Incluye el sufijo /v1. Desde un contenedor, host.docker.internal "
+            "llega al LM Studio de tu máquina."
         ),
     ),
     ProviderKind.CUSTOM: ProviderSpec(
         kind=ProviderKind.CUSTOM,
         implementation=CustomProvider,
-        label="Custom endpoint",
-        description="Any OpenAI-compatible API. Requires a base URL.",
+        label="Endpoint personalizado",
+        description="Cualquier API compatible con OpenAI. Requiere una URL base.",
         default_model="",
         models=(),
         requires_api_key=False,
         accepts_base_url=True,
-        base_url_hint_note="The URL up to and including /v1.",
+        base_url_hint_note="La URL hasta /v1 incluido.",
     ),
 }
 

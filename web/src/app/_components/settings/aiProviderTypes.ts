@@ -129,7 +129,7 @@ export interface ProviderDetails {
  */
 export const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = {
   google: {
-    info: "Google Gemini. Get a free key from Google AI Studio.",
+    info: "Google Gemini. Consigue una key gratuita en Google AI Studio.",
     defaultModel: "gemini-2.5-flash",
     models: ["gemini-2.5-flash"],
     supportsAudio: true,

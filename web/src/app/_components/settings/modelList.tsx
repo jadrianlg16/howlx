@@ -33,10 +33,10 @@ export function ModelList({
     <div className="mt-3">
       <p className="mb-1 text-xs text-gray-500">
         {live
-          ? `${models.length} model${models.length === 1 ? "" : "s"} on ${
-              baseUrl ?? "this backend"
+          ? `${models.length} modelo${models.length === 1 ? "" : "s"} en ${
+              baseUrl ?? "este backend"
             }`
-          : "Suggestions — press Refresh to read the real list"}
+          : "Sugerencias: actualiza la lista para ver la real"}
       </p>
       <div className="max-h-56 divide-y divide-green-100 overflow-y-auto rounded-lg border border-green-200 bg-white">
         {models.map((model) => {
@@ -49,7 +49,7 @@ export function ModelList({
               disabled={model.embedding_only}
               title={
                 model.embedding_only
-                  ? "An embedding model cannot write a report"
+                  ? "Un modelo de embeddings no puede escribir un reporte"
                   : undefined
               }
               className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors ${
@@ -67,7 +67,7 @@ export function ModelList({
                   <span>{humanContext(model.context_length)}</span>
                 )}
                 {model.embedding_only && (
-                  <span className="text-amber-600">embeddings only</span>
+                  <span className="text-amber-600">solo embeddings</span>
                 )}
               </span>
             </button>

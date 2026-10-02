@@ -31,10 +31,10 @@ export function TranscriptionBackendSection({
   return (
     <div className="mb-8 rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-cyan-50 p-6">
       <h2 className="mb-1 text-xl font-semibold text-gray-800">
-        Transcription backend
+        Backend de transcripción
       </h2>
       <p className="mb-4 text-sm text-gray-600">
-        Opcional. Déjalo en “Same as the analysis provider” para que un solo
+        Opcional. Déjalo en “El mismo que el de análisis” para que un solo
         proveedor haga todo.
       </p>
 
@@ -44,7 +44,7 @@ export function TranscriptionBackendSection({
             htmlFor="transcription-provider"
             className="mb-2 block text-sm font-medium text-gray-700"
           >
-            Provider
+            Proveedor
           </label>
           <select
             id="transcription-provider"
@@ -52,7 +52,7 @@ export function TranscriptionBackendSection({
             onChange={(e) => onChange("transcription_provider", e.target.value)}
             className="w-full rounded-lg border border-gray-300 bg-white p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-sky-500"
           >
-            <option value="">Same as the analysis provider</option>
+            <option value="">El mismo que el de análisis</option>
             {Object.entries(providerInfo)
               .filter(([, info]) => info.supportsAudio)
               .map(([id]) => (
@@ -70,7 +70,7 @@ export function TranscriptionBackendSection({
                 htmlFor="transcription-model"
                 className="mb-2 block text-sm font-medium text-gray-700"
               >
-                Model
+                Modelo
               </label>
               <input
                 id="transcription-model"
@@ -89,7 +89,7 @@ export function TranscriptionBackendSection({
                 htmlFor="transcription-base-url"
                 className="mb-2 block text-sm font-medium text-gray-700"
               >
-                Base URL
+                URL base
               </label>
               <input
                 id="transcription-base-url"

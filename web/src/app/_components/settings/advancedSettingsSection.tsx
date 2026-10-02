@@ -31,7 +31,7 @@ export function AdvancedSettingsSection({
         aria-expanded={open}
       >
         <h2 className="text-xl font-semibold text-gray-800">
-          Advanced Settings
+          Configuración avanzada
         </h2>
         {open ? (
           <ChevronUp className="h-5 w-5" />
@@ -47,7 +47,7 @@ export function AdvancedSettingsSection({
               htmlFor="transcription-engine"
               className="mb-2 block text-sm font-medium text-gray-700"
             >
-              Transcription Engine
+              Motor de transcripción
             </label>
             <select
               id="transcription-engine"
@@ -55,7 +55,7 @@ export function AdvancedSettingsSection({
               onChange={(e) => onChange("transcription_engine", e.target.value)}
               className="w-full rounded-lg border border-gray-300 bg-white p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-purple-500"
             >
-              <option value="ai_provider">AI Provider</option>
+              <option value="ai_provider">Proveedor de IA</option>
               <option value="whisperx" disabled>
                 WhisperX (no implementado)
               </option>
@@ -67,7 +67,7 @@ export function AdvancedSettingsSection({
               htmlFor="temperature"
               className="mb-2 block text-sm font-medium text-gray-700"
             >
-              Temperature ({settings.temperature})
+              Temperatura ({settings.temperature})
             </label>
             <input
               id="temperature"
@@ -82,8 +82,8 @@ export function AdvancedSettingsSection({
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-gray-200 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
             <p className="mt-1 text-xs text-gray-500">
-              Every prompt here asks for structured extraction, not prose. 0.1
-              is the default for a reason.
+              Todos los prompts piden extracción estructurada, no prosa: por eso
+              el valor por defecto es 0.1.
             </p>
           </div>
 
@@ -92,7 +92,7 @@ export function AdvancedSettingsSection({
               htmlFor="max-tokens"
               className="mb-2 block text-sm font-medium text-gray-700"
             >
-              Max Tokens
+              Tokens máximos
             </label>
             <input
               id="max-tokens"
@@ -106,8 +106,8 @@ export function AdvancedSettingsSection({
               className="w-full rounded-lg border border-gray-300 p-3 transition-all focus:border-transparent focus:ring-2 focus:ring-purple-500"
             />
             <p className="mt-1 text-xs text-gray-500">
-              Output ceiling per completion. Transcription has its own, much
-              larger one.
+              Tope de salida por respuesta. La transcripción tiene el suyo,
+              mucho mayor.
             </p>
           </div>
         </div>

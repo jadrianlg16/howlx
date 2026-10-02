@@ -17,8 +17,8 @@ HowlX no está atado a un proveedor. Se puede configurar:
 
 ## Elegir el modelo
 
-El campo **Model** se escribe libremente, pero no hace falta adivinar: pulsa
-**Refresh model list** y HowlX le pregunta al backend qué modelos tiene, con su
+El campo **Modelo** se escribe libremente, pero no hace falta adivinar: pulsa
+**Actualizar lista de modelos** y HowlX le pregunta al backend qué modelos tiene, con su
 tamaño, cuantización y ventana de contexto. Para Ollama esa lista es la única
 correcta, porque los nombres llevan etiqueta: una máquina con `llama3.1:8b`
 **no** tiene `llama3.1` (eso resuelve a `:latest` y da 404).
@@ -26,7 +26,7 @@ correcta, porque los nombres llevan etiqueta: una máquina con `llama3.1:8b`
 Si el nombre escrito no está en la lista, la página lo avisa antes de guardar en
 vez de dejar que falle en la siguiente llamada.
 
-**Base URL** viene ya rellenada con la dirección que funciona desde donde corre
+**URL base** viene ya rellenada con la dirección que funciona desde donde corre
 HowlX. Dentro de un contenedor `localhost` es el contenedor, así que un Ollama
 en tu máquina se alcanza como `host.docker.internal`. Para uno en otra máquina,
 `OLLAMA_BASE_URL`.

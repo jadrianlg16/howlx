@@ -35,16 +35,16 @@ export function ApiKeyField({
   const masked = value.startsWith("*");
 
   const placeholder = savedKey
-    ? "Saved. Leave blank to keep it"
+    ? "Guardada. Déjala vacía para conservarla"
     : required
-      ? "Enter your API key"
-      : "Only if the endpoint needs one";
+      ? "Escribe tu API key"
+      : "Solo si el endpoint la pide";
 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-2">
         <label htmlFor={id} className="block text-sm font-medium text-gray-700">
-          {required ? "API Key *" : "API Key (optional)"}
+          {required ? "API key *" : "API key (opcional)"}
         </label>
         {savedKey && (
           <span
@@ -53,8 +53,8 @@ export function ApiKeyField({
           >
             <KeyRound className="h-3 w-3" />
             {savedKey.source === "environment"
-              ? "Key from the server environment"
-              : "Key saved"}
+              ? "Key del entorno del servidor"
+              : "Key guardada"}
           </span>
         )}
       </div>
