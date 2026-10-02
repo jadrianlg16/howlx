@@ -67,7 +67,7 @@ const NavDropdown = ({
   // Estilos dinámicos para el botón
   const getButtonClasses = () => {
     const baseClasses =
-      "flex items-center gap-3 px-5 py-3 rounded-full border transition-all duration-300 hover:scale-105";
+      "flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3 rounded-full border transition-all duration-300 hover:scale-105";
 
     if (isLandingPage && !isScrolled) {
       return `${baseClasses} bg-[#B351FF]/10 backdrop-blur-md border-[#B351FF]/20 text-white hover:bg-[#B351FF]/20`;
@@ -122,7 +122,17 @@ const NavDropdown = ({
             />
           </div>
         )}
-        <span className="max-w-24 truncate text-sm font-medium">
+        {/* On a phone the name does not fit beside four nav icons; the
+            initial stands in for it when there is no picture. */}
+        {!session.user?.image && (
+          <span
+            aria-hidden
+            className="flex h-7 w-7 items-center justify-center rounded-full bg-[#B351FF]/15 text-sm font-semibold sm:hidden"
+          >
+            {session?.user?.name?.charAt(0).toUpperCase() ?? "?"}
+          </span>
+        )}
+        <span className="sr-only max-w-24 truncate text-sm font-medium sm:not-sr-only">
           {session?.user?.name}
         </span>
         <svg

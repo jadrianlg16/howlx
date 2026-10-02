@@ -20,14 +20,18 @@ export const EmptyState: React.FC<Props> = ({ onUpload, onRecord, close }) => {
   };
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center p-6">
-      <div className="w-full text-center">
+    // min-h-full, not h-full: when the cards stack taller than the pane, the
+    // pane scrolls instead of cutting off the top.
+    <div className="flex min-h-full w-full flex-col items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-3xl text-center">
         <h2 className="mb-4 text-2xl font-semibold text-purple-600">
           ¡Bienvenido a HowlX!
         </h2>
 
-        <div className="flex flex-row items-center justify-center gap-10">
-          <div className="flex-1">
+        {/* Wraps on the pane's own width, not the viewport's: on a tablet
+            the two sidebars leave the centre pane narrower than a phone. */}
+        <div className="mb-6 flex flex-wrap items-stretch justify-center gap-4 sm:gap-6">
+          <div className="min-w-0 flex-1 basis-56">
             <LoadAction
               onClick={handleRecord}
               title="Graba y analiza tu llamada"
@@ -36,7 +40,7 @@ export const EmptyState: React.FC<Props> = ({ onUpload, onRecord, close }) => {
               icon={FaMicrophone}
             />
           </div>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             <LoadAction
               onClick={handleUpload}
               title="Analiza y transcribe tu archivo"

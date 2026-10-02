@@ -16,7 +16,7 @@ const LoadAction = ({
   icon: Icon,
 }: loadActionProps) => {
   return (
-    <div className="mb-6 flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 p-12">
+    <div className="flex h-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-300 p-6 text-center sm:p-8">
       <div className="mb-4 rounded-full bg-purple-100 p-4">
         <Icon className="text-primary" />
       </div>

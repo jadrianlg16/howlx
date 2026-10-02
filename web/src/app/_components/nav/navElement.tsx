@@ -21,13 +21,13 @@ const NavElement = ({
   isScrolled = false,
 }: NavElementProps) => {
   const getButtonClasses = () => {
-    // Icon-only below md. Four routes at min-w-36 plus the logo and the
-    // avatar overflow a 375px screen several times over; the labels are
-    // what costs the width, and every route has an icon.
+    // Icon-only below lg. Four labelled routes at min-w-36, plus the logo
+    // and the account menu, need about 1,000px: on a 768px tablet they
+    // pushed the menu off-screen. Every route has an icon.
     const baseClasses =
-      "group flex items-center justify-center gap-0 md:gap-2 px-3 py-2 md:px-8 md:py-4 " +
+      "group flex items-center justify-center gap-0 lg:gap-2 px-3 py-2 md:px-6 md:py-4 lg:px-8 " +
       "rounded-full text-sm font-medium transition-all duration-300 ease-out " +
-      "md:hover:scale-105 min-w-0 md:min-w-36";
+      "md:hover:scale-105 min-w-0 lg:min-w-36";
 
     if (isLandingPage && !isScrolled) {
       // Transparent navbar on landing page
@@ -52,9 +52,9 @@ const NavElement = ({
       aria-current={isSelected ? "page" : undefined}
       className={getButtonClasses()}
     >
-      {Icon && <Icon className="h-5 w-5 md:h-4 md:w-4" />}
+      {Icon && <Icon className="h-5 w-5 lg:h-4 lg:w-4" />}
       {/* The label still exists for screen readers on mobile. */}
-      <span className="sr-only md:not-sr-only">{label}</span>
+      <span className="sr-only lg:not-sr-only">{label}</span>
     </Link>
   );
 };

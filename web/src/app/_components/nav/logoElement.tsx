@@ -51,8 +51,9 @@ const LogoElement = ({
           className={getLogoClasses()}
         />
       </div>
+      {/* The wordmark gives way to the nav on a phone; the logo stays. */}
       <h1
-        className={`text-xl font-medium transition-all duration-300 ${getTextColor()}`}
+        className={`hidden text-xl font-medium transition-all duration-300 sm:block ${getTextColor()}`}
       >
         HowlX
       </h1>
