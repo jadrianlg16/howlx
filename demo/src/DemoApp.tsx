@@ -3,23 +3,36 @@ import { Toaster } from "react-hot-toast";
 import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 
 import NavBar from "@/app/_components/nav/navBar";
+import LandingSection from "@/app/_components/landing/landingSection";
 import MainPage from "@/app/(pages)/main/page";
+import { usePathname } from "./stubs/next-navigation";
 
 import { buildTour } from "./tour";
+import poster from "./assets/owl-poster.webp";
 
 /**
  * The demo shell.
  *
- * Everything inside the frame is the product: the navigation bar and the
- * workspace page are imported from the application source, not rebuilt. What
- * this file adds is the part a visitor needs and a signed-in consultant does
- * not — a caption explaining what is happening, transport controls, and a
- * standing label saying this is sample data with nothing running behind it.
+ * Everything inside the frame is the product: the navigation bar, the landing
+ * page and the workspace page are imported from the application source, not
+ * rebuilt. What this file adds is the part a visitor needs and a signed-in
+ * consultant does not — a caption explaining what is happening, transport
+ * controls, and a standing label saying this is sample data with nothing
+ * running behind it.
  */
 export function DemoApp() {
-  /** Bumped to remount the workspace, which is how the tour starts over. */
+  const path = usePathname();
+  const onLanding = path === "/";
+
+  /** Bumped to remount the workspace and navbar, which is how the tour starts over. */
   const [runKey, setRunKey] = useState(0);
   const [stepIndex, setStepIndex] = useState(0);
+  /**
+   * Bumped every time a step is entered — including re-entering the same
+   * index on a replay — so the timer and the progress bar know a fresh step
+   * began even when the index did not change.
+   */
+  const [entry, setEntry] = useState(0);
   const [playing, setPlaying] = useState(true);
   /** True once the visitor has touched anything themselves. */
   const [tookOver, setTookOver] = useState(false);
@@ -27,8 +40,10 @@ export function DemoApp() {
   const shellRef = useRef<HTMLDivElement>(null);
   const navWrapRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  /** The step whose run has already fired, so pausing never repeats it. */
+  /** The entry whose run has already fired, so pausing never repeats it. */
   const lastRun = useRef<number | null>(null);
+  /** Time already spent on the current entry, so a resume finishes it rather than restarting it. */
+  const spent = useRef({ entry: -1, ms: 0 });
 
   const restart = useCallback(() => {
     sessionStorage.removeItem("howlx-files");
@@ -39,6 +54,14 @@ export function DemoApp() {
   const steps = useMemo(() => buildTour(restart), [restart]);
   const step = steps[stepIndex]!;
 
+  const goTo = useCallback(
+    (index: number) => {
+      setStepIndex(index % steps.length);
+      setEntry((value) => value + 1);
+    },
+    [steps.length],
+  );
+
   /* ------------------------------------------------------------------ */
   /*  Layout                                                             */
   /*                                                                     */
@@ -46,7 +69,8 @@ export function DemoApp() {
   /*  the navbar publishes on :root. The caption bar takes space that    */
   /*  variable knows nothing about, so the shell declares its own value: */
   /*  a local declaration wins for its own subtree, and the navbar root  */
-  /*  updates keep working for everything else.                          */
+  /*  updates keep working for everything else. On the landing page the  */
+  /*  navbar is position: fixed and its wrapper measures zero.           */
   /* ------------------------------------------------------------------ */
   useEffect(() => {
     const shell = shellRef.current;
@@ -78,28 +102,32 @@ export function DemoApp() {
     if (!playing) return;
 
     const signal = { cancelled: false };
-    if (lastRun.current !== stepIndex) {
-      lastRun.current = stepIndex;
+    if (lastRun.current !== entry) {
+      lastRun.current = entry;
       void step.run?.(signal);
     }
 
+    if (spent.current.entry !== entry) spent.current = { entry, ms: 0 };
+    const startedAt = performance.now();
     const timer = window.setTimeout(
-      () => setStepIndex((index) => (index + 1) % steps.length),
-      step.ms,
+      () => goTo(stepIndex + 1),
+      Math.max(0, step.ms - spent.current.ms),
     );
 
     return () => {
       signal.cancelled = true;
       window.clearTimeout(timer);
+      if (spent.current.entry === entry) spent.current.ms += performance.now() - startedAt;
     };
-  }, [playing, step, stepIndex, steps.length]);
+  }, [playing, step, stepIndex, entry, goTo]);
 
   /**
    * Hand control over the moment the visitor does anything themselves.
    *
    * isTrusted is what separates them from the tour: the clicks and keystrokes
    * the tour dispatches are synthetic and never trusted, so driving the demo
-   * does not look like a person interrupting it.
+   * does not look like a person interrupting it. A wheel counts too — the
+   * tour scrolls the report itself, and would fight a visitor reading it.
    */
   const yieldControl = (event: { isTrusted: boolean }) => {
     if (!event.isTrusted || !playing) return;
@@ -108,32 +136,43 @@ export function DemoApp() {
   };
 
   const replay = () => {
-    restart();
-    lastRun.current = null;
-    setStepIndex(0);
+    goTo(0);
     setTookOver(false);
     setPlaying(true);
   };
 
-  const skip = () => {
-    lastRun.current = null;
-    setStepIndex((index) => (index + 1) % steps.length);
-  };
+  const caption = tookOver
+    ? "Paused — you have the controls. Press play to resume the tour."
+    : step.caption;
 
   return (
     <div ref={shellRef} className="flex h-screen flex-col overflow-hidden bg-bg">
       <Toaster />
 
       <div ref={navWrapRef} className="shrink-0" onPointerDownCapture={yieldControl}>
-        <NavBar />
+        <NavBar key={runKey} />
       </div>
 
       <div
         className="relative min-h-0 flex-1 overflow-hidden"
         onPointerDownCapture={yieldControl}
+        onWheelCapture={yieldControl}
       >
-        {/* The workspace page itself, remounted to start over. */}
-        <MainPage key={runKey} />
+        {onLanding ? (
+          // The poster sits behind the video so the first paint is the owl,
+          // not a grey box, while the clip loads.
+          <div
+            className="demo-landing h-full bg-[#07050c] bg-cover bg-center"
+            style={{ backgroundImage: `url(${poster})` }}
+          >
+            <LandingSection />
+          </div>
+        ) : (
+          <div className="demo-workspace h-full">
+            {/* The workspace page itself, remounted to start over. */}
+            <MainPage key={runKey} />
+          </div>
+        )}
       </div>
 
       {/* ---------------------------------------------------------------- */}
@@ -141,9 +180,33 @@ export function DemoApp() {
       {/* ---------------------------------------------------------------- */}
       <div
         ref={barRef}
-        className="z-50 shrink-0 border-t border-neutral-800 bg-neutral-900 px-4 py-3 text-neutral-100 sm:px-6"
+        className="relative z-50 shrink-0 bg-[#0d0b12] font-normal text-neutral-100"
       >
-        <div className="mx-auto flex max-w-6xl items-center gap-4">
+        {/* One segment per step, sized by how long it holds. */}
+        <div className="flex h-[3px] w-full gap-[3px] bg-[#0d0b12]" aria-hidden>
+          {steps.map((item, index) => (
+            <div
+              key={index}
+              className="relative h-full overflow-hidden bg-white/10"
+              style={{ flexGrow: item.ms }}
+            >
+              {index < stepIndex && <div className="absolute inset-0 bg-primary-light" />}
+              {index === stepIndex && (
+                <div
+                  key={entry}
+                  className="demo-progress absolute inset-y-0 left-0 bg-primary-light"
+                  style={{
+                    animationDuration: `${item.ms}ms`,
+                    animationPlayState: playing ? "running" : "paused",
+                  }}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* On a phone the caption takes a row of its own under the controls. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={() => {
@@ -151,49 +214,43 @@ export function DemoApp() {
                 setTookOver(false);
               }}
               aria-label={playing ? "Pause the tour" : "Play the tour"}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white transition hover:bg-primary-light"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-white shadow-[0_0_18px_rgba(168,54,255,0.45)] transition hover:bg-primary-light"
             >
-              {playing ? <Pause size={14} /> : <Play size={14} className="ml-0.5" />}
+              {playing ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}
             </button>
             <button
-              onClick={skip}
+              onClick={() => goTo(stepIndex + 1)}
               aria-label="Next step"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-neutral-700 text-neutral-300 transition hover:border-neutral-500 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-neutral-300 transition hover:border-white/40 hover:text-white"
             >
-              <SkipForward size={14} />
+              <SkipForward size={15} />
             </button>
             <button
               onClick={replay}
               aria-label="Start over"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-neutral-700 text-neutral-300 transition hover:border-neutral-500 hover:text-white"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-neutral-300 transition hover:border-white/40 hover:text-white"
             >
-              <RotateCcw size={14} />
+              <RotateCcw size={15} />
             </button>
           </div>
 
-          <div className="min-w-0 flex-1">
-            {/* In the demo's own chrome rather than over the workspace, where
-                it covered the assistant panel's title. */}
-            <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-light sm:text-[11px]">
-              Demo · sample data · no server
-            </p>
-            <p className="text-sm leading-snug text-neutral-200 sm:text-[15px]">
-              {tookOver
-                ? "Paused — you have the controls. Press play to resume the tour."
-                : step.caption}
-            </p>
-          </div>
+          <span className="hidden shrink-0 font-medium tabular-nums text-neutral-200 sm:inline">
+            {String(stepIndex + 1).padStart(2, "0")}
+            <span className="text-neutral-400"> / {String(steps.length).padStart(2, "0")}</span>
+          </span>
 
-          <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
-            {steps.map((_, index) => (
-              <span
-                key={index}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  index === stepIndex ? "w-5 bg-primary" : "w-1.5 bg-neutral-700"
-                }`}
-              />
-            ))}
-          </div>
+          {/* Two lines tall whatever the caption, so the workspace above it
+              does not jump by a line's height from one step to the next. */}
+          <p
+            className="order-last flex min-h-[2.75em] min-w-0 flex-1 basis-full items-center text-[13px] leading-snug text-neutral-100 sm:order-none sm:basis-auto sm:text-[15px]"
+            aria-live="polite"
+          >
+            {caption}
+          </p>
+
+          <span className="ml-auto shrink-0 rounded-full border border-primary-light/30 bg-primary/15 px-2.5 py-1 text-[10px] font-medium uppercase tracking-wider text-primary-extralight sm:px-3 sm:text-[11px]">
+            Demo · sample data<span className="hidden md:inline"> · no server</span>
+          </span>
         </div>
       </div>
     </div>

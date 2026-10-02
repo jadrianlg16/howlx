@@ -23,3 +23,58 @@ body,
 body {
   margin: 0;
 }
+
+/* ------------------------------------------------------------------------ */
+/*  Legibility                                                               */
+/*                                                                          */
+/*  The product sets `font-thin` (weight 100) on <html>; index.html here     */
+/*  sets `font-light` (300) instead. At 100 the body text is hairlines: the  */
+/*  colours pass contrast on paper (gray-700 on white is 10:1) but the       */
+/*  strokes are too thin to carry it, and inside a scaled-down portfolio     */
+/*  frame most of the report read as blank. That is the one change to how   */
+/*  the product looks, and it is made here rather than in ../web/src.        */
+/*                                                                          */
+/*  Two colours are lifted as well, measured on the rendered page:          */
+/*  timestamps and "AI generated" captions in gray-400 (2.5:1 on white, at  */
+/*  any weight) go to gray-500, and white on purple-500 — the Graba and     */
+/*  Cargar archivo buttons, the visitor's chat bubble — at 3.96:1 goes to    */
+/*  the brand primary the other buttons already use (4.53:1).                */
+/*                                                                          */
+/*  :where() keeps these at the specificity of the utility they replace, so */
+/*  a hover: variant on the same element still wins over them.              */
+/* ------------------------------------------------------------------------ */
+:where(.demo-workspace) .text-gray-400 {
+  color: rgb(107 114 128);
+}
+
+:where(.demo-workspace) .bg-purple-500 {
+  background-color: #a836ff;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Landing page                                                             */
+/* ------------------------------------------------------------------------ */
+
+/* The landing section is h-screen; here it shares the screen with the
+   caption bar, so it fills its slot instead of overflowing it. */
+.demo-landing > .h-screen {
+  height: 100%;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Caption bar                                                              */
+/* ------------------------------------------------------------------------ */
+@keyframes demo-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.demo-progress {
+  animation-name: demo-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}

@@ -1,3 +1,5 @@
+import { navigate } from "./stubs/next-navigation";
+
 /**
  * The guided run.
  *
@@ -9,7 +11,9 @@
  */
 
 const findButton = (label: string): HTMLElement | null => {
-  const buttons = Array.from(document.querySelectorAll<HTMLElement>("button, label"));
+  // Links too: the navbar's routes are <a> elements, and following one is a
+  // click like any other.
+  const buttons = Array.from(document.querySelectorAll<HTMLElement>("button, label, a"));
   return (
     buttons.find((el) => el.textContent?.trim() === label) ??
     buttons.find((el) => el.textContent?.trim().includes(label)) ??
@@ -19,6 +23,109 @@ const findButton = (label: string): HTMLElement | null => {
 
 const click = (label: string) => {
   findButton(label)?.click();
+};
+
+/* -------------------------------------------------------------------- */
+/*  Scrolling the report                                                 */
+/*                                                                       */
+/*  The report is taller than the frame — feedback, topics, emotions,    */
+/*  sentiment, outcome, risk words, summary — and a tour that never      */
+/*  scrolls only ever shows the first card. These glide the workspace's  */
+/*  own scrolling column the way a reader would, and stop the moment the */
+/*  visitor takes over.                                                  */
+/* -------------------------------------------------------------------- */
+
+type Signal = { cancelled: boolean };
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The nearest ancestor that actually scrolls — the report column. */
+const scrollerOf = (element: Element | null): HTMLElement | null => {
+  for (let node = element?.parentElement; node; node = node.parentElement) {
+    if (
+      /(auto|scroll)/.test(getComputedStyle(node).overflowY) &&
+      node.scrollHeight > node.clientHeight
+    ) {
+      return node;
+    }
+  }
+  return null;
+};
+
+const heading = (text: string) =>
+  Array.from(document.querySelectorAll("h1, h2, h3, h4")).find(
+    (el) => el.textContent?.trim() === text,
+  ) ?? null;
+
+/** Ease the scroller to `top` over `ms`, giving up if the visitor takes over. */
+const glide = (scroller: HTMLElement, top: number, ms: number, signal: Signal) =>
+  new Promise<void>((resolve) => {
+    const from = scroller.scrollTop;
+    const to = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
+    if (reducedMotion() || ms <= 0) {
+      scroller.scrollTop = to;
+      resolve();
+      return;
+    }
+    const start = performance.now();
+    const frame = (now: number) => {
+      if (signal.cancelled) return resolve();
+      const t = Math.min(1, (now - start) / ms);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      scroller.scrollTop = from + (to - from) * eased;
+      if (t < 1) requestAnimationFrame(frame);
+      else resolve();
+    };
+    requestAnimationFrame(frame);
+  });
+
+/** Bring `target` to the top of its scrolling column, `offset` px below the edge. */
+const glideTo = async (target: Element | null, offset: number, ms: number, signal: Signal) => {
+  const scroller = scrollerOf(target);
+  if (!target || !scroller || signal.cancelled) return;
+  const top =
+    target.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top +
+    scroller.scrollTop -
+    offset;
+  await glide(scroller, top, ms, signal);
+};
+
+/** Read the report top to bottom: each stop is a section heading and a pause on it. */
+const readReport = async (signal: Signal) => {
+  const stops: [string, number][] = [
+    ["Temas Clave", 2_400],
+    ["Palabras de Riesgo", 2_400],
+  ];
+  await sleep(2_600);
+  for (const [title, hold] of stops) {
+    if (signal.cancelled) return;
+    await glideTo(heading(title), 56, 1_000, signal);
+    await sleep(hold);
+  }
+};
+
+/** Open the transcript, lift the tab bar to the top, then drift down through the call. */
+const readTranscript = async (signal: Signal) => {
+  click("Transcripción completa");
+  await sleep(250);
+  const tab = findButton("Transcripción completa");
+  await glideTo(tab, 16, 900, signal);
+  await sleep(1_600);
+  const scroller = scrollerOf(tab);
+  if (scroller && !signal.cancelled) {
+    await glide(scroller, scroller.scrollTop + 420, 3_600, signal);
+  }
+};
+
+/** Back to the report, from the top. */
+const backToReport = async (signal: Signal) => {
+  click("Reporte de la llamada");
+  await sleep(50);
+  const scroller = scrollerOf(findButton("Reporte de la llamada"));
+  if (scroller) await glide(scroller, 0, 700, signal);
 };
 
 /**
@@ -57,10 +164,9 @@ const setControlledValue = (element: HTMLTextAreaElement, value: string) => {
   element.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Type into the assistant a character at a time, then press Enter. */
-const askAssistant = async (question: string, signal: { cancelled: boolean }) => {
+const askAssistant = async (question: string, signal: Signal) => {
   const field = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="Pregúntame algo..."]');
   if (!field) return;
 
@@ -86,18 +192,29 @@ export type Step = {
   caption: string;
   /** How long the step holds before the next one begins. */
   ms: number;
-  run?: (signal: { cancelled: boolean }) => void | Promise<void>;
+  run?: (signal: Signal) => void | Promise<void>;
 };
 
 export const buildTour = (restart: () => void): Step[] => [
   {
     caption:
-      "The call workspace. Three analysed calls sit on the left; nothing is open yet.",
-    ms: 3_200,
+      "The landing page. HowlX turns recorded support calls into transcripts, reports and coaching.",
+    ms: 6_500,
+    // Every loop starts from a clean workspace on the landing page.
+    run: () => {
+      restart();
+      navigate("/");
+    },
+  },
+  {
+    caption:
+      "Llamadas opens the call workspace. Three analysed calls sit on the left; nothing is open yet.",
+    ms: 3_800,
+    run: () => click("Llamadas"),
   },
   {
     caption: "A new recording goes in here — an audio file, or a Zoom, Teams or Meet export.",
-    ms: 1_700,
+    ms: 1_900,
     run: () => click("Cargar archivo"),
   },
   {
@@ -114,18 +231,19 @@ export const buildTour = (restart: () => void): Step[] => [
   {
     caption:
       "The report: summary, coaching feedback, topics, emotions, risk words, a 0–5 agent rating and a 0–10 satisfaction score — every field validated, not free text.",
-    ms: 7_500,
+    ms: 9_800,
+    run: readReport,
   },
   {
     caption:
       "The diarized transcript. A second model pass renamed SPEAKER_00 and SPEAKER_01 to Agente and Cliente.",
-    ms: 7_000,
-    run: () => click("Transcripción completa"),
+    ms: 7_600,
+    run: readTranscript,
   },
   {
     caption: "Back to the report — the assistant answers beside it.",
-    ms: 1_400,
-    run: () => click("Reporte de la llamada"),
+    ms: 1_600,
+    run: backToReport,
   },
   {
     caption: "Ask the call a question…",
@@ -139,7 +257,6 @@ export const buildTour = (restart: () => void): Step[] => [
   },
   {
     caption: "That is the loop. Take over whenever you like — this interface is live.",
-    ms: 3_000,
-    run: restart,
+    ms: 3_500,
   },
 ];
