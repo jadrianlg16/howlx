@@ -99,7 +99,7 @@ async def _run_in_background(request_id: str, question: str, call_ids: list[str]
     except (RagError, ProviderError) as exc:
         logger.error("Background RAG request %s failed: %s", request_id, exc)
         request_tracker.mark_failed(request_id, str(exc))
-    except Exception as exc:  # noqa: BLE001 - a background task must never escape
+    except Exception as exc:
         logger.exception("Background RAG request %s crashed", request_id)
         request_tracker.mark_failed(request_id, f"Unexpected error: {exc}")
     finally:

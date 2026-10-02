@@ -49,25 +49,27 @@ def _build_context(cached: dict) -> str:
             return ", ".join(str(v) for v in value)
         return str(value or "")
 
-    return "\n".join([
-        "You are assisting with a recorded customer-service call.",
-        "Answer using only the report and transcript below. If they do not "
-        "contain the answer, say so.",
-        "",
-        "--- Report ---",
-        f"Feedback: {report.get('feedback', '')}",
-        f"Key topics: {listed('keyTopics')}",
-        f"Emotions: {listed('emotions')}",
-        f"Sentiment: {report.get('sentiment', '')}",
-        f"Outcome: {report.get('output', '')}",
-        f"Risk words: {listed('riskWords')}",
-        f"Summary: {report.get('summary', '')}",
-        f"Agent rating: {report.get('rating', '')}/5",
-        f"Customer satisfaction: {report.get('satisfaction', '')}/10",
-        "",
-        "--- Transcript ---",
-        transcript,
-    ])
+    return "\n".join(
+        [
+            "You are assisting with a recorded customer-service call.",
+            "Answer using only the report and transcript below. If they do not "
+            "contain the answer, say so.",
+            "",
+            "--- Report ---",
+            f"Feedback: {report.get('feedback', '')}",
+            f"Key topics: {listed('keyTopics')}",
+            f"Emotions: {listed('emotions')}",
+            f"Sentiment: {report.get('sentiment', '')}",
+            f"Outcome: {report.get('output', '')}",
+            f"Risk words: {listed('riskWords')}",
+            f"Summary: {report.get('summary', '')}",
+            f"Agent rating: {report.get('rating', '')}/5",
+            f"Customer satisfaction: {report.get('satisfaction', '')}/10",
+            "",
+            "--- Transcript ---",
+            transcript,
+        ]
+    )
 
 
 @router.post("/chat")

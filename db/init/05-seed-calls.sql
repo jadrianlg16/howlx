@@ -6,7 +6,7 @@
 -- Dates are relative to CURRENT_DATE so the day/week/month windows in
 -- get_calls_by_range_v3 always have data on both sides of currentStart.
 --
--- satisfaction is on a 0-10 scale, not 0-5: web/src/app/api/callLogs/route.ts:83
+-- satisfaction is on a 0-10 scale, not 0-5: web/src/app/api/callLogs/route.ts
 -- classifies a call as Positive at >= 7.
 --
 -- Idempotent: keyed on calls.name.

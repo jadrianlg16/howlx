@@ -9,12 +9,16 @@ error the operator cannot act on — but it must also never be silent about it,
 because "your change was saved" when nothing was written is the failure that
 wastes the most of someone's time. So: log loudly, report the outcome to the
 caller, never raise.
+
+This module moves the row's JSON in and out and nothing more. Its layout, the
+per-provider keys and their encryption, belong to :mod:`app.credentials`.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from . import db
@@ -25,12 +29,22 @@ logger = logging.getLogger(__name__)
 _ROW_ID = 1
 
 
-async def load() -> tuple[bool, dict[str, Any] | None]:
-    """``(readable, payload)`` for the stored configuration.
+@dataclass(frozen=True, slots=True)
+class Stored:
+    """What :func:`load` found."""
+
+    #: False when the table could not be read at all.
+    readable: bool
+    #: The stored JSON exactly as written, or None if nothing is saved.
+    payload: dict[str, Any] | None = None
+
+
+async def load() -> Stored:
+    """The stored configuration, as written.
 
     Two failure modes that look identical from the caller and are not: "nobody
     has saved anything yet" is normal, while "the table cannot be read" means
-    the next save will not survive a restart either. Returning both separately
+    the next save will not survive a restart either. Reporting them separately
     is what lets the settings endpoint warn about the second and stay quiet
     about the first.
 
@@ -42,10 +56,10 @@ async def load() -> tuple[bool, dict[str, Any] | None]:
         row = await db.fetch_one('SELECT "payload" FROM "ai_settings" WHERE "id" = $1', _ROW_ID)
     except Exception as exc:  # noqa: BLE001 — start-up must survive a cold database
         logger.warning("Could not read stored AI settings (%s); using environment defaults", exc)
-        return False, None
+        return Stored(readable=False)
 
     if not row:
-        return True, None
+        return Stored(readable=True)
 
     payload = row.get("payload")
     # asyncpg hands back JSONB as a string unless a codec is registered.
@@ -54,8 +68,8 @@ async def load() -> tuple[bool, dict[str, Any] | None]:
             payload = json.loads(payload)
         except ValueError:
             logger.warning("Stored AI settings are not valid JSON; ignoring them")
-            return True, None
-    return True, payload if isinstance(payload, dict) else None
+            return Stored(readable=True)
+    return Stored(readable=True, payload=payload if isinstance(payload, dict) else None)
 
 
 async def save(payload: dict[str, Any]) -> bool:

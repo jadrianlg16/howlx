@@ -114,26 +114,39 @@
 > `02-seed-demo.sql` idempotency, `npm run db:migrate` P3005, the hardcoded
 > `localhost:8000` in `api/app/static`, `/testtt2`, the CI workflow paths, the
 > monologue gate counting time slices rather than distinct speakers, and the
-> seeded calls carrying no emotions. Deep Analysis still re-embeds every chunk
+> seeded calls carrying no emotions. (All but the last two have since been
+> closed; see below.) Deep Analysis still re-embeds every chunk
 > per question (measured: 0.8s per 120 chunks). `HOWLX_ADMIN_TOKEN` still
 > cannot reach the api container — it appears nowhere in `docker-compose.yml`
 > — but it is no longer the only thing standing between a signed-in stranger
 > and the settings endpoint.
 
+> **Closed since, in the API and the database scripts (2026-10-01).** The
+> Python dependencies are exactly what the code imports, pinned, with the
+> vulnerable FastAPI/Starlette and python-multipart versions upgraded.
+> `02-seed-demo.sql` really is idempotent now. The static tooling pages are
+> gone, and so is `GET /testdb`, which returned call data. Keys saved from the
+> settings page are stored per provider and endpoint, so switching provider
+> can no longer send one provider's key to another's address, and are
+> encrypted at rest when `HOWLX_SECRET_KEY` is set, which compose now
+> forwards. Every Gemini call has a deadline.
+>
+> **Closed since, in the web app (2026-10-02).** `/testtt2` is deleted, and the
+> Client Insight and Feedback Manager screens that lived in `testttt/` and
+> `testFM/` are now components under `web/src/app/_components/SCD/`, so the
+> paths cited in the walkthrough below no longer exist. `web/init.sql`, a copy
+> of `db/init/01-schema.sql`, is gone, as are the unused `googleapis`
+> dependency, the broken `npm run db:migrate` script, the uncalled
+> `/api/analyze` route and `api/.github/workflows/cicd.yml`.
+>
 > **Still open.** `HOWLX_ADMIN_TOKEN` cannot reach the api container, so the
-> Python service's `/settings` and `/test_provider` remain unauthenticated
-> behind the Next middleware. Dependency hygiene: `httpx` and `numpy` are
-> imported but undeclared, `googleapis` is now unused, and eight declared
-> packages are imported by nothing. `02-seed-demo.sql` is not idempotent
-> despite saying it is. `npm run db:migrate` fails with P3005. The static
-> tooling pages under `api/app/static` hardcode `localhost:8000`. `/testtt2`
-> is an orphaned prototype, and `api/.github/workflows/cicd.yml` points at
-> paths that do not exist. Deep Analysis re-embeds every chunk on every
-> question. The seeded calls carry no emotions, since they predate the write
-> path. A single-speaker recording can still be presented as a fabricated
-> two-person dialogue: the gate that is supposed to catch it counts time
-> slices rather than distinct speakers, which the three-party fix does not
-> address. Uploads are still accepted up to 200MB with no size guidance.
+> Python service's seven configuration endpoints remain unauthenticated
+> behind the Next middleware. Deep Analysis re-embeds every chunk on
+> every question. The seeded calls carry no emotions, since they predate the
+> write path. A single-speaker recording can still be presented as a
+> fabricated two-person dialogue: the gate that is supposed to catch it counts
+> time slices rather than distinct speakers, which the three-party fix does not
+> address.
 >
 > **Not verified end to end**, for want of a key or a long recording: OpenAI
 > transcription past the transport fix (covered by unit tests at the transport
@@ -195,7 +208,7 @@ Three image cards launch the three real tools. This is where the engineering liv
 | Feature | What the user sees | Blocker |
 |---|---|---|
 | Sign in (seeded demo account) | Login card, toast, lands on `/main` | none |
-| Upload audio → analysis (`/api/analyze` → FastAPI `/upload`) | Full report + diarized transcript, auto-selected | none |
+| Upload audio → analysis (`/api/analyze/start` → FastAPI `/upload/start`) | Full report + diarized transcript, auto-selected | none |
 | Speaker diarization (Gemini, the default path) | Alternating Agent / Customer blocks, correct on real 2-party calls | none |
 | SPEAKER_00/01 → Agent/Customer relabeling | Role names, not raw speaker ids | none |
 | Graceful degradation when relabeling fails | Upload still succeeds, transcript shows raw `SPEAKER_00` | none |
@@ -238,7 +251,7 @@ Three image cards launch the three real tools. This is where the engineering liv
 | Client Insight — chat resolver | Identifies the client, shows the Client ID chip, then the insight | 6 Gemini calls per interaction; no `onError` anywhere |
 | Client Insight — the insight itself | Full card for 3 of 6 seeded clients; the other 3 spin then vanish | `clientInsightService.ts:52-54` throws for zero-call clients, unhandled |
 | Client Insight — per-report modal | Correct rating and sentiment pills; "126 min" for a 2-minute call; Emociones and Transcripción never appear | seconds shown as minutes; `emotions: []` and `transcript` commented out |
-| `/testtt2` orphaned prototype | Unlinked older Client Insight page; happy path works | dead route superseded by `/testttt` |
+| `/testtt2` orphaned prototype (deleted since) | Unlinked older Client Insight page; happy path works | dead route superseded by `/testttt` |
 | Diarized transcript rendering (Full Transcript tab) | Readable speaker cards, but both roles are the same colour, no timestamps, no audio | dead `'Alex'` colour test; tab unreachable for any stored call |
 | 3+ speakers on one call | Third speaker gets an invented role or is silently merged | no cardinality detection; report prompt assumes exactly 2 parties |
 | Monologue / single-speaker recording | Still transcribes; can be presented as a fabricated 2-person dialogue and scored as one | the single-speaker gate counts time slices, not speakers |
@@ -324,7 +337,7 @@ Downstream consumption is real: the diarized JSON feeds the per-call assistant (
 | **Whisper / OpenAI provider** | Dead. `_build_headers` pins `Content-Type: application/json` on the shared httpx client (`openai_compatible.py:61-65`), so the multipart boundary is never declared and OpenAI 400s. I reproduced it in-container and confirmed that popping that one header makes the whole path complete. Whisper also doesn't diarize at all — every segment is stamped `SPEAKER_00` (`:185-214`), then a **text-only** LLM pass guesses turn boundaries with no access to the audio. |
 | **3+ speakers** | Never crashes; the third speaker keeps whatever label the model invents, or is folded into an existing role. Merges are irreversible — the raw `SPEAKER_NN` attribution is never stored (`routers/analysis.py:87,93`). The report prompt scores "the AGENT" and "the CUSTOMER", singular. |
 | **Monologue** | Still produces a transcript and a report. The consistency guard checks text but never the speaker field (`openai_compatible.py:244-258`), and `api/tests/test_providers.py:156` explicitly pins that a lone `SPEAKER_00` relabelled to `SPEAKER_01` is *accepted*. `CallReport.rating` and `.satisfaction` are required with no default, so the model cannot decline to score a customer who was never there. |
-| **In-browser recording** | Fails 100% of the time. `recording.tsx:91-97` labels WebM/Opus bytes as `video/wav`; that string is forwarded unnormalized into Gemini's `inline_data`. Already documented as M10 in `docs/AUDIT.md:76,169` and still unfixed. |
+| **In-browser recording** | Fails 100% of the time. `recording.tsx:91-97` labels WebM/Opus bytes as `video/wav`; that string is forwarded unnormalized into Gemini's `inline_data`. Fixed since; see the note at the top. |
 | **Call longer than ~7-10 minutes** | Transcription inherits `max_output_tokens=4000` (`providers/google.py:171-175` ← `base.py:36`). The JSON truncates mid-object, `_parse_json_object` raises, and the user gets the generic alert. Verified by running the app's own parser: truncated at `start=453.9s`. |
 | **One missing timestamp** | `TranscriptSegment.start/end` are required with no default (`schemas/analysis.py:50-51`). One malformed segment turns the whole upload into a 502 — for a field no user ever sees. |
 | **Rendering** | Both roles render identical purple (`transcriptSection.tsx:11` tests for `'Alex'`), no timestamps are ever shown, there is no audio player, and the tab is unreachable for any *stored* call — `files` is only ever populated from `sessionStorage` or a live upload. |

@@ -1,25 +1,19 @@
-# HOWLX FastAPI backend.
+# HowlX FastAPI service. Build context: ./api.
 #
-# Build context is ./api (NOT ./api/app, which is what the old
-# api/app/Dockerfile used — that context excluded api/static/ entirely).
-#
-# Serves plain HTTP on 8000. The old image ran uvicorn with --ssl-keyfile
-# key.pem / --ssl-certfile fullchain.pem; both files are gitignored and absent,
-# so that build could never succeed. TLS belongs at the proxy, not here.
+# Serves plain HTTP on 8000 and is not published to the host; TLS, if any,
+# belongs at a proxy in front of the web app.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    # Set before any import so huggingface_hub resolves its cache constants
-    # here. embeddings.py used to set these at call time, far too late, and
-    # pointed at a CWD-relative path that the bind mount masked.
+    # Set before any import, because huggingface_hub reads its cache location
+    # once, when it is first imported.
     HF_HOME=/opt/hf-cache \
-    TRANSFORMERS_CACHE=/opt/hf-cache \
     HF_HUB_DOWNLOAD_TIMEOUT=600
 
 WORKDIR /app
 
-# ffmpeg backs the audio duration probe in main.py.
+# ffmpeg extracts the speech audio from uploads; ffprobe reads their duration.
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
@@ -30,24 +24,27 @@ RUN pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Bake the embedding model into the image so the first RAG query isn't a 90s
-# stall (or a failure with no network), and so the retry/backoff ladder in
-# embeddings.py never fires on a cold start.
+# Bake the embedding model into the image, so the first question is not a 90s
+# download (or a failure with no network).
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/e5-small-v2')"
+
+# The model is in the image, so the running service never needs Hugging Face.
+# Online, loading it would still check every file against huggingface.co at
+# each start; offline, those checks retried for over two minutes before
+# falling back to the copy here. Set HF_HUB_OFFLINE=0 to let a different
+# EMBEDDING_MODEL download at runtime.
+ENV HF_HUB_OFFLINE=1
 
 # Copied as a package (/app/app), not as loose top-level modules, so the code
 # can use package-relative imports and be imported by tests without path games.
 COPY app/ /app/app/
-# rag_chat_polling.html only ever existed at api/static/, outside the old build
-# context, so GET /rag_polling returned a 500 in every built image.
-COPY static/ /app/app/static/
 
-# Analysis JSON is written here; compose mounts a named volume over it so the
-# chat history survives `--force-recreate`.
+# The per-call analysis cache behind POST /chat; compose mounts a named volume
+# here so it survives a container being recreated.
 RUN mkdir -p /app/transcript_storage
 
 EXPOSE 8000
 
-# --workers 1 is deliberate: request_tracker.py holds async RAG job state in a
+# --workers 1 is deliberate: app/tracking.py holds background job state in a
 # process-local dict, so a second worker would 404 half the status polls.
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

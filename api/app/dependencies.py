@@ -13,10 +13,14 @@ mid-flight cannot alter a pipeline that is already running.
 
 from __future__ import annotations
 
+import hmac
 import logging
-from typing import Annotated, AsyncIterator
+from collections.abc import AsyncIterator, Iterable
+from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 
 from .config import RuntimeSettings, environment, settings_store
 from .providers import AIProvider, ProviderError, create_provider
@@ -96,27 +100,47 @@ async def get_analyzer(
 async def require_admin(
     authorization: Annotated[str | None, Header()] = None,
 ) -> None:
-    """Gate the settings endpoints when an admin token is configured.
+    """Gate the endpoints that change configuration, when a token is set.
 
-    ``POST /settings`` rewrites the provider and API key for every subsequent
-    request, and was completely unauthenticated. Set ``HOWLX_ADMIN_TOKEN`` to
-    require ``Authorization: Bearer <token>``.
+    ``POST /settings`` rewrites the provider, the API key and the base URL for
+    every subsequent request, and the rubric endpoints change how every future
+    call is scored. Set ``HOWLX_ADMIN_TOKEN`` to require
+    ``Authorization: Bearer <token>`` on all of them.
 
-    With no token set the endpoints stay open, because the service is not
-    published to the host — it is only reachable through the web app's
-    ``/backend/*`` rewrite — and requiring one unconditionally would lock
-    people out of a local stack. Startup logs a warning either way.
+    With no token set they stay open, because the service is not published to
+    the host and the web app only forwards them to administrators; requiring
+    one unconditionally would lock people out of a local stack. Startup logs
+    which endpoints are open.
     """
     if not environment.admin_token:
         return
 
     expected = f"Bearer {environment.admin_token}"
-    if authorization != expected:
+    # Constant-time, so response timing does not leak how much of a guess matched.
+    if not hmac.compare_digest((authorization or "").encode(), expected.encode()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin token required",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+def admin_gated_routes(routers: Iterable[APIRouter]) -> list[str]:
+    """``"METHOD /path"`` for every route that depends on :func:`require_admin`.
+
+    Read off the routers rather than written down, so the startup warning
+    about an unset token always names the endpoints it actually leaves open.
+    """
+
+    def gated(dependant: Dependant) -> bool:
+        return any(dep.call is require_admin or gated(dep) for dep in dependant.dependencies)
+
+    found: list[str] = []
+    for router in routers:
+        for route in router.routes:
+            if isinstance(route, APIRoute) and gated(route.dependant):
+                found.extend(f"{method} {route.path}" for method in sorted(route.methods))
+    return found
 
 
 SettingsDep = Annotated[RuntimeSettings, Depends(get_settings)]

@@ -22,6 +22,7 @@ Two fixes over the previous ``temp_storage.py``:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -66,10 +67,8 @@ def _write_atomic(path: Path, payload: dict[str, Any]) -> None:
         os.replace(tmp_name, path)
     except BaseException:
         # Never leave a stray temp file behind on failure.
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_name)
-        except OSError:
-            pass
         raise
 
 
@@ -101,9 +100,7 @@ async def load(transcript_id: str) -> dict[str, Any]:
         return await run_blocking(_read, path)
     except (json.JSONDecodeError, OSError) as exc:
         logger.error("Cached analysis %s is unreadable: %s", transcript_id, exc)
-        raise TranscriptNotFound(
-            f"Cached analysis for id {transcript_id!r} is corrupt"
-        ) from exc
+        raise TranscriptNotFound(f"Cached analysis for id {transcript_id!r} is corrupt") from exc
 
 
 def ensure_storage_dir() -> None:

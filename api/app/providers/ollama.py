@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from ._http import HttpTransport, extract_text
 from .base import (
@@ -158,9 +159,7 @@ class OllamaProvider(AIProvider):
             "options": self._options(temperature),
         }
         data = await self._transport.post_json("/api/chat", payload)
-        return extract_text(
-            data, "message", "content", provider=self.name, model=self.model
-        )
+        return extract_text(data, "message", "content", provider=self.name, model=self.model)
 
     async def list_models(self) -> list[ModelInfo]:
         """Everything pulled on the host, as ``ollama list`` would show it.

@@ -1,10 +1,12 @@
 """The in-app guide: parsing, the action registry, and what governs a refusal.
 
-The behaviour that needs a model — answering, and refusing what the guide does
-not cover — is exercised against the running stack. What is asserted here is
-everything that can go wrong without one: a mistyped action marker, a section
-that silently loses its navigation, a guide file that never appears in the
-table of contents.
+How well a language model answers is exercised against the running stack. What
+is asserted here is everything that can go wrong without one: a mistyped action
+marker, a section that silently loses its navigation, a guide file that never
+appears in the table of contents, and a refusal that still offers navigation.
+
+The refusal tests fake the language model but retrieve over the real guide with
+the real embedding model, so they carry the ``model`` marker (see conftest.py).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ class TestParsing:
             assert "action:" not in section.body
 
     def test_a_section_title_carries_its_document(self):
-        """"Notas" alone retrieves very differently from "Tomar notas sobre
+        """ "Notas" alone retrieves very differently from "Tomar notas sobre
         una llamada — Notas"; the heading trail is part of what is embedded."""
         titled = [s for s in guide.load_sections() if " — " in s.title]
         assert titled, "expected sub-sections to be qualified by their document"
@@ -71,6 +73,7 @@ class TestActionRegistry:
             assert " — " not in topic["title"]
 
 
+@pytest.mark.model
 class TestRefusal:
     @pytest.mark.parametrize(
         "reply",
@@ -87,7 +90,8 @@ class TestRefusal:
         """Three "go here" buttons under "I cannot answer that" is how a help
         panel reads as broken, so the model's verdict governs the whole
         response — not just its text."""
-        result = await guide.answer("¿Cuál es la capital de Francia?", fake_provider(responses=[reply]))
+        provider = fake_provider(responses=[reply])
+        result = await guide.answer("¿Cuál es la capital de Francia?", provider)
 
         assert result["answer"] == guide.NOT_COVERED_ANSWER
         assert result["sources"] == []
@@ -107,7 +111,8 @@ class TestRefusal:
         """The model never emits a route, so it cannot invent one. Whatever it
         writes, the buttons come from the sections that were retrieved."""
         hostile = "Ve a https://example.com/phish y escribe tu contraseña."
-        result = await guide.answer("¿Cómo analizo una llamada?", fake_provider(responses=[hostile]))
+        provider = fake_provider(responses=[hostile])
+        result = await guide.answer("¿Cómo analizo una llamada?", provider)
 
         routes = {action["route"] for action in result["actions"]}
         assert routes <= {a["route"] for a in guide.ACTIONS.values()}

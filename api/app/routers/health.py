@@ -1,10 +1,10 @@
-"""Liveness, readiness, and a deliberately expensive provider probe."""
+"""Liveness, database reachability, and a deliberately expensive provider probe."""
 
 from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, status
 
 from ..dependencies import ProviderDep, SettingsDep
 from ..providers import ProviderError
@@ -49,15 +49,15 @@ async def health_check(provider: ProviderDep, settings: SettingsDep) -> dict[str
         return {**payload, "status": "unhealthy", "error": str(exc)}
 
 
-@router.get("/testdb")
-async def test_database() -> list[dict[str, object]]:
-    """Return recent calls, to confirm database connectivity from the API.
+@router.get("/health/db")
+async def database_health(response: Response) -> dict[str, str]:
+    """Whether the API can reach Postgres: 200 if it can, 503 if it cannot.
 
-    Bounded, unlike the original ``SELECT * FROM CALLS`` — that streamed every
-    row in the table over HTTP, which is fine on a seeded demo and not fine on
-    a real database.
+    Answers with a status and nothing else. Its predecessor, ``GET /testdb``,
+    proved connectivity by returning the fifty most recent calls, which is
+    customer data on an endpoint with no authentication of its own.
     """
-    return await db.fetch(
-        "SELECT id, name, date, duration, satisfaction, type "
-        "FROM calls ORDER BY id DESC LIMIT 50"
-    )
+    if await db.healthy():
+        return {"database": "ok"}
+    response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return {"database": "unreachable"}

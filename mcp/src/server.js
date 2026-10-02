@@ -2,8 +2,8 @@
 /**
  * HowlX as an MCP server.
  *
- * Exposes a person's calls, their notes and grounded search to an AI assistant
- * — Claude Desktop, Claude Code, or anything else that speaks MCP over stdio.
+ * Exposes a person's calls, their notes and grounded search to any AI assistant
+ * that speaks the Model Context Protocol over stdio.
  *
  * It holds no authorization logic of its own, on purpose. Every call goes to
  * `POST /api/mcp` on the web app with the personal token in an Authorization
@@ -18,7 +18,7 @@
  *   HOWLX_URL     e.g. http://localhost:5029
  *   HOWLX_TOKEN   a token minted in the app under Ver perfil
  *
- * Claude Desktop / Claude Code config:
+ * In the client's MCP configuration:
  *
  *   {
  *     "mcpServers": {

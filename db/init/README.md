@@ -8,8 +8,9 @@ the database volume and everything in it):
 docker compose down -v && docker compose up -d
 ```
 
-All of them except `01-schema.sql` are idempotent, so any of those can be
-replayed by hand:
+All of them except `01-schema.sql` are idempotent (replaying `02` to `09` twice
+over a freshly seeded database changes none of the seeded row counts), so any of
+those can be replayed by hand:
 
 ```bash
 docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sql
@@ -22,7 +23,7 @@ docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sq
 | File | What it does |
 |---|---|
 | `00-extensions.sql` | Enables pgvector |
-| `01-schema.sql` | Copy of the Prisma-generated `web/init.sql` |
+| `01-schema.sql` | The base schema, as Prisma generated it |
 | `02-seed-demo.sql` | The demo login and reference companies/clients |
 | `03-schema-drift.sql` | Reconciles `calls` with `prisma/schema.prisma` |
 | `04-missing-objects.sql` | The three objects that were missing from the repo |
@@ -30,7 +31,7 @@ docker compose exec -T db psql -U howlx -d howlx < db/init/04-missing-objects.sq
 | `06-call-notes.sql` | `call_note`: notes on a call, optionally pinned to a moment |
 | `07-prompt-rubric.sql` | `prompt_rubric`: versions of the scoring rubric |
 | `08-api-tokens.sql` | `api_token`: personal API tokens (only the SHA-256 is stored) |
-| `09-ai-settings.sql` | `ai_settings`: the AI configuration the admin page saves |
+| `09-ai-settings.sql` | `ai_settings`: the AI configuration the admin page saves. Its API keys are kept per provider and encrypted when the API runs with `HOWLX_SECRET_KEY` ([api/Readme.md](../../api/Readme.md#keys-entered-on-the-settings-page)) |
 
 ## Demo login
 
@@ -66,8 +67,8 @@ harder to undo than leaving it, but nothing reads it any more.
 
 ## Schema drift
 
-`03-schema-drift.sql` fixes where `web/init.sql` had fallen behind
-`prisma/schema.prisma` — `calls.name` and `calls.diarized_transcript` were
+`03-schema-drift.sql` fixes where that dumped schema had fallen behind
+`web/prisma/schema.prisma` — `calls.name` and `calls.diarized_transcript` were
 missing, and `calls.risk_words` was `TEXT` where Prisma expects `String[]`.
 Prisma is the source of truth because it is what the running code is generated
 against.

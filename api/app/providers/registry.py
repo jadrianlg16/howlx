@@ -10,8 +10,8 @@ description of a provider could drift from what it actually did.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, Type
 
 from .anthropic import ClaudeProvider
 from .base import (
@@ -33,7 +33,7 @@ class ProviderSpec:
     """Everything the settings UI needs to describe one provider."""
 
     kind: ProviderKind
-    implementation: Type[AIProvider]
+    implementation: type[AIProvider]
     label: str
     #: Shown under the provider picker.
     description: str
@@ -57,6 +57,10 @@ class ProviderSpec:
     #: Note rendered under the base-URL field. Where a wrong-but-plausible URL
     #: is the likeliest mistake, saying so beats a blank box.
     base_url_hint_note: str = ""
+    #: Whether the implementation ever sends an API key. False only where there
+    #: is nothing to send it in (Ollama), so a key submitted for it can be
+    #: ignored rather than refused.
+    uses_api_key: bool = True
 
     @property
     def capabilities(self) -> Capabilities:
@@ -149,6 +153,7 @@ _REGISTRY: Mapping[ProviderKind, ProviderSpec] = {
         default_model="",
         models=(),
         requires_api_key=False,
+        uses_api_key=False,
         accepts_base_url=True,
         base_url_hint_note=(
             "Pre-filled with the address that works from wherever HOWLX is "
@@ -226,6 +231,10 @@ def describe_providers() -> list[dict[str, object]]:
             # on ProviderSpec.models.
             "models": list(spec.models),
             "requires_api_key": spec.requires_api_key,
+            # Whether a key can be sent at all. A provider that takes one but
+            # does not require it (Custom, LM Studio) wants an optional field;
+            # Ollama never sends one.
+            "uses_api_key": spec.uses_api_key,
             "accepts_base_url": spec.accepts_base_url,
             "default_base_url": spec.default_base_url,
             "base_url_note": spec.base_url_hint_note,

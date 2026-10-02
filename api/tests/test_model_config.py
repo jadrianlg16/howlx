@@ -90,7 +90,11 @@ TAGS_BODY = {
         {
             "name": "llama3.1:8b",
             "size": 4920753328,
-            "details": {"family": "llama", "parameter_size": "8.0B", "quantization_level": "Q4_K_M"},
+            "details": {
+                "family": "llama",
+                "parameter_size": "8.0B",
+                "quantization_level": "Q4_K_M",
+            },
             "capabilities": ["completion", "tools"],
         },
     ]
@@ -172,9 +176,7 @@ class TestContextWindow:
         assert "num_ctx" not in OllamaProvider(ollama_cfg())._options(None)
 
     def test_settings_carry_it_into_the_provider_config(self):
-        settings = RuntimeSettings(
-            ai_provider="ollama", llm_model="qwen3:30b", context_window=8192
-        )
+        settings = RuntimeSettings(ai_provider="ollama", llm_model="qwen3:30b", context_window=8192)
         assert settings.to_provider_config().context_window == 8192
 
     def test_zero_means_the_backend_default(self):
@@ -262,6 +264,22 @@ class TestRegistryNoLongerLies:
         for provider in describe_providers():
             assert isinstance(provider["supports_model_discovery"], bool)
             assert "default_base_url" in provider
+
+
+class TestKeyFieldsPerProvider:
+    def test_the_catalogue_says_which_providers_can_take_a_key(self):
+        described = {p["id"]: p for p in describe_providers()}
+        assert {k for k, p in described.items() if p["uses_api_key"]} == {
+            "google",
+            "openai",
+            "claude",
+            "lm_studio",
+            "custom",
+        }
+        # Optional, not required: these can be keyless, so the page should
+        # offer the field without demanding it.
+        assert described["custom"]["requires_api_key"] is False
+        assert described["lm_studio"]["requires_api_key"] is False
 
 
 class TestBaseUrlHintsPerProvider:

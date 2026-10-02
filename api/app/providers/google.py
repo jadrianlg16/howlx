@@ -3,7 +3,7 @@
 The default backend for HOWLX, and the only one that both transcribes audio and
 generates the analysis, so the whole pipeline can run on a single free API key.
 
-Two properties of the ``google.generativeai`` SDK shape this adapter:
+Three properties of the ``google.generativeai`` SDK shape this adapter:
 
 * **It is synchronous.** Every call is wrapped in :func:`run_blocking` so a
   completion doesn't stall the event loop. With one uvicorn worker — which is
@@ -24,7 +24,8 @@ import asyncio
 import logging
 import random
 import re
-from typing import Any, Awaitable, Callable, Sequence, TypeVar
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any, TypeVar
 
 import google.generativeai as genai
 from google.generativeai import GenerationConfig
@@ -58,6 +59,10 @@ _RETRYABLE_STATUS = (429, 500, 502, 503, 504)
 #: backoff either gives up too early or sleeps far longer than needed.
 _RETRY_HINT = re.compile(r"retry in ([0-9]+(?:\.[0-9]+)?)s", re.IGNORECASE)
 
+#: Deadline for listing models, which backs a button someone is waiting on.
+#: The same as the REST providers' discovery requests.
+_DISCOVERY_TIMEOUT = 20.0
+
 #: Never sleep longer than this for a single attempt, however large the hint.
 #: A free-tier daily quota reports a delay measured in hours; waiting is not a
 #: recovery, it is a hang.
@@ -84,7 +89,7 @@ def _retry_delay(exc: Exception, attempt: int) -> float:
     return min((2**attempt) + random.uniform(0, 0.5), _MAX_BACKOFF_SECONDS)
 
 
-async def _with_retries(
+async def _with_retries[T](
     operation: Callable[[], Awaitable[T]],
     *,
     attempts: int,
@@ -104,7 +109,7 @@ async def _with_retries(
     for attempt in range(attempts + 1):
         try:
             return await operation()
-        except Exception as exc:  # noqa: BLE001 - re-raised below if not retryable
+        except Exception as exc:
             status = _status_of(exc)
             if status not in _RETRYABLE_STATUS or attempt == attempts:
                 raise
@@ -112,7 +117,11 @@ async def _with_retries(
             delay = _retry_delay(exc, attempt)
             logger.warning(
                 "Gemini %s failed with %s; retrying in %.1fs (attempt %d/%d)",
-                what, status, delay, attempt + 1, attempts,
+                what,
+                status,
+                delay,
+                attempt + 1,
+                attempts,
             )
             await asyncio.sleep(delay)
 
@@ -179,6 +188,16 @@ class GoogleProvider(AIProvider):
             ),
         )
 
+    def _request_options(self, timeout_seconds: float | None = None) -> dict[str, float]:
+        """Per-call options for ``generate_content``: a deadline.
+
+        Without one the SDK applies its own default of 600 seconds, so a
+        request the backend never answers held a worker thread, and the
+        caller, for ten minutes. A timeout surfaces as a 504, which
+        :func:`_with_retries` treats as transient.
+        """
+        return {"timeout": timeout_seconds or self.config.timeout_seconds}
+
     def _finish_reason(self, response: Any) -> str | None:
         """Name of the first candidate's finish reason, if the SDK exposes one."""
         candidates = getattr(response, "candidates", None) or []
@@ -238,7 +257,9 @@ class GoogleProvider(AIProvider):
         )
         try:
             response = await _with_retries(
-                lambda: run_blocking(model.generate_content, prompt),
+                lambda: run_blocking(
+                    model.generate_content, prompt, request_options=self._request_options()
+                ),
                 attempts=self.config.max_retries,
                 what="text generation",
             )
@@ -268,9 +289,9 @@ class GoogleProvider(AIProvider):
         # prompts arrived as though Gemini had produced them itself — the model
         # was reading its own instructions as prior output rather than as
         # direction, which is exactly as unreliable as it sounds.
-        system_prompt = "\n\n".join(
-            m.content for m in messages if m.role is Role.SYSTEM
-        ).strip() or None
+        system_prompt = (
+            "\n\n".join(m.content for m in messages if m.role is Role.SYSTEM).strip() or None
+        )
 
         history = [
             {"role": "model" if m.role is Role.ASSISTANT else "user", "parts": [m.content]}
@@ -292,7 +313,9 @@ class GoogleProvider(AIProvider):
         )
         try:
             response = await _with_retries(
-                lambda: run_blocking(model.generate_content, history),
+                lambda: run_blocking(
+                    model.generate_content, history, request_options=self._request_options()
+                ),
                 attempts=self.config.max_retries,
                 what="chat generation",
             )
@@ -316,9 +339,16 @@ class GoogleProvider(AIProvider):
         """
         await self._configured()
         try:
-            listing = await run_blocking(genai.list_models)
-            entries = list(listing)
-        except Exception as exc:  # noqa: BLE001 — SDK raises google.api_core types
+            # genai.list_models is a generator: calling it fetches nothing, and
+            # the pages arrive while it is iterated. So the iteration is what
+            # has to happen on the worker thread, or the requests run on the
+            # event loop and stall the whole service until Google answers.
+            entries = await run_blocking(
+                lambda: list(
+                    genai.list_models(request_options=self._request_options(_DISCOVERY_TIMEOUT))
+                )
+            )
+        except Exception as exc:
             raise ProviderError(
                 f"Could not list models: {exc}", provider=self.name, model=self.model
             ) from exc
@@ -376,7 +406,9 @@ class GoogleProvider(AIProvider):
                 lambda: run_blocking(
                     model.generate_content,
                     parts,
-                    request_options={"timeout": self.transcription_timeout_seconds},
+                    request_options=self._request_options(
+                        max(self.transcription_timeout_seconds, self.config.timeout_seconds)
+                    ),
                 ),
                 attempts=self.config.max_retries,
                 what="audio transcription",

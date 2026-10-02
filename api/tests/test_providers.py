@@ -7,6 +7,8 @@ nowhere, and three copies of the same OpenAI client drifting apart.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 
 from app.providers import (
@@ -48,12 +50,16 @@ class TestOpenAICompatiblePayload:
 
     def test_max_tokens_comes_from_config_not_a_literal(self):
         provider = OpenAICompatibleProvider(cfg(max_tokens=123))
-        payload = provider._build_payload([Message(Role.USER, "x")], temperature=None, json_mode=False)
+        payload = provider._build_payload(
+            [Message(Role.USER, "x")], temperature=None, json_mode=False
+        )
         assert payload["max_tokens"] == 123
 
     def test_temperature_override_wins(self):
         provider = OpenAICompatibleProvider(cfg(temperature=0.1))
-        payload = provider._build_payload([Message(Role.USER, "x")], temperature=0.9, json_mode=False)
+        payload = provider._build_payload(
+            [Message(Role.USER, "x")], temperature=0.9, json_mode=False
+        )
         assert payload["temperature"] == 0.9
 
     def test_json_mode_only_when_backend_supports_it(self):
@@ -70,45 +76,208 @@ class TestOpenAICompatiblePayload:
         )
 
 
+class FakeGeminiModel:
+    """Stands in for ``genai.GenerativeModel``: records each call, answers "ok"."""
+
+    #: Every instance, newest last; reset by the ``gemini`` fixture.
+    built: ClassVar[list[FakeGeminiModel]] = []
+
+    def __init__(self, model_name, system_instruction=None, generation_config=None):
+        self.model_name = model_name
+        self.system_instruction = system_instruction
+        self.generation_config = generation_config
+        self.calls: list[dict] = []
+        FakeGeminiModel.built.append(self)
+
+    def generate_content(self, contents, request_options=None):
+        self.calls.append({"contents": contents, "request_options": request_options})
+
+        class Response:
+            candidates: ClassVar[list] = []
+            text = "ok"
+
+        return Response()
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    """A real GoogleProvider whose SDK calls land in FakeGeminiModel."""
+    from app.providers import google as google_module
+    from app.providers.google import GoogleProvider
+
+    FakeGeminiModel.built = []
+    monkeypatch.setattr(google_module.genai, "GenerativeModel", FakeGeminiModel)
+    monkeypatch.setattr(google_module.genai, "configure", lambda **_: None)
+
+    def build(**kw):
+        return GoogleProvider(cfg(kind=ProviderKind.GOOGLE, **kw))
+
+    return build
+
+
+def last_call(model_list: list) -> dict:
+    return model_list[-1].calls[-1]
+
+
 class TestGoogleRoleMapping:
     """The regression that mattered most: system prompts arriving as model turns."""
 
-    def _history(self, messages):
-        # Mirrors GoogleProvider.generate_chat's mapping without touching the SDK.
-        system = "\n\n".join(m.content for m in messages if m.role is Role.SYSTEM).strip() or None
-        history = [
-            {"role": "model" if m.role is Role.ASSISTANT else "user", "parts": [m.content]}
-            for m in messages
-            if m.role is not Role.SYSTEM
-        ]
-        return system, history
+    async def test_system_is_hoisted_not_turned_into_a_model_turn(self, gemini):
+        await gemini().generate_chat([Message(Role.SYSTEM, "be terse"), Message(Role.USER, "hi")])
 
-    def test_system_is_hoisted_not_turned_into_a_model_turn(self):
-        system, history = self._history(
-            [Message(Role.SYSTEM, "be terse"), Message(Role.USER, "hi")]
-        )
-        assert system == "be terse"
-        assert history == [{"role": "user", "parts": ["hi"]}]
-        assert all(h["parts"] != ["be terse"] for h in history)
+        model = FakeGeminiModel.built[-1]
+        assert model.system_instruction == "be terse"
+        assert model.calls[-1]["contents"] == [{"role": "user", "parts": ["hi"]}]
 
-    def test_assistant_maps_to_model(self):
-        _, history = self._history([Message(Role.ASSISTANT, "prior"), Message(Role.USER, "next")])
-        assert [h["role"] for h in history] == ["model", "user"]
+    async def test_assistant_maps_to_model(self, gemini):
+        await gemini().generate_chat([Message(Role.ASSISTANT, "prior"), Message(Role.USER, "next")])
+
+        history = last_call(FakeGeminiModel.built)["contents"]
+        assert [turn["role"] for turn in history] == ["model", "user"]
+
+
+class TestGoogleTimeouts:
+    """Gemini calls go through the SDK, not HttpTransport, so the deadline has
+    to be passed on every call. Text and chat used to pass none, and fell back
+    to the SDK's own 600-second default."""
+
+    async def test_text_generation_carries_the_configured_timeout(self, gemini):
+        await gemini(timeout_seconds=12.5).generate_text("hola")
+        assert last_call(FakeGeminiModel.built)["request_options"] == {"timeout": 12.5}
+
+    async def test_chat_carries_the_configured_timeout(self, gemini):
+        await gemini(timeout_seconds=7.0).generate_chat([Message(Role.USER, "hola")])
+        assert last_call(FakeGeminiModel.built)["request_options"] == {"timeout": 7.0}
+
+    async def test_the_default_applies_when_none_is_configured(self, gemini):
+        from app.providers import DEFAULT_TIMEOUT_SECONDS
+
+        await gemini().generate_text("hola")
+        assert last_call(FakeGeminiModel.built)["request_options"] == {
+            "timeout": DEFAULT_TIMEOUT_SECONDS
+        }
+
+    async def test_transcription_keeps_its_longer_deadline(self, gemini):
+        provider = gemini()
+        await provider.transcribe_audio(b"OggS", "audio/ogg")
+        assert last_call(FakeGeminiModel.built)["request_options"] == {
+            "timeout": provider.transcription_timeout_seconds
+        }
+
+    async def test_a_longer_configured_timeout_also_lifts_transcription(self, gemini):
+        await gemini(timeout_seconds=900.0).transcribe_audio(b"OggS", "audio/ogg")
+        assert last_call(FakeGeminiModel.built)["request_options"] == {"timeout": 900.0}
+
+
+class TestOpenAITranscriptionTimeout:
+    async def _sent_timeout(self, timeout_seconds: float) -> float:
+        from app.providers.openai_compatible import OpenAIProvider
+
+        provider = OpenAIProvider(cfg(timeout_seconds=timeout_seconds))
+        seen: dict[str, float] = {}
+
+        async def post_files(path, files, *, timeout_seconds=None):
+            seen["timeout"] = timeout_seconds
+            return {"segments": [{"text": "hola", "start": 0.0, "end": 1.0}]}
+
+        provider._transport.post_files = post_files
+        await provider.transcribe_audio(b"RIFF", "audio/wav")
+        return seen["timeout"]
+
+    async def test_transcription_keeps_its_longer_deadline(self):
+        assert await self._sent_timeout(60.0) == 300.0
+
+    async def test_a_longer_configured_timeout_also_lifts_transcription(self):
+        assert await self._sent_timeout(900.0) == 900.0
+
+
+class TestGoogleModelDiscovery:
+    async def test_the_listing_is_fetched_off_the_event_loop_with_a_deadline(
+        self, gemini, monkeypatch
+    ):
+        """genai.list_models is a generator, so iterating it is what makes the
+        requests. Iterated on the event loop, it stalled the single worker."""
+        import threading
+
+        from app.providers import google as google_module
+
+        seen: dict = {}
+
+        def list_models(*, request_options=None):
+            seen["thread"] = threading.get_ident()
+            seen["request_options"] = request_options
+
+            class Entry:
+                name = "models/gemini-2.5-flash"
+                display_name = "Gemini 2.5 Flash"
+                supported_generation_methods = ("generateContent",)
+                input_token_limit = 1_048_576
+
+            yield Entry()
+
+        monkeypatch.setattr(google_module.genai, "list_models", list_models)
+
+        models = await gemini().list_models()
+
+        assert [m.id for m in models] == ["gemini-2.5-flash"]
+        assert seen["thread"] != threading.get_ident()
+        assert seen["request_options"] == {"timeout": google_module._DISCOVERY_TIMEOUT}
+
+
+class TestRequestTimeoutSetting:
+    def test_the_environment_sets_the_timeout_for_every_request(self, monkeypatch):
+        from app.config import Environment, SettingsStore
+
+        monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", "90")
+        store = SettingsStore(Environment())
+
+        assert store.provider_config().timeout_seconds == 90.0
+        assert store.transcription_config().timeout_seconds == 90.0
+
+    @pytest.mark.parametrize("raw", ["", "abc", "0", "-5"])
+    def test_an_unusable_value_falls_back_to_the_default(self, monkeypatch, raw):
+        from app.config import Environment
+        from app.providers import DEFAULT_TIMEOUT_SECONDS
+
+        monkeypatch.setenv("AI_REQUEST_TIMEOUT_SECONDS", raw)
+        assert Environment().request_timeout_seconds == DEFAULT_TIMEOUT_SECONDS
 
 
 class TestClaudeTurnOrder:
-    def test_leading_assistant_turn_is_dropped(self):
+    """The Messages API rejects a conversation that opens with an assistant turn."""
+
+    @staticmethod
+    def _provider_capturing(sent: list[dict]):
         from app.providers.anthropic import ClaudeProvider
 
         provider = ClaudeProvider(cfg(kind=ProviderKind.CLAUDE))
-        turns = [
-            {"role": "assistant" if m.role is Role.ASSISTANT else "user", "content": m.content}
-            for m in [Message(Role.ASSISTANT, "hello"), Message(Role.USER, "hi")]
-        ]
-        # The Messages API rejects a conversation opening with assistant.
-        if turns[0]["role"] == "assistant":
-            turns = turns[1:]
-        assert turns[0]["role"] == "user"
+
+        async def complete(payload):
+            sent.append(payload)
+            return "ok"
+
+        provider._complete = complete
+        return provider
+
+    async def test_leading_assistant_turn_is_dropped(self):
+        sent: list[dict] = []
+        provider = self._provider_capturing(sent)
+
+        await provider.generate_chat(
+            [
+                Message(Role.SYSTEM, "sys"),
+                Message(Role.ASSISTANT, "hello"),
+                Message(Role.USER, "hi"),
+            ]
+        )
+
+        assert [turn["role"] for turn in sent[0]["messages"]] == ["user"]
+        assert sent[0]["system"] == "sys"
+
+    async def test_only_assistant_turns_is_an_error(self):
+        provider = self._provider_capturing([])
+        with pytest.raises(ProviderError):
+            await provider.generate_chat([Message(Role.ASSISTANT, "hello")])
 
 
 class TestRegistry:
@@ -120,7 +289,8 @@ class TestRegistry:
         # The UI must not be able to advertise a capability the class lacks.
         for spec in (get_spec(p) for p in ProviderKind):
             described = next(d for d in describe_providers() if d["id"] == spec.kind.value)
-            assert described["supports_audio"] == spec.implementation.capabilities.audio_transcription
+            capabilities = spec.implementation.capabilities
+            assert described["supports_audio"] == capabilities.audio_transcription
 
     def test_unknown_provider_is_rejected(self):
         with pytest.raises(ProviderError):
@@ -341,7 +511,7 @@ class TestTranscriptionOutputCeiling:
             finish_reason = Reason()
 
         class Response:
-            candidates = [Candidate()]
+            candidates: ClassVar[list] = [Candidate()]
             # A truncated response still carries text, which is exactly why
             # this used to sail through and die further down as a JSON error.
             text = '[{"speaker": "Agent", "text": "half a transcr'
@@ -359,7 +529,7 @@ class TestTranscriptionOutputCeiling:
             finish_reason = Reason()
 
         class Response:
-            candidates = [Candidate()]
+            candidates: ClassVar[list] = [Candidate()]
             text = "done"
 
         assert self._provider()._text_of(Response()) == "done"

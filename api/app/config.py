@@ -18,7 +18,8 @@ a model name only that host has. Measured: configure Ollama, save,
 ``docker restart`` the API, and the service came back on Gemini with a null
 base URL, silently. The environment still supplies the defaults for a first
 start and still supplies API keys; the stored row now wins over them once an
-operator has saved anything.
+operator has saved anything. Keys are kept per provider and endpoint, never
+shared between them: see :mod:`app.credentials`.
 
 The mutable state is wrapped in :class:`SettingsStore` rather than left as a
 module-level global. The old code mutated a bare module variable from a request
@@ -35,25 +36,21 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from . import credentials
+from .credentials import KEY_SENTINELS, KeyRing, Slot, mask, slot_for
 from .providers import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
+    DEFAULT_TIMEOUT_SECONDS,
     ProviderConfig,
     ProviderError,
     ProviderKind,
     get_spec,
 )
+from .storage import ai_settings
+from .storage.encryption import SecretBox
 
 logger = logging.getLogger(__name__)
-
-
-#: Values the admin page has historically sent to mean "this backend needs no
-#: key". Read as absent rather than stored, because storing one destroys a real
-#: key: selecting Ollama wrote the literal string ``not-needed`` over the saved
-#: GEMINI_API_KEY, and because that string is truthy it also beat the
-#: environment fallback — so switching back to Gemini failed authentication
-#: until the process was restarted.
-KEY_SENTINELS = frozenset({"not-needed", "not needed", "none", "n/a"})
 
 
 class TranscriptionEngine(str, Enum):
@@ -73,6 +70,11 @@ class RuntimeSettings(BaseModel):
 
     Field names are the public API of ``GET``/``POST /settings`` and are read
     directly by ``AIProviderSettings.tsx`` — renaming one breaks the admin page.
+
+    ``api_key`` and ``transcription_api_key`` are only what crosses the wire:
+    what the form submitted, or, in the live settings, the key resolved for the
+    selected backend. They are never stored as such; the keys themselves live
+    in a :class:`~app.credentials.KeyRing`, one per provider and endpoint.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -147,7 +149,12 @@ class RuntimeSettings(BaseModel):
             raise ValueError(str(exc)) from exc
         return value
 
-    def to_provider_config(self, *, fallback_api_key: str = "") -> ProviderConfig:
+    def to_provider_config(
+        self,
+        *,
+        fallback_api_key: str = "",
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> ProviderConfig:
         """Build the immutable config a provider is constructed from.
 
         ``fallback_api_key`` lets the environment supply GEMINI_API_KEY without
@@ -161,6 +168,7 @@ class RuntimeSettings(BaseModel):
             temperature=self.temperature,
             max_tokens=self.max_tokens,
             context_window=self.context_window or None,
+            timeout_seconds=timeout_seconds,
         )
 
     @property
@@ -174,14 +182,21 @@ class RuntimeSettings(BaseModel):
     def uses_separate_transcription_provider(self) -> bool:
         return bool(self.transcription_provider)
 
-    def to_transcription_config(self, *, fallback_api_key: str = "") -> ProviderConfig:
+    def to_transcription_config(
+        self,
+        *,
+        fallback_api_key: str = "",
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> ProviderConfig:
         """The config for the transcription backend.
 
         Returns the analysis config unchanged when no separate backend is
         configured, so one provider serving both stays the default.
         """
         if not self.transcription_provider:
-            return self.to_provider_config(fallback_api_key=fallback_api_key)
+            return self.to_provider_config(
+                fallback_api_key=fallback_api_key, timeout_seconds=timeout_seconds
+            )
 
         return ProviderConfig(
             kind=ProviderKind(self.transcription_provider),
@@ -195,20 +210,16 @@ class RuntimeSettings(BaseModel):
             base_url=self.transcription_base_url,
             temperature=0.0,
             max_tokens=self.max_tokens,
+            timeout_seconds=timeout_seconds,
         )
 
-    def masked(self) -> "RuntimeSettings":
+    def masked(self) -> RuntimeSettings:
         """A copy safe to return over HTTP.
 
         ``GET /settings`` used to return the API key in full, unauthenticated.
         Anyone who could reach the service could read the credential straight
         out of the response.
         """
-        def mask(secret: str) -> str:
-            tail = secret[-4:] if len(secret) > 4 else ""
-            # ASCII, not a bullet: the masked value round-trips through the
-            # admin form and non-UTF-8 clients mangled the multi-byte character.
-            return f"{'*' * 8}{tail}"
 
         updates: dict[str, str] = {}
         if self.api_key:
@@ -222,6 +233,24 @@ class RuntimeSettings(BaseModel):
         return self.model_copy(update=updates) if updates else self
 
 
+def _positive_float(name: str, default: float) -> float:
+    """Read a positive number from the environment, or fall back with a warning.
+
+    A typo in an optional tuning variable should not stop the service starting.
+    """
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        value = 0.0
+    if value <= 0:
+        logger.warning("%s=%r is not a positive number; using %s", name, raw, default)
+        return default
+    return value
+
+
 class Environment:
     """Process-level configuration, read once at import."""
 
@@ -229,28 +258,47 @@ class Environment:
         self.gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
         self.openai_api_key = os.getenv("OPENAI_API_KEY", "").strip()
 
-        #: When set, mutating settings requires this bearer token. When unset,
-        #: the endpoints stay open — the service is not published to the host,
-        #: only reachable through the web app's /backend/* rewrite — but a
-        #: warning is logged at startup so the exposure is never a surprise.
+        #: When set, the endpoints that change the AI settings or the scoring
+        #: rubric require this bearer token. When unset they stay open — the
+        #: service is not published to the host, and the web app forwards them
+        #: only to administrators — but startup logs which endpoints are open,
+        #: so the exposure is never a surprise.
         self.admin_token = os.getenv("HOWLX_ADMIN_TOKEN", "").strip()
+
+        #: Encrypts the API keys saved from the settings page before they are
+        #: stored. Optional: unset, they are stored as entered and startup
+        #: says so. See app/storage/encryption.py.
+        self.secret_key = os.getenv("HOWLX_SECRET_KEY", "").strip()
 
         self.log_level = os.getenv("LOG_LEVEL", "INFO").upper()
 
-    def default_api_key_for(self, provider: str) -> str:
-        """The environment-supplied key for a provider, if there is one."""
+        #: Per-request ceiling for model calls, in seconds. Transcription keeps
+        #: its own longer one; model discovery keeps its own shorter one.
+        self.request_timeout_seconds = _positive_float(
+            "AI_REQUEST_TIMEOUT_SECONDS", DEFAULT_TIMEOUT_SECONDS
+        )
+
+    def keys(self) -> dict[Slot, str]:
+        """The environment's keys, each for the one backend it is meant for.
+
+        ``OPENAI_API_KEY`` belongs to OpenAI at its own address. An
+        OpenAI-compatible server elsewhere, a self-hosted Whisper included, has
+        to be given its own key.
+        """
         return {
-            ProviderKind.GOOGLE.value: self.gemini_api_key,
-            ProviderKind.OPENAI.value: self.openai_api_key,
-        }.get(provider, "")
+            slot_for(ProviderKind.GOOGLE.value, None): self.gemini_api_key,
+            slot_for(ProviderKind.OPENAI.value, None): self.openai_api_key,
+        }
 
 
 class SettingsStore:
-    """Holds the live :class:`RuntimeSettings` behind an explicit accessor."""
+    """Holds the live :class:`RuntimeSettings` and the saved keys behind them."""
 
     def __init__(self, environment: Environment) -> None:
         self._environment = environment
-        self._settings = RuntimeSettings(api_key=environment.gemini_api_key)
+        self._box = SecretBox.from_secret(environment.secret_key)
+        self._keys = KeyRing(environment=environment.keys())
+        self._settings = self._with_live_keys(RuntimeSettings())
         #: False until :meth:`restore` has run, so the settings endpoint can
         #: tell the operator their configuration is live-but-not-durable rather
         #: than letting them find out at the next restart.
@@ -260,6 +308,29 @@ class SettingsStore:
     def current(self) -> RuntimeSettings:
         return self._settings
 
+    @property
+    def encrypts_keys(self) -> bool:
+        """Whether saved API keys are encrypted at rest."""
+        return self._box is not None
+
+    @property
+    def keys(self) -> KeyRing:
+        return self._keys
+
+    def _with_live_keys(self, settings: RuntimeSettings) -> RuntimeSettings:
+        """*settings* carrying the keys resolved for the backends they select."""
+        analysis = self._keys.key_for(slot_for(settings.ai_provider, settings.base_url))
+        transcription = (
+            self._keys.key_for(
+                slot_for(settings.transcription_provider, settings.transcription_base_url)
+            )
+            if settings.transcription_provider
+            else ""
+        )
+        return settings.model_copy(
+            update={"api_key": analysis, "transcription_api_key": transcription}
+        )
+
     async def restore(self) -> bool:
         """Load the stored configuration over the environment defaults.
 
@@ -267,46 +338,93 @@ class SettingsStore:
         provider id removed from the registry, say — is discarded with a
         warning rather than crashing the service: an unusable configuration
         should degrade to the defaults, which at least start.
+
+        A row in the single-key layout, or one holding plaintext keys while a
+        secret is configured, is rewritten in place: the stored row, never the
+        live settings, so a key from the environment is not copied into it.
         """
-        # Imported here, not at module scope: `storage` imports `providers`,
-        # and `providers` is imported by this module. A top-level import closes
-        # that loop and neither package can be loaded.
-        from .storage import ai_settings
+        stored = await ai_settings.load()
+        self.persistence_available = stored.readable
 
-        readable, stored = await ai_settings.load()
-        self.persistence_available = readable
-
-        if stored is None:
+        if stored.payload is None:
             # No row is not a failure — it only means nobody has saved yet.
             return False
 
+        decoded = credentials.decode(stored.payload, self._box)
         try:
-            settings = RuntimeSettings.model_validate(stored)
+            settings = RuntimeSettings.model_validate(decoded.settings)
         except Exception as exc:  # noqa: BLE001 — a bad row must not stop start-up
             logger.warning("Stored AI settings are not valid, ignoring them: %s", exc)
             return False
 
-        # An empty stored key falls back to the environment, so removing
-        # GEMINI_API_KEY from a saved row does not lock the operator out of a
-        # deployment whose key comes from the environment.
-        if not settings.api_key:
-            settings = settings.model_copy(update={"api_key": self._environment.gemini_api_key})
-
-        self._settings = settings
+        self._keys.saved = dict(decoded.saved)
+        self._keys.unreadable = dict(decoded.unreadable)
+        self._settings = self._with_live_keys(settings)
         logger.info(
             "Restored saved AI configuration: %s / %s",
             settings.ai_provider,
             settings.llm_model or "(no model set)",
         )
+
+        if decoded.needs_rewrite and await ai_settings.save(
+            credentials.encode(decoded.settings, self._keys, self._box)
+        ):
+            logger.info(
+                "Rewrote the stored AI settings: keys stored per provider%s",
+                ", encrypted" if self._box else "",
+            )
         return True
 
     async def persist(self) -> bool:
         """Write the live configuration. Returns whether it will survive a restart."""
-        from .storage import ai_settings
-
-        saved = await ai_settings.save(self._settings.model_dump(mode="json"))
+        payload = credentials.encode(self._settings.model_dump(mode="json"), self._keys, self._box)
+        saved = await ai_settings.save(payload)
         self.persistence_available = saved
         return saved
+
+    def resolve_key(self, provider: str, base_url: str | None, submitted: str | None) -> str:
+        """The key to use for a backend, from what a form submitted for it.
+
+        Read-only: a new key submitted here is used, not saved. Raises
+        :class:`~app.credentials.KeyNotAvailable` for a masked key that is not
+        the one saved for this backend.
+        """
+        key, _ = self._keys.resolve(slot_for(provider, base_url), submitted)
+        return key
+
+    def resolve_submission(
+        self, submitted: RuntimeSettings
+    ) -> tuple[RuntimeSettings, dict[Slot, str]]:
+        """``(settings to apply, new keys to save)`` for a submitted form.
+
+        Each key is resolved for the backend the form selects, never for the
+        one previously selected. Nothing is saved yet: the caller applies the
+        result with :meth:`apply` once the configuration has been accepted.
+        """
+        new_keys: dict[Slot, str] = {}
+
+        slot = slot_for(submitted.ai_provider, submitted.base_url)
+        analysis, new = self._keys.resolve(slot, submitted.api_key)
+        if new:
+            new_keys[slot] = new
+
+        transcription = ""
+        if submitted.transcription_provider:
+            slot = slot_for(submitted.transcription_provider, submitted.transcription_base_url)
+            transcription, new = self._keys.resolve(slot, submitted.transcription_api_key)
+            if new:
+                new_keys[slot] = new
+
+        settings = submitted.model_copy(
+            update={"api_key": analysis, "transcription_api_key": transcription}
+        )
+        return settings, new_keys
+
+    def apply(self, settings: RuntimeSettings, new_keys: dict[Slot, str]) -> RuntimeSettings:
+        """Save *new_keys* and make *settings* live."""
+        for slot, key in new_keys.items():
+            self._keys.remember(slot, key)
+        return self.replace(self._with_live_keys(settings))
 
     def replace(self, settings: RuntimeSettings) -> RuntimeSettings:
         """Swap in a new configuration.
@@ -319,21 +437,23 @@ class SettingsStore:
         if previous.ai_provider != settings.ai_provider or previous.llm_model != settings.llm_model:
             logger.info(
                 "AI configuration changed: %s/%s -> %s/%s",
-                previous.ai_provider, previous.llm_model,
-                settings.ai_provider, settings.llm_model,
+                previous.ai_provider,
+                previous.llm_model,
+                settings.ai_provider,
+                settings.llm_model,
             )
         return self._settings
 
     def provider_config(self) -> ProviderConfig:
+        """Config for the analysis provider, as the live settings describe it."""
         return self._settings.to_provider_config(
-            fallback_api_key=self._environment.default_api_key_for(self._settings.ai_provider)
+            timeout_seconds=self._environment.request_timeout_seconds,
         )
 
     def transcription_config(self) -> ProviderConfig:
         """Config for the transcription backend, which may be a different one."""
-        provider = self._settings.transcription_provider or self._settings.ai_provider
         return self._settings.to_transcription_config(
-            fallback_api_key=self._environment.default_api_key_for(provider)
+            timeout_seconds=self._environment.request_timeout_seconds,
         )
 
 

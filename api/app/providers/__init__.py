@@ -6,7 +6,7 @@ classes are an implementation detail and the set of them changes.
     from app.providers import ProviderConfig, ProviderKind, create_provider
 
     provider = create_provider(
-        ProviderConfig(kind=ProviderKind.GOOGLE, model="gemini-2.0-flash", api_key=key)
+        ProviderConfig(kind=ProviderKind.GOOGLE, model="gemini-2.5-flash", api_key=key)
     )
     report = await provider.generate_text(prompt, json_mode=True)
 """
@@ -14,6 +14,7 @@ classes are an implementation detail and the set of them changes.
 from .base import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_TEMPERATURE,
+    DEFAULT_TIMEOUT_SECONDS,
     AIProvider,
     Capabilities,
     Message,
@@ -34,10 +35,11 @@ from .registry import (
 )
 
 __all__ = [
-    "AIProvider",
-    "Capabilities",
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_TEMPERATURE",
+    "DEFAULT_TIMEOUT_SECONDS",
+    "AIProvider",
+    "Capabilities",
     "Message",
     "ModelInfo",
     "ProviderConfig",

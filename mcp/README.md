@@ -23,10 +23,10 @@ a second thing to get wrong.
 1. In the app, open **Ver perfil** and create a token under *Tokens de API*.
    It is shown once — only its SHA-256 is stored.
 
-2. Install:
+2. Install (Node.js 18 or later):
 
    ```bash
-   cd mcp && npm install
+   cd mcp && npm ci
    ```
 
 3. Add it to your assistant's MCP configuration:
@@ -84,3 +84,13 @@ Verified against a token belonging to a consultant who owns no calls:
 ```
 
 Revocation takes effect on the next request; there is no cache to wait out.
+
+## Checks
+
+```bash
+npm run check    # parses src/server.js
+npm audit
+```
+
+The server has no test suite of its own. Each tool is a thin call to
+`/api/mcp`, and the rules it relies on live in the web app.

@@ -23,9 +23,10 @@ import asyncio
 import functools
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Sequence, TypeVar
+from typing import Any, TypeVar
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,11 @@ DEFAULT_TRANSCRIPTION_MAX_TOKENS = 32_000
 #: Low by design: every prompt in this app asks for structured extraction, not
 #: prose, so determinism matters more than variety.
 DEFAULT_TEMPERATURE = 0.1
+
+#: Per-request ceiling for a completion, in seconds. Generous for a chat turn
+#: and enough for a report on a long call; overridable with the
+#: AI_REQUEST_TIMEOUT_SECONDS environment variable (see ``config.py``).
+DEFAULT_TIMEOUT_SECONDS = 60.0
 
 
 class ProviderKind(str, Enum):
@@ -89,7 +95,7 @@ class Message:
     content: str
 
     @classmethod
-    def from_dict(cls, raw: dict[str, str]) -> "Message":
+    def from_dict(cls, raw: dict[str, str]) -> Message:
         """Build from the loose ``{"role": ..., "content": ...}`` dicts that
         arrive over HTTP, defaulting unknown roles to ``user``.
 
@@ -226,9 +232,10 @@ class ProviderConfig:
     #: anywhere — the single most likely reason a local model produces a
     #: plausible report about the wrong thing.
     context_window: int | None = None
-    #: Per-request ceiling. Transcription overrides this — audio uploads are
-    #: minutes long and legitimately slow.
-    timeout_seconds: float = 60.0
+    #: Per-request ceiling, honoured by every provider. Transcription uses a
+    #: longer one of its own: audio uploads are minutes long and legitimately
+    #: slow.
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     #: Retries for transient failures (429, 5xx, connection resets). The
     #: original code had none, so a single rate-limit blip surfaced as a failed
     #: analysis.
@@ -272,7 +279,7 @@ class UnsupportedCapabilityError(ProviderError):
     """The provider was asked for something it does not support."""
 
 
-async def run_blocking(func: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
+async def run_blocking[T](func: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
     """Run a synchronous SDK call on a worker thread.
 
     Some vendor SDKs (notably ``google.generativeai``) expose only blocking
@@ -387,7 +394,7 @@ class AIProvider(ABC):
         """
         return await self.generate_text("Reply with the single word: OK", temperature=0.0)
 
-    async def aclose(self) -> None:
+    async def aclose(self) -> None:  # noqa: B027 - an optional hook, not an abstract one
         """Release any long-lived resources (HTTP pools, sessions)."""
 
     def _resolved_temperature(self, override: float | None) -> float:

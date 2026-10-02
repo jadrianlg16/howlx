@@ -16,15 +16,16 @@ are running fine elsewhere.
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import environment, settings_store
+from .dependencies import admin_gated_routes
 from .providers import get_spec
-from .routers import analysis, chat, generate, guide, health, pages, rag, rubric, settings
+from .routers import analysis, chat, generate, guide, health, rag, rubric, settings
 from .services import embeddings
 from .storage import db, transcripts
 
@@ -33,6 +34,11 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+#: Every router the service mounts, in registration order.
+ROUTERS = tuple(
+    module.router for module in (health, settings, rubric, analysis, chat, generate, rag, guide)
+)
 
 
 @asynccontextmanager
@@ -70,10 +76,20 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             "Transcription, analysis and RAG will fail until you do."
         )
     if not environment.admin_token:
+        gated = admin_gated_routes(ROUTERS)
         logger.warning(
-            "HOWLX_ADMIN_TOKEN is not set: /settings and /test_provider are unauthenticated. "
+            "HOWLX_ADMIN_TOKEN is not set, so %d endpoints that change the AI "
+            "configuration or the scoring rubric accept unauthenticated requests: %s. "
             "Acceptable while this service is unpublished and reached only through "
-            "the web app's /backend/* rewrite; set it before exposing the API directly."
+            "the web app; set it before exposing the API directly.",
+            len(gated),
+            ", ".join(gated),
+        )
+
+    if not settings_store.encrypts_keys:
+        logger.warning(
+            "HOWLX_SECRET_KEY is not set: API keys saved from the AI settings page "
+            "are stored unencrypted in the ai_settings table."
         )
 
     await embeddings.warm_up()
@@ -110,8 +126,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    for router in (health, settings, rubric, analysis, chat, generate, rag, guide, pages):
-        app.include_router(router.router)
+    for router in ROUTERS:
+        app.include_router(router)
 
     return app
 

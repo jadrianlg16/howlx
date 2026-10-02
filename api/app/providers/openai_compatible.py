@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from ._http import HttpTransport, extract_text
 from .base import (
@@ -102,8 +103,13 @@ class OpenAICompatibleProvider(AIProvider):
         payload = self._build_payload(messages, temperature=temperature, json_mode=json_mode)
         data = await self._transport.post_json("/chat/completions", payload)
         return extract_text(
-            data, "choices", 0, "message", "content",
-            provider=self.name, model=self.model,
+            data,
+            "choices",
+            0,
+            "message",
+            "content",
+            provider=self.name,
+            model=self.model,
         )
 
     # -- interface -----------------------------------------------------------
@@ -146,8 +152,16 @@ class OpenAICompatibleProvider(AIProvider):
     #: They are real models, just not ones that can write a call report —
     #: offering them is offering a configuration that fails on the next upload.
     non_chat_markers: tuple[str, ...] = (
-        "embed", "whisper", "tts-", "dall-e", "moderation",
-        "rerank", "image", "audio", "realtime", "transcribe",
+        "embed",
+        "whisper",
+        "tts-",
+        "dall-e",
+        "moderation",
+        "rerank",
+        "image",
+        "audio",
+        "realtime",
+        "transcribe",
     )
 
     async def list_models(self) -> list[ModelInfo]:
@@ -238,7 +252,9 @@ class OpenAIProvider(OpenAICompatibleProvider):
                 "response_format": (None, "verbose_json"),
                 "timestamp_granularities[]": (None, "segment"),
             },
-            timeout_seconds=self.transcription_timeout_seconds,
+            # The same rule as Gemini's: never shorter than the configured
+            # per-request deadline.
+            timeout_seconds=max(self.transcription_timeout_seconds, self.config.timeout_seconds),
         )
 
         # Deliberately NOT attributed here.
@@ -287,7 +303,6 @@ class OpenAIProvider(OpenAICompatibleProvider):
         ]
 
 
-
 class LMStudioProvider(OpenAICompatibleProvider):
     """LM Studio's local server.
 
@@ -312,6 +327,7 @@ class LMStudioProvider(OpenAICompatibleProvider):
 
         host = "host.docker.internal" if _in_container() else "localhost"
         return f"http://{host}:{cls.port}/v1"
+
     supports_response_format = False
     capabilities = Capabilities(
         audio_transcription=False,

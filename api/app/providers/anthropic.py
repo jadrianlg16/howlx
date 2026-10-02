@@ -11,7 +11,8 @@ why it does not reuse :class:`OpenAICompatibleProvider`:
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from ._http import HttpTransport, extract_text
 from .base import (
@@ -86,9 +87,7 @@ class ClaudeProvider(AIProvider):
 
     async def _complete(self, payload: dict[str, Any]) -> str:
         data = await self._transport.post_json("/messages", payload)
-        return extract_text(
-            data, "content", 0, "text", provider=self.name, model=self.model
-        )
+        return extract_text(data, "content", 0, "text", provider=self.name, model=self.model)
 
     async def generate_text(
         self,
@@ -148,9 +147,7 @@ class ClaudeProvider(AIProvider):
                     model=self.model,
                 )
 
-        return await self._complete(
-            self._payload(turns, system=system, temperature=temperature)
-        )
+        return await self._complete(self._payload(turns, system=system, temperature=temperature))
 
     async def list_models(self) -> list[ModelInfo]:
         """``GET /models``, which the Messages API serves alongside completion.

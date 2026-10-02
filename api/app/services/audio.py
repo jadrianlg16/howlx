@@ -14,7 +14,6 @@ Duration matters beyond display: it is stored on the call and drives the
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 import logging
@@ -68,8 +67,13 @@ def _from_ffprobe(path: Path) -> float | None:
     try:
         result = subprocess.run(
             [
-                "ffprobe", "-v", "quiet", "-print_format", "json",
-                "-show_format", str(path),
+                "ffprobe",
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
+                "-show_format",
+                str(path),
             ],
             capture_output=True,
             text=True,

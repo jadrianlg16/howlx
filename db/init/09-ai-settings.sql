@@ -19,10 +19,13 @@
 -- whereas this is a pointer to a backend. The CHECK is what keeps it to one
 -- row rather than application code remembering to UPDATE and not INSERT.
 --
--- The API key is stored as given. That is the same trust boundary the
--- environment already sets — GEMINI_API_KEY is readable by anyone who can read
--- the container's environment or this database — but it is worth naming: this
--- row is a credential, and a database dump contains it.
+-- This row holds credentials, one per provider and endpoint, in the payload's
+-- `provider_keys` list. With HOWLX_SECRET_KEY set, the API encrypts each one
+-- before writing it (enc:v1:...) and re-encrypts a row written before the
+-- secret existed at its next start; without it they are stored as entered,
+-- and a database dump contains them. The API migrates the earlier single
+-- `api_key` layout itself, at startup: no schema change is involved. See
+-- api/app/credentials.py and api/app/storage/encryption.py.
 --
 -- Idempotent: safe to re-run by hand with
 --     docker compose exec -T db psql -U howlx -d howlx < db/init/09-ai-settings.sql

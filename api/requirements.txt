@@ -1,64 +1,33 @@
-# Consolidated from the previous requirements2/3/4.txt split, which ran three
-# separate uncoordinated pip resolutions and disagreed with each other.
+# Runtime dependencies of the API service, pinned exactly. Every package here is
+# imported by app/ or needed to run it; nothing is listed that is not.
 #
-# torch is deliberately NOT listed here — the Dockerfile installs the CPU-only
-# wheel first, otherwise sentence-transformers drags in the ~2.5GB CUDA build.
-#
-# Sections below are grouped by whether app/ actually imports the package.
-# See docs/MIGRATION.md#dependency-inventory for how it got this way.
+# torch is deliberately absent. Install the CPU-only wheel first (the Dockerfile
+# does), otherwise sentence-transformers resolves the CUDA build on Linux:
+# about 2.5GB unpacked and 10-20 minutes of build time.
 
-# --- imported by app/ ---------------------------------------------------------
-fastapi==0.115.6
+# HTTP framework and validation
+fastapi==0.142.2
 pydantic==2.10.4
-asyncpg==0.30.0
-# The only vendor LLM SDK installed. OpenAI, Claude, Ollama and LM Studio are
-# spoken to over raw HTTP through app/providers/_http.py.
-google-generativeai==0.8.5
-sentence-transformers==3.3.1
-mutagen==1.47.0
-
-# --- required at runtime, not imported by app/ --------------------------------
 # The ASGI server named in the Dockerfile CMD.
 uvicorn[standard]==0.34.0
-# FastAPI imports this itself to parse multipart bodies; POST /upload needs it.
-python-multipart==0.0.20
+# FastAPI needs it to parse multipart bodies; POST /upload depends on it.
+python-multipart==0.0.32
 
-# --- IMPORTED BUT NOT DECLARED — resolved transitively today ------------------
-# numpy   app/services/embeddings.py   (arrives via sentence-transformers)
-# httpx   app/providers/_http.py       (the whole HTTP path for 4 of 6 providers)
-#
-# Both work at present but neither is pinned, so an upstream release that drops
-# either would break RAG or every REST provider silently. This is the same class
-# of bug the original had with scikit-learn and huggingface_hub. Declaring them
-# is a real fix, deliberately left out of a docs-only change.
+# Postgres
+asyncpg==0.30.0
 
-# --- DECLARED BUT NEVER IMPORTED ----------------------------------------------
-# Nothing under app/ imports any of the following. Retained so this manifest
-# stays a faithful record of what the image installs; dropping them is safe and
-# would cut build time and image size.
-#
-# Two earlier comments in this file were wrong and have been corrected:
-#   - oci was kept "because conftest.py patches oci.* in autouse fixtures".
-#     The current conftest patches nothing; it mentions the OCI SDK only in its
-#     docstring, describing what the OLD suite used to do.
-#   - pinecone was kept "for VECTOR_BACKEND=pinecone". No such setting exists,
-#     and the RAG path no longer uses sklearn either — it ranks with a numpy
-#     dot product (app/services/embeddings.py).
-langchain==0.3.14
-langchain-google-genai==2.0.8
-# Superseded by asyncpg; no module imports psycopg2.
-psycopg2-binary==2.9.10
-# Superseded by the numpy dot product in app/services/embeddings.py.
-scikit-learn==1.6.1
-# Superseded by httpx.
-requests==2.32.3
-# NB: the old requirements4.txt asked for `dotenv`, which is an unrelated
-# deprecation shim on PyPI, not this package. Nothing calls load_dotenv() now —
-# compose supplies the environment directly.
-python-dotenv==1.0.1
-docstring_parser==0.16
-# Sentiment has never gone through the Oracle SDK; the old value was the
-# literal string "N/A".
-oci==2.144.0
-# The original constructed a Pinecone client and never queried the index.
-pinecone==5.4.2
+# Model providers. Gemini is the only one reached through a vendor SDK; OpenAI,
+# Claude, Ollama, LM Studio and custom endpoints are spoken to over HTTP by
+# app/providers/_http.py.
+google-generativeai==0.8.5
+httpx==0.28.1
+
+# Retrieval: the embedding model, and the dot-product ranking over its vectors.
+sentence-transformers==3.3.1
+numpy==2.5.3
+
+# Audio container metadata (date and duration) in app/services/audio.py.
+mutagen==1.47.0
+
+# Encrypts the API keys saved from the settings page (app/storage/encryption.py).
+cryptography==50.0.2

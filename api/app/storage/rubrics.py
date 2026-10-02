@@ -68,9 +68,7 @@ async def active_body() -> str:
         return _cache or templates.DEFAULT_RUBRIC
 
     try:
-        row = await db.fetch_one(
-            "SELECT body FROM prompt_rubric WHERE is_active LIMIT 1"
-        )
+        row = await db.fetch_one("SELECT body FROM prompt_rubric WHERE is_active LIMIT 1")
         _cache = row["body"] if row else None
         _cache_loaded = True
     except Exception as exc:  # noqa: BLE001 - see docstring
@@ -164,7 +162,9 @@ async def activate(version_id: int) -> dict[str, Any]:
 
     async with db.transaction() as connection:
         await connection.execute("UPDATE prompt_rubric SET is_active = false WHERE is_active")
-        await connection.execute("UPDATE prompt_rubric SET is_active = true WHERE id = $1", version_id)
+        await connection.execute(
+            "UPDATE prompt_rubric SET is_active = true WHERE id = $1", version_id
+        )
 
     _forget()
     logger.info("Rubric version %s is now active", version_id)

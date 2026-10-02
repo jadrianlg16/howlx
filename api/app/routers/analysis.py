@@ -20,8 +20,8 @@ import mimetypes
 import os
 import tempfile
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
 
@@ -163,7 +163,9 @@ def _reject_unimplemented_engine() -> None:
     if settings.transcription_engine is not TranscriptionEngine.ai_provider:
         raise HTTPException(
             status_code=501,
-            detail=f"Transcription engine '{settings.transcription_engine.value}' is not implemented",
+            detail=(
+                f"Transcription engine '{settings.transcription_engine.value}' is not implemented"
+            ),
         )
 
 
@@ -305,7 +307,7 @@ async def _analyse_in_background(
     except AnalysisError as exc:
         logger.error("Analysis failed at the %s stage: %s", exc.stage, exc)
         request_tracker.mark_failed(request_id, str(exc))
-    except Exception as exc:  # noqa: BLE001 - a background task must not die silently
+    except Exception as exc:
         logger.exception("Unexpected failure analysing %s", filename)
         request_tracker.mark_failed(request_id, f"Unexpected error: {exc}")
     finally:

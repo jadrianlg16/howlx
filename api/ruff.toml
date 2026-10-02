@@ -1,0 +1,25 @@
+# Lint configuration for the API service. From api/:  ruff check .
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # import order
+    "B",       # bugbear: likely bugs
+    "BLE",     # blind `except Exception` must say why
+    "C4",      # comprehensions
+    "SIM",     # simplifications
+    "UP",      # syntax for the target Python version
+    "RUF",     # ruff's own checks, including unused noqa comments
+]
+ignore = [
+    # (str, Enum) -> StrEnum changes what str() returns for a member, and these
+    # enums are interpolated into messages and persisted settings.
+    "UP042",
+]
+
+[lint.flake8-bugbear]
+# FastAPI's parameter markers are declarations, not shared mutable defaults.
+extend-immutable-calls = ["fastapi.File", "fastapi.Depends", "fastapi.Header", "fastapi.Query"]
