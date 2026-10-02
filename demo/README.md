@@ -76,6 +76,6 @@ output:
 node scripts/build-demos.mjs howlx    # from the portfolio repo
 ```
 
-`dist/` is roughly 625KB: 405KB of JavaScript, 66KB of CSS, a 121KB variable
+`dist/` is roughly 630KB: 408KB of JavaScript, 66KB of CSS, a 121KB variable
 font and two logo images (32KB). The font is `Alexandria`, converted to woff2
 from the TTF the Next app serves out of `../web/public/fonts`.
