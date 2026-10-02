@@ -6,32 +6,23 @@ import type { NextRequest } from "next/server";
  * Gates the FastAPI service.
  *
  * The Python service has no authentication of its own, and next.config.js
- * rewrites /backend/* onto it. That made every AI endpoint anonymously
- * reachable by anyone who could open port 5029.
+ * rewrites /backend/* onto it, so this decides what a browser can reach.
  *
- * Requiring a session fixed the anonymous half and left the harder half open,
- * because **a session says who you are, not what you may see**. Measured: a
- * brand-new account with no consultant profile — one the application refuses on
- * every screen, `calls.getWorkspaceFile(4)` included, with "Your account is not
- * linked to a consultant profile" — could POST /backend/rag_chat with
- * `call_ids: ["4"]` and receive that call's verbatim transcript. Call ids are
- * sequential integers and signup is public, so that was every transcript in the
- * database to anyone who could reach the app. The same account could POST
- * /backend/settings, whose `base_url` decides where recordings are sent.
- *
- * So this is now an allowlist. Only the paths below reach the service through
- * the rewrite, and they are the ones where "is signed in" really is the whole
- * requirement. Everything else is served by a Node route under /api that can
- * do what the edge runtime cannot — resolve the caller against the database and
- * apply the same authorization rules the rest of the product uses:
+ * A session says who someone is, not what they may see. Signup is public and
+ * call ids are sequential, so letting any signed-in account through would let
+ * an account with no consultant profile ask the retrieval endpoint for any
+ * call's transcript, or point the settings endpoint's `base_url` somewhere
+ * else. This is therefore an allowlist: only the paths below, where "is
+ * signed in" really is the whole requirement, reach the service through the
+ * rewrite. Everything else goes through a Node route under /api that resolves
+ * the caller against the database and applies the same authorization rules as
+ * the rest of the product:
  *
  *     /api/rag/*    authorizes every call id before retrieval runs
  *     /api/admin/*  requires an administrator
  *
- * Deny-by-default is the point. A new Python endpoint is unreachable from a
- * browser until someone decides what may reach it, which is the opposite of
- * the previous arrangement, where a new endpoint was public to every account
- * the moment it was registered.
+ * Deny-by-default is the point: a new Python endpoint is unreachable from a
+ * browser until someone decides who may call it.
  */
 
 /**

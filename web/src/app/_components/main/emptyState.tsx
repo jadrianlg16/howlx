@@ -22,7 +22,6 @@ export const EmptyState: React.FC<Props> = ({ onUpload, onRecord, close }) => {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center p-6">
       <div className="w-full text-center">
-        {/* <Recording /> */}
         <h2 className="mb-4 text-2xl font-semibold text-purple-600">
           ¡Bienvenido a HowlX!
         </h2>

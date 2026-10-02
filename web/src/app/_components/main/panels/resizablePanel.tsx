@@ -22,7 +22,6 @@ export const ResizablePanel: React.FC<Props> = ({
   onResize,
   className = "",
 }) => {
-  // const [width, setWidth] = useState(width);
   const [resizing, setResizing] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -40,9 +39,7 @@ export const ResizablePanel: React.FC<Props> = ({
         side === "left" ? e.clientX - rect.left : rect.right - e.clientX;
 
       const constrained = Math.max(minWidth, Math.min(maxWidth, newWidth));
-      // setWidth(constrained);
       onResize(constrained);
-      // if (onResize) onResize(constrained);
     };
 
     const stopResize = () => setResizing(false);

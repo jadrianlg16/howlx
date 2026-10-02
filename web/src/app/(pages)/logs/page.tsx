@@ -13,8 +13,6 @@ const LogCalls = async () => {
     <div className="flex flex-col items-center gap-6 px-4 pt-6 md:px-0 md:pt-20">
       <CallStatsDashboard />
       <CallLogsTable />
-
-      {/* <div className="bg-black w-80 h-2/3"></div> */}
     </div>
   );
 };

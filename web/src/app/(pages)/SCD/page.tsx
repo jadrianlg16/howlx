@@ -181,21 +181,6 @@ const SCD = () => {
         </main>
       )}
 
-      {/* ───────── Empty‑state when no panel selected ───────── */}
-      {/* {!activePanel && (
-        <section className="flex-1 flex items-center justify-center">
-          <div className="text-center p-12 bg-white/80 backdrop-blur rounded-2xl border border-gray-200 max-w-xl mx-auto">
-            <div className="w-16 h-16 bg-gradient-to-br from-purple-100 to-purple-200 rounded-2xl flex items-center justify-center mx-auto mb-6">
-              <span className="text-3xl">🚀</span>
-            </div>
-            <h2 className="text-2xl font-bold mb-4 text-gray-900">Smart Call Diagnostics</h2>
-            <p className="text-gray-600 leading-relaxed">
-              Select a module above to get started with AI‑powered call analysis and customer insights.
-            </p>
-          </div>
-        </section>
-      )} */}
-
       {/* Global smooth‑scroll behaviour */}
       <style jsx global>{`
         * {

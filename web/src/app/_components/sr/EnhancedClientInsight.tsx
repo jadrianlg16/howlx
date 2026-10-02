@@ -11,55 +11,19 @@ import {
   Calendar,
   Clock,
 } from "lucide-react";
-// `calls.duration` is SECONDS; these two rows printed it as minutes, so a
-// two-minute call read "126 min".
+// `calls.duration` is in seconds.
 import { formatDurationFromSeconds } from "@/app/utils/dates";
+import type { ClientInsight } from "@/app/utils/types/ClientInsight";
 
-// ESTA MAL ESTO DEBERÍA IMPORTAR DEL MODEL QUE YA HICE
-// Assuming ClientInsight is defined elsewhere or this is its definition for this component
-interface ClientInsight {
-  clientName: string;
-  lastContact: Date;
-  summary: string;
-  keyEmotions: string[];
-  commonTopics: string[];
-  recommendation: string;
-  reports: {
-    id: string;
-    name: string;
-    date: Date;
-    duration: number;
-    report: {
-      sentiment: string;
-      rating: number;
-      summary: string;
-      feedback: string;
-      keyTopics: string[];
-      emotions: string[];
-    };
-    transcript?: {
-      speaker: string;
-      text: string;
-    }[];
-  }[];
-}
-
-// NEW INTERFACE: Define the type for the data passed to onCallSelect
-interface SelectedCallData {
-  id: string;
-  name: string;
-  date: Date;
-  duration: number;
-  clientName: string;
-  report: ClientInsight["reports"][number]["report"];
-}
-
+/**
+ * Client Insight's briefing: the summary, recurring emotions and topics, a
+ * recommendation, and the client's analysed calls, each of which opens its
+ * report in a modal.
+ */
 export default function EnhancedClientInsight({
   clientInsight,
-  onCallSelect,
 }: {
   clientInsight: ClientInsight;
-  onCallSelect?: (callData: SelectedCallData) => void; // FIX: Changed 'any' to SelectedCallData
 }) {
   const [selectedReport, setSelectedReport] = useState<
     ClientInsight["reports"][number] | null
@@ -90,18 +54,6 @@ export default function EnhancedClientInsight({
   const handleReportClick = (report: ClientInsight["reports"][number]) => {
     setSelectedReport(report);
     setShowReportModal(true);
-
-    // If onCallSelect is provided, call it with the report data
-    if (onCallSelect) {
-      onCallSelect({
-        id: report.id,
-        name: report.name,
-        date: report.date,
-        duration: report.duration,
-        clientName: clientInsight.clientName,
-        report: report.report,
-      });
-    }
   };
 
   const closeReportModal = () => {
@@ -125,34 +77,12 @@ export default function EnhancedClientInsight({
     });
   };
 
-  // REMOVED: getSentimentColor function as it was unused per lint warning
-  // const getSentimentColor = (sentiment: string) => {
-  //   if (!sentiment) return 'text-gray-500';
-  //   switch (sentiment.toLowerCase()) {
-  //     case 'positivo':
-  //     case 'positive':
-  //       return 'text-green-600';
-  //     case 'negativo':
-  //     case 'negative':
-  //       return 'text-red-600';
-  //     default:
-  //       return 'text-yellow-600';
-  //   }
-  // };
-
   // Get rating color
   const getRatingColor = (rating: number) => {
     if (rating >= 8) return "text-green-600";
     if (rating >= 6) return "text-yellow-600";
     return "text-red-600";
   };
-
-  // Get rating emoji
-  // const getRatingEmoji = (rating: number) => {
-  //   if (rating >= 8) return '😃';
-  //   if (rating >= 6) return '😐';
-  //   return '😞';
-  // };
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200/50 bg-white/80 shadow-xl backdrop-blur-sm">

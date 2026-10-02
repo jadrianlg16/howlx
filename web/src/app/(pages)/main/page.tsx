@@ -213,11 +213,6 @@ export default function MainPage() {
     }
   };
 
-  // If you want a separate callback that you pass to <UploadModal onUpload={...}/>, do so:
-  // const handleFileUpload = (file: File) => {
-  //   completeUpload(file);
-  // };
-
   // Retrieve the currently displayed report or transcript
   const getDisplayedReport = () => {
     if (selectedFileIndex === null || !files.length) return null;

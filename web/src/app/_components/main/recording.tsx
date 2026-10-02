@@ -48,7 +48,6 @@ const Recording = ({ onUpload, setUploading }: Props) => {
     if (file) {
       setUploading(true);
       onUpload(file);
-      // setUploading(false);
       setDownloadURL(null);
       setFile(null);
       setCaptureVideo(false);

@@ -16,15 +16,8 @@ declare module "next-auth" {
   interface Session extends DefaultSession {
     user: {
       id: string;
-      // ...other properties
-      // role: UserRole;
     } & DefaultSession["user"];
   }
-
-  // interface User {
-  //   // ...other properties
-  //   // role: UserRole;
-  // }
 }
 
 /**
@@ -47,7 +40,6 @@ export const authConfig = {
     strategy: "jwt", // Ensure sessions work for credentials
   },
   providers: [
-    // DiscordProvider,
     // Entra ID is only registered when it's actually configured; without it
     // the credentials provider below is the only way in.
     ...(env.AUTH_MICROSOFT_ENTRA_ID_ID &&
@@ -108,16 +100,6 @@ export const authConfig = {
         return user;
       },
     }),
-
-    /**
-     * ...add more providers here.
-     *
-     * Most other providers require a bit more work than the Discord provider. For example, the
-     * GitHub provider requires you to add the `refresh_token_expires_in` field to the Account
-     * model. Refer to the NextAuth.js docs for the provider you want to use. Example:
-     *
-     * @see https://next-auth.js.org/providers/github
-     */
   ],
   adapter: PrismaAdapter(db),
   callbacks: {
@@ -133,12 +115,5 @@ export const authConfig = {
       }
       return session;
     },
-    // session: ({ session, user }) => ({
-    //   ...session,
-    //   user: {
-    //     ...session.user,
-    //     id: user.id,
-    //   },
-    // }),
   },
 } satisfies NextAuthConfig;

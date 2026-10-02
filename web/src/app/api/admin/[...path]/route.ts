@@ -6,23 +6,15 @@ import { requireConsultantId, roleForConsultant } from "howl/server/api/authz";
 /**
  * The administrator-only half of the Python service.
  *
- * `POST /settings` rewrites the provider, the model and the **base URL** for
- * every subsequent request, which is to say it decides where recordings and
- * transcripts are sent. It was reachable by any signed-in account: measured,
- * an account with no consultant profile — refused by every screen in the
- * product — got a 200 from it, and a 201 from `POST /rubric`.
+ * `POST /settings` sets the provider, the model and the **base URL** for every
+ * later request, which decides where recordings and transcripts are sent;
+ * `POST /rubric` changes how every call is scored. Only an administrator may
+ * reach them, and the role is resolved here, from the session and the
+ * database, with the same `roleForConsultant` the rest of the product uses.
  *
- * `require_admin` on the Python side is supposed to cover this, but it returns
- * early when `HOWLX_ADMIN_TOKEN` is unset, and that variable appears nowhere in
- * docker-compose.yml, so it cannot be set without editing the compose file. Its
- * own comment justifies the open default on the grounds that the service "is
- * only reachable through the web app's /backend/* rewrite" — true, and the
- * conclusion does not follow, because the rewrite was reachable by anyone with
- * an account and signup is public.
- *
- * So the gate lives here, where the role can actually be resolved, using the
- * same `roleForConsultant` the rest of the product uses. The Python token stays
- * as a second layer for anyone who does publish the service directly.
+ * The API's own `HOWLX_ADMIN_TOKEN` check is a second layer for anyone who
+ * publishes the service directly. It is off unless that variable is set, and
+ * docker-compose.yml does not pass it through.
  */
 
 export const runtime = "nodejs";

@@ -35,8 +35,6 @@ const NewClientModal = ({
       toast.error(`Error creando cliente: ${error.message}`);
     },
   });
-  // const [input, setInput] = useState<CompanyInput>(defaultCompany)
-
   const [selectedCompany, setSelectedCompany] = useState<number>(-1);
   const [input, setInput] = useState<ClientInput>(defaultClient);
   const [error, setError] = useState<string | null>(null);

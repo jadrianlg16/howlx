@@ -1,4 +1,3 @@
-// reportDisplay.tsx
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
@@ -169,20 +168,17 @@ export const ReportDisplay: React.FC<Props> = ({
     setError(null);
 
     const clientId = getClientId();
-    // `new Date(file.date)` read the API's old DD/MM/YYYY through the US
-    // MM/DD heuristic: days 1-12 filed the call under a transposed month and
-    // days 13-31 were Invalid Date and silently became "now". parseCallDate
-    // reads both the current ISO shape and the legacy one, as a local date.
+    // Not `new Date(file.date)`: that reads a DD/MM/YYYY date as MM/DD.
+    // parseCallDate accepts the API's ISO dates and the older DD/MM/YYYY
+    // form, as local dates.
     const date = parseCallDate(file.date) ?? new Date();
 
     const payload = {
       name: reportTitle,
-      // The model's 0-10 read on the customer, not a constant. This was
-      // hardcoded to 10, so every saved call scored a perfect 10 and the
-      // satisfaction dashboards were plotting a flat line. Falls back to the
-      // neutral midpoint only if the API omitted the field.
+      // The model's 0-10 read on the customer. Falls back to the neutral
+      // midpoint only if the API omitted the field.
       satisfaction: report.satisfaction ?? 5,
-      duration: parseDurationToSeconds(file?.duration), // FIX: accepts undefined
+      duration: parseDurationToSeconds(file?.duration),
       summary: report.summary,
       date,
       main_ideas: report.keyTopics,
@@ -403,8 +399,8 @@ export const ReportDisplay: React.FC<Props> = ({
 
             {/* ----------------------------- Buttons ----------------------- */}
             <div className="mb-6 flex flex-wrap items-center gap-3 md:mb-10">
-              {/* Saving now always inserts, so the button has to stop a
-                  double click from filing the same call twice. */}
+              {/* Saving always inserts a new row, so the button is disabled
+                  while a save is in flight: a double click files one call. */}
               <button
                 onClick={handleSave}
                 disabled={createCall.isPending}
@@ -446,13 +442,9 @@ export const ReportDisplay: React.FC<Props> = ({
               </div>
               <div className="mb-1">Duración: {file?.duration ?? "—"}</div>
               {/*
-                This block showed `report.rating` under the heading
-                "Calificación de Satisfacción". They are two different metrics
-                on two different scales: rating is the model's 0-5 read on the
-                AGENT, satisfaction its 0-10 read on the CUSTOMER — and it is
-                satisfaction, not rating, that is saved and charted. Showing
-                one labelled as the other meant the screen could read 5 while
-                the dashboards plotted 9.
+                Two different metrics on two scales: rating is the model's 0-5
+                read on the agent, satisfaction its 0-10 read on the customer.
+                Satisfaction is the one saved and charted.
               */}
               <div className="mb-1">
                 Calificación del agente:{" "}

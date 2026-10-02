@@ -7,7 +7,6 @@ interface Props {
 }
 
 const ToggleButton = ({ id, selected, setSelected, large, label }: Props) => {
-  // const label = id === 1 ? "Micrófono y dispositivo" : "Solo micrófono";
   const handleClick = () => {
     setSelected(id);
   };
