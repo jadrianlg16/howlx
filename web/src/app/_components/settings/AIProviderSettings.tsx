@@ -387,16 +387,16 @@ const AIProviderSettings: React.FC = () => {
 
       if (result.success) {
         showStatus(
-          `✅ Connection successful. Audio support: ${result.supports_audio ? "yes" : "no"}.`,
+          `Connection successful. Audio support: ${result.supports_audio ? "yes" : "no"}.`,
           "success",
         );
       } else {
-        showStatus(`❌ Connection failed: ${result.error}`, "error");
+        showStatus(`Connection failed: ${result.error}`, "error");
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Unknown error";
       console.error("Test error:", message);
-      showStatus(`❌ Test failed: ${message}`, "error");
+      showStatus(`Test failed: ${message}`, "error");
     } finally {
       setIsTestLoading(false);
     }
@@ -448,20 +448,17 @@ const AIProviderSettings: React.FC = () => {
         // Live but not durable: said out loud, because otherwise the loss
         // only shows after the next restart.
         showStatus(
-          "⚠️ Settings are live, but could not be written to the database, so a " +
+          "Settings are live, but could not be written to the database, so a " +
             "restart will discard them. Check the API logs.",
           "warning",
         );
       } else {
-        showStatus(
-          "✅ Settings saved. They will survive a restart.",
-          "success",
-        );
+        showStatus("Settings saved. They will survive a restart.", "success");
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Unknown error";
       console.error("Save error:", message);
-      showStatus(`❌ Failed to save settings: ${message}`, "error");
+      showStatus(`Failed to save settings: ${message}`, "error");
     } finally {
       setIsSaveLoading(false);
     }
