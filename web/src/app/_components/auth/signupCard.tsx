@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { api } from "howl/trpc/react";
+import { api } from "@/trpc/react";
 import FormField from "./formField";
 import LoginWith from "./loginWith";
 import Button from "../button";

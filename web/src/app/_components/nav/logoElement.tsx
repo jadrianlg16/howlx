@@ -1,7 +1,7 @@
 import React from "react";
 import Image from "next/image";
-import logo from "howl/../public/images/logo.png";
-import logoDark from "howl/../public/images/logo-dark.png";
+import logo from "@/../public/images/logo.png";
+import logoDark from "@/../public/images/logo-dark.png";
 
 interface LogoElementProps {
   isLandingPage?: boolean;

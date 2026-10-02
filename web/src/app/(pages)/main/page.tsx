@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { ResizablePanel } from "howl/app/_components/main/panels/resizablePanel";
-import { CallSideBar } from "howl/app/_components/main/panels/callSidebar";
-import { AiAssistant } from "howl/app/_components/main/panels/aiAssistant";
-import { EmptyState } from "howl/app/_components/main/emptyState";
+import { ResizablePanel } from "@/app/_components/main/panels/resizablePanel";
+import { CallSideBar } from "@/app/_components/main/panels/callSidebar";
+import { AiAssistant } from "@/app/_components/main/panels/aiAssistant";
+import { EmptyState } from "@/app/_components/main/emptyState";
 import { ReportDisplay } from "@/app/_components/main/panels/reportDisplay";
 import { UploadModal } from "@/app/_components/main/uploadModal";
 import type { FileData } from "@/app/utils/types/main";

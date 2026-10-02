@@ -11,8 +11,8 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
 
-import { auth } from "howl/server/auth";
-import { db } from "howl/server/db";
+import { auth } from "@/server/auth";
+import { db } from "@/server/db";
 import { requireConsultantId, roleForConsultant } from "./authz";
 
 /**

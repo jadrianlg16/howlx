@@ -5,7 +5,7 @@ import {
   createTRPCRouter,
   consultantProcedure,
   protectedProcedure,
-} from "howl/server/api/trpc";
+} from "@/server/api/trpc";
 import { authorizeConsultantAccess, consultantIdForUser } from "../authz";
 
 export const callRouter = createTRPCRouter({

@@ -1,4 +1,4 @@
-import { createTRPCRouter, adminProcedure } from "howl/server/api/trpc";
+import { createTRPCRouter, adminProcedure } from "@/server/api/trpc";
 
 export const consultantRouter = createTRPCRouter({
   /**

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { createTRPCRouter, consultantProcedure } from "howl/server/api/trpc";
-import { callsInScope, readableConsultantIds } from "howl/server/api/authz";
-import { generateClientInsight } from "howl/app/smartRecom/services/clientInsightService";
+import { createTRPCRouter, consultantProcedure } from "@/server/api/trpc";
+import { callsInScope, readableConsultantIds } from "@/server/api/authz";
+import { generateClientInsight } from "@/app/smartRecom/services/clientInsightService";
 import type { FileData } from "../models/types";
 
 export const clientInsightRouter = createTRPCRouter({

@@ -5,7 +5,7 @@ import {
   createTRPCRouter,
   consultantProcedure,
   adminProcedure,
-} from "howl/server/api/trpc";
+} from "@/server/api/trpc";
 import { companySchema } from "@/app/utils/schemas/companySchemas";
 
 export const companyRouter = createTRPCRouter({

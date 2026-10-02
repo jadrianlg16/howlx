@@ -1,4 +1,4 @@
-import { createTRPCRouter, protectedProcedure } from "howl/server/api/trpc";
+import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 
 export const userRouter = createTRPCRouter({
   getConsultantId: protectedProcedure.query(async ({ ctx }) => {

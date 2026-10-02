@@ -1,8 +1,8 @@
 import { getToken } from "next-auth/jwt";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { contentSecurityPolicy, createNonce } from "howl/server/csp";
-import { query } from "howl/lib/database";
+import { contentSecurityPolicy, createNonce } from "@/server/csp";
+import { query } from "@/lib/database";
 
 /**
  * Two jobs, split by path: gating the FastAPI service under /backend, and

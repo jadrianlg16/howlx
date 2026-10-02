@@ -1,5 +1,5 @@
 "use client";
-import { api } from "howl/trpc/react";
+import { api } from "@/trpc/react";
 import { useEffect, useState } from "react";
 import Spinner from "../../spinner";
 import ConsultantCard from "./ConsultantCard";

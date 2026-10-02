@@ -3,8 +3,8 @@ import {
   createTRPCRouter,
   consultantProcedure,
   protectedProcedure,
-} from "howl/server/api/trpc";
-import { authorizeConsultantAccess } from "howl/server/api/authz";
+} from "@/server/api/trpc";
+import { authorizeConsultantAccess } from "@/server/api/authz";
 import {
   getCallsByRangeSP,
   generateFeedbackMetrics,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/server/auth";
-import { db } from "howl/server/db";
-import { requireConsultantId, roleForConsultant } from "howl/server/api/authz";
+import { db } from "@/server/db";
+import { requireConsultantId, roleForConsultant } from "@/server/api/authz";
 
 /**
  * The administrator-only half of the Python service.

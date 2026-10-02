@@ -15,9 +15,7 @@
     "baseUrl": ".",
     "paths": {
       "@/trpc/react": ["./src/stubs/trpc.tsx"],
-      "howl/trpc/react": ["./src/stubs/trpc.tsx"],
-      "@/*": ["../web/src/*"],
-      "howl/*": ["../web/src/*"]
+      "@/*": ["../web/src/*"]
     }
   },
   "include": ["src", "vite.config.ts", "tailwind.config.ts"]

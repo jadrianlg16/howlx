@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { db } from "howl/server/db";
-import { createCaller } from "howl/server/api/root";
-import { bearerFrom, userIdForToken } from "howl/server/api/tokens";
+import { db } from "@/server/db";
+import { createCaller } from "@/server/api/root";
+import { bearerFrom, userIdForToken } from "@/server/api/tokens";
 import type { Session } from "next-auth";
 
 /**

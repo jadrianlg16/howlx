@@ -16,7 +16,7 @@ jest.mock("next-auth/jwt", () => ({
   getToken: async () =>
     mockUserId ? { id: mockUserId, sub: mockUserId } : null,
 }));
-jest.mock("howl/lib/database", () => ({
+jest.mock("@/lib/database", () => ({
   query: async (_sql: string, params: string[]) =>
     mockProfiles.has(params[0]!) ? [{ "?column?": 1 }] : [],
 }));

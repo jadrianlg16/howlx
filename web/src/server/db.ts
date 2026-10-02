@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 
-import { env } from "howl/env";
+import { env } from "@/env";
 
 const createPrismaClient = () =>
   new PrismaClient({

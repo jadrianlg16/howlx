@@ -20,7 +20,7 @@ const mockDb = fakeDb().db;
 jest.mock("@/server/auth", () => ({
   auth: async () => ({ user: { id: mockUserId } }),
 }));
-jest.mock("howl/server/db", () => ({
+jest.mock("@/server/db", () => ({
   get db() {
     return mockDb;
   },

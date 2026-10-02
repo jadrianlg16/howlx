@@ -1,5 +1,5 @@
-import { signupRouter } from "howl/server/api/routers/signup";
-import { createCallerFactory, createTRPCRouter } from "howl/server/api/trpc";
+import { signupRouter } from "@/server/api/routers/signup";
+import { createCallerFactory, createTRPCRouter } from "@/server/api/trpc";
 import { feedbackRouter } from "./routers/feedback";
 import { companyRouter } from "./routers/company";
 import { clientRouter } from "./routers/companyClient";

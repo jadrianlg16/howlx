@@ -25,14 +25,12 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@\/trpc\/react$/, replacement: here("./src/stubs/trpc.tsx") },
-      { find: /^howl\/trpc\/react$/, replacement: here("./src/stubs/trpc.tsx") },
       { find: /^next-auth\/react$/, replacement: here("./src/stubs/next-auth-react.tsx") },
       { find: /^next\/image$/, replacement: here("./src/stubs/next-image.tsx") },
       { find: /^next\/link$/, replacement: here("./src/stubs/next-link.tsx") },
       { find: /^next\/navigation$/, replacement: here("./src/stubs/next-navigation.tsx") },
       { find: /^html2pdf\.js$/, replacement: here("./src/stubs/html2pdf.ts") },
       { find: /^@\//, replacement: `${webSrc}/` },
-      { find: /^howl\//, replacement: `${webSrc}/` },
     ],
   },
   server: {

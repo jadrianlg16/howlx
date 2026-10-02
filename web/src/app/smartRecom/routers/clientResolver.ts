@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { createTRPCRouter, consultantProcedure } from "howl/server/api/trpc";
-import { callsInScope, readableConsultantIds } from "howl/server/api/authz";
+import { createTRPCRouter, consultantProcedure } from "@/server/api/trpc";
+import { callsInScope, readableConsultantIds } from "@/server/api/authz";
 import { chatClientController } from "../services/conversationalClientResolver";
 
 export const clientResolverRouter = createTRPCRouter({

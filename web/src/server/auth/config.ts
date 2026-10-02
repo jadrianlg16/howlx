@@ -5,8 +5,8 @@ import {
   type NextAuthConfig,
 } from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
-import { env } from "howl/env";
-import { db } from "howl/server/db";
+import { env } from "@/env";
+import { db } from "@/server/db";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { clientAddress, loginGate } from "./loginThrottle";

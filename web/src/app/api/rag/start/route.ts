@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { auth } from "@/server/auth";
-import { db } from "howl/server/db";
-import { authorizeConsultantAccess } from "howl/server/api/authz";
+import { db } from "@/server/db";
+import { authorizeConsultantAccess } from "@/server/api/authz";
 
 /**
  * Start a retrieval question, having first established that the caller may

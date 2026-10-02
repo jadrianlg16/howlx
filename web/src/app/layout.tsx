@@ -1,10 +1,10 @@
-import "howl/styles/globals.css";
+import "@/styles/globals.css";
 import { SessionProvider } from "next-auth/react";
 
 import { GeistSans } from "geist/font/sans";
 import { type Metadata } from "next";
 
-import { TRPCReactProvider } from "howl/trpc/react";
+import { TRPCReactProvider } from "@/trpc/react";
 import NavBar from "./_components/nav/navBar";
 import { Toaster } from "react-hot-toast";
 import HelpBot from "./_components/help/helpBot";

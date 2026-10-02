@@ -3,8 +3,8 @@ import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 
-import { createTRPCRouter, publicProcedure } from "howl/server/api/trpc";
-import { clientAddress, signupThrottle } from "howl/server/auth/loginThrottle";
+import { createTRPCRouter, publicProcedure } from "@/server/api/trpc";
+import { clientAddress, signupThrottle } from "@/server/auth/loginThrottle";
 import {
   emailSchema,
   nameSchema,

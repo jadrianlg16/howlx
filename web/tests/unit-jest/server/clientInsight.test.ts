@@ -10,8 +10,8 @@ import { expect, describe, it, jest, beforeEach } from "@jest/globals";
  */
 
 // trpc.ts imports these for the HTTP context; a caller supplies its own.
-jest.mock("howl/server/auth", () => ({ auth: jest.fn() }));
-jest.mock("howl/server/db", () => ({ db: {} }));
+jest.mock("@/server/auth", () => ({ auth: jest.fn() }));
+jest.mock("@/server/db", () => ({ db: {} }));
 // ESM-only, and only used to serialise HTTP responses, which a caller skips.
 jest.mock("superjson", () => ({
   __esModule: true,
@@ -30,7 +30,7 @@ const generateClientInsight = jest.fn(async (calls: unknown[]) => ({
   recommendation: "",
   reports: calls,
 }));
-jest.mock("howl/app/smartRecom/services/clientInsightService", () => ({
+jest.mock("@/app/smartRecom/services/clientInsightService", () => ({
   generateClientInsight: (calls: unknown[]) => generateClientInsight(calls),
 }));
 
