@@ -110,7 +110,7 @@ export interface ProviderDetails {
   default_model: string;
   models: string[];
   requires_api_key: boolean;
-  /** Not sent by the API yet; see OPTIONAL_KEY_PROVIDERS. */
+  /** Takes a key, required or not; absent from older API builds. */
   uses_api_key?: boolean;
   accepts_base_url: boolean;
   default_base_url?: string | null;
@@ -142,13 +142,6 @@ export const FALLBACK_PROVIDERS: Record<string, ProviderInfo> = {
   },
 };
 
-/**
- * Providers that take an API key without requiring one. `GET /providers` does
- * not report this (the registry's `uses_api_key`), so it is listed here and
- * used only when the response leaves it out.
- */
-const OPTIONAL_KEY_PROVIDERS = new Set(["lm_studio", "custom"]);
-
 /** The page's view of each provider in a `GET /providers` response. */
 export function catalogueFromDetails(
   details: ProviderDetails[],
@@ -167,8 +160,7 @@ export function catalogueFromDetails(
       supportsDiarization: provider.supports_diarization ?? false,
       needsApiKey: provider.requires_api_key,
       acceptsApiKey:
-        provider.requires_api_key ||
-        (provider.uses_api_key ?? OPTIONAL_KEY_PROVIDERS.has(provider.id)),
+        provider.requires_api_key || provider.uses_api_key === true,
       needsBaseUrl: provider.accepts_base_url,
       defaultBaseUrl: provider.default_base_url ?? undefined,
       baseUrlNote: provider.base_url_note ?? undefined,
