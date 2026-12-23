@@ -26,6 +26,7 @@ never constructs a model client.
 Browser                    Next.js (web/)                             FastAPI (api/)
 Upload a call ───────────▶ /api/analyze/start, /status/{id}  ───────▶ /upload/start, /upload/status/{id}
 Per-call assistant ──────▶ /backend/chat         (rewrite)   ───────▶ /chat
+  on a saved call ───────▶ /api/calls/{id}/chat  (authorizes) ──────▶ /chat/record
 In-app help ─────────────▶ /backend/help/*       (rewrite)   ───────▶ /help/topics, /help/ask
 Deep Analysis ───────────▶ /api/rag/*    (authorizes call ids) ─────▶ /rag_chat/start, /rag_chat/status/{id}
 Client Insight, client
@@ -57,11 +58,11 @@ where each one stops:
 | Surface | Fenced untrusted text | Response schema-validated | Truncation |
 |---|---|---|---|
 | Analysis: report | Yes | Yes (Pydantic) | None; a call over the context ceiling is read in parts |
-| Analysis: speaker mapping | Yes | Yes (Pydantic) | A sample: the opening and the close |
+| Analysis: speaker mapping | Yes | Yes (Pydantic) | A sample: the opening, the close and a few lines of anyone heard only in between |
 | Analysis: transcription | n/a (the input is audio) | Yes | — |
 | Analysis: speaker attribution | Yes | Yes | None; read in windows of 40 segments |
 | Deep Analysis (`/rag_chat`) | Yes | No, free text | Top-ranked chunks only |
-| Per-call assistant (`/chat`) | **No** | No, free text | With a context ceiling set, the transcript is trimmed from the middle to fit |
+| Per-call assistant (`/chat`, `/chat/record`) | **No** | No, free text | With a context ceiling set, the transcript is trimmed from the middle to fit, and the oldest messages are dropped |
 | `/generate` | **No** | No, free text | 5,000 chars (caller) |
 | In-app help (`/help/ask`) | No (the corpus is the guide that ships with the image) | No, free text | Question capped at 500 chars |
 
@@ -153,13 +154,23 @@ speech endpoint, such as the optional local Whisper service in
 `docker-compose.yml`) and it works. `POST /settings` rejects a transcription
 backend that cannot transcribe.
 
+The transcription model may be left blank when the backend is Gemini, which
+then uses its own default, or OpenAI itself, which uses `whisper-1`: the chat
+model configured for the reports is not one its speech endpoint takes, and
+`whisper-1` is the one that returns the timings the transcript needs. Any other
+server names its models as it likes, so there `POST /settings` asks for one.
+
 ### Settings persist
 
 The configuration the admin page edits is stored as one JSON row in the
 `ai_settings` table ([`db/init/09-ai-settings.sql`](../db/init/09-ai-settings.sql))
 and restored at startup, before the first request. If the table cannot be read,
 the service still starts on the environment defaults and logs that saves will
-not survive a restart.
+not survive a restart. The stored keys are read again before the next save, so
+a save made after such a start adds to them instead of replacing them; while
+they still cannot be read, nothing is written and the page says the change was
+not saved. A row whose settings no longer validate gives up its settings and
+keeps its keys.
 
 Only `GEMINI_API_KEY` and `OPENAI_API_KEY` come from the environment. A Claude
 or custom-endpoint key can only be entered on the settings page, and it lives in
@@ -238,6 +249,10 @@ all, the message is the same whatever the cause, and the cause is logged.
 Both default to 2 retries (3 total attempts). Since `/generate` exists, Client
 Insight and the coaching summary inherit the same behaviour.
 
+A local model that runs out of time is the exception: Ollama and LM Studio are
+not asked again, because the second attempt is the same work on the same
+hardware. See [Timeouts](#timeouts).
+
 ### Timeouts
 
 Every model call has a deadline, `ProviderConfig.timeout_seconds`: 60 seconds
@@ -246,8 +261,15 @@ in `HttpTransport`; Gemini passes it to the SDK on each call, which otherwise
 falls back to its own 600-second default. Transcription gets 300 seconds, or
 the configured value if that is longer, and Ollama never less than 120, since a
 local model can be slow to load. Model discovery uses short fixed deadlines
-(10–20 seconds), because it backs a button someone is waiting on. A timed-out
-call counts as transient and is retried like a 504.
+(10–20 seconds), because it backs a button someone is waiting on.
+
+A backend that accepts the request and does not answer in time gets its own
+error, which gives the deadline and names the setting. It used to read as an
+unreachable address, which sent people to check a URL that was right. On a
+hosted provider it is retried like a 504. The settings page's connection test
+and model list keep the single "could not be reached" message, because there
+the address is whatever was typed and telling the cases apart would answer
+which ports are open.
 
 ---
 
@@ -314,6 +336,11 @@ Now every stage either returns a valid result or raises `AnalysisError`.
 Nothing is stored either way: the synchronous `/upload` answers **502**, and the
 background job the browser uses reports `failed` with the stage and reason.
 
+What a speech backend sends for silence is not a failure of the shape: blank
+segments are dropped, a block longer than a segment may be is divided with its
+time shared out by length, and a recording with nothing left fails with "no
+speech was detected in this recording".
+
 Two steps degrade instead of failing, both deliberately. `identify_speakers`
 returns `[]` on failure, and speaker attribution keeps the unattributed
 segments. Labelling is cosmetic: the transcript text and timings are complete
@@ -344,9 +371,10 @@ as often as it is right, and it looked like real diarization output.
 
 *The labelling pass is discarded unless the text round-trips.*
 `_attribution_is_consistent` rejects the model's answer unless it is a list of
-the same length with identical stripped `text` on every segment; the result is
-then re-validated against the transcript schema. A model that paraphrases while
-relabelling gets thrown away and the original segments are kept.
+the same length with a label and identical stripped `text` on every segment. A
+model that paraphrases while relabelling gets thrown away and that window keeps
+its original labels. Only the label is copied from an accepted answer: the
+words and the timings stay the transcriber's, whatever the model did to them.
 
 Diarization quality is unverifiable model judgment with no confidence score.
 Treat it as a good default, not as ground truth.
@@ -366,11 +394,14 @@ fixed large window slows every request: measured on an 8 GB card with an 8B
 model, the same short prompt ran at 42.8 tok/s at 4,096 and 22.9 at 32,768,
 where a third of the model had been pushed into system RAM. Each request asks
 the runtime for the smallest power-of-two window that holds the prompt and its
-completion. The administrator picks the ceiling on the AI settings page, from
-tiers named by VRAM, because how much memory the machine has is the one input
-this code cannot measure. With no ceiling nothing is capped and nothing is
-split. A prompt that does not fit under the ceiling raises an error rather than
-being clamped, which is what the runtime would otherwise do silently.
+completion, with a 15% margin on the estimate. The administrator picks the
+ceiling on the AI settings page, from tiers named by VRAM, because how much
+memory the machine has is the one input this code cannot measure. With no
+ceiling nothing is capped and nothing is split. Under one, a prompt that fits
+only without the margin gets the whole ceiling, and one that does not fit at
+all raises an error rather than being clamped, which is what the runtime would
+otherwise do silently. The completion counts too: `POST /settings` refuses a
+ceiling and a max-tokens value that leave no room for a call.
 
 *A call that does not fit the ceiling is read in parts.* Each part reports
 observations (notes, short quotes, topics, risk words) and **no scores**, and
@@ -378,20 +409,37 @@ one final pass scores the whole call from all of them against the same rubric a
 short call is scored by. Per-part ratings are never averaged: a call that is
 competent for fifty minutes and catastrophic in the last five is not "mostly
 fine", and averaging is the operation that would erase that. A part that fails
-fails the report rather than being skipped. The upload response carries
+fails the report rather than being skipped.
+
+The final pass has a limit of its own: the notes of every part have to fit in
+it together. When they do not, the notes of up to four neighbouring parts are
+merged into one set by the model, and again if that is not enough. Whether
+there is room at all is checked before the first request and again after the
+first part, so settings that cannot work fail after one model call at most,
+with an error naming them, and not after every part has been read.
+
+The upload response carries `scored_from_notes: true`, the number of parts in
 `analysis_parts` and a `notice` when this happened, because a report assembled
-from parts cannot see what only shows up by comparing minute five with minute
-fifty.
+from notes cannot see what only shows up by comparing minute five with minute
+fifty. The number can be 1: a long rubric can leave room for a call or for its
+instructions, but not for both.
 
-*The other prompts are budgeted too.* Speaker identification reads a sample
-(the greeting and the sign-off settle which label is the agent). Speaker
-attribution runs in windows of 40 segments, with the attributed tail of the
-previous window carried forward so a window cannot restart the alternation and
-swap the speakers. The per-call assistant trims the middle of the transcript
-to fit and says so in its prompt.
+*The other prompts are budgeted too.* Speaker identification reads a sample:
+the greeting and the sign-off, which settle which label is the agent, plus the
+first few lines of any speaker who appears only in between. Speaker attribution
+runs in windows of 40 segments, with the attributed tail of the previous window
+carried forward so a window cannot restart the alternation and swap the
+speakers. The per-call assistant counts the report, the conversation and the
+transcript together. It trims the middle of the transcript and says so in its
+prompt, and drops the oldest messages when they would take more than half of
+the room.
 
-Token counts are estimates, since no tokeniser is available for these models,
-and are corrected from Ollama's own `prompt_eval_count` on every response.
+Token counts are estimates, since no tokeniser is available for these models.
+The starting guess is 3.2 characters per token, and Ollama's own
+`prompt_eval_count` corrects it on every response. Calls are split with the
+corrected ratio when the text is denser than the guess, which JSON and Spanish
+often are, and with the guess when it is looser: a ratio learned from English
+would make parts that do not fit when the next call is in Spanish.
 
 ---
 
@@ -492,6 +540,13 @@ integer `call_id` from the Postgres `calls` table.
 They are different namespaces. **A call must be saved (company + client
 assigned) before Deep Analysis can see it.** Passing a `transcript_id` to
 `/api/rag/start` gets a 400.
+
+A saved call reaches the per-call assistant another way. Its id is sequential,
+so knowing it proves nothing:
+[`/api/calls/[id]/chat`](../web/src/app/api/calls/[id]/chat/route.ts) applies
+the rule above to its owner, reads the report and the transcript from Postgres
+and hands both to `POST /chat/record`, which looks nothing up. The agent rating
+is not stored, so the assistant is told that it is unknown.
 
 ---
 
@@ -646,10 +701,11 @@ forwards, and the column on the right says how.
 | `POST` | `/test_provider` | admin token, if set | `/api/admin/test_provider`. A failed test is **200 with `success: false`** |
 | `GET` | `/rubric`, `/rubric/preview` | — | `/api/admin/rubric…` |
 | `POST` | `/rubric`, `/rubric/{id}/validate`, `/rubric/{id}/activate`, `/rubric/deactivate` | admin token, if set | `/api/admin/rubric…` |
-| `POST` | `/upload/start` | — | `/api/analyze/start` |
+| `POST` | `/upload/start` | — | `/api/analyze/start`. The optional `recorded_on` form field (`YYYY-MM-DD`) is the day on the uploader's calendar, used as the call's date when the file carries none |
 | `GET` | `/upload/status/{id}` | — | `/api/analyze/status/{id}` |
 | `POST` | `/upload` | — | nothing from a browser; the token-authenticated `/api/app/calls/analyzeCall` calls it server-side |
-| `POST` | `/chat` | — | `/backend/chat` |
+| `POST` | `/chat` | — | `/backend/chat`, for a call just analysed, by its `transcript_id` |
+| `POST` | `/chat/record` | — | `/api/calls/{id}/chat`, which authorizes the call and sends its report and transcript |
 | `POST` | `/generate` | — | nothing; called server-side by tRPC procedures |
 | `POST` | `/rag_chat` | — | nothing; `/api/mcp` calls it after authorizing |
 | `POST` | `/rag_chat/start` | — | `/api/rag/start`, which authorizes every call id |
@@ -665,8 +721,9 @@ endpoint is therefore unreachable from a browser until someone decides what may
 reach it. That allowlist replaced a session check alone, under which an account
 with no consultant profile could post call ids to `/backend/rag_chat` and read
 transcripts it had no right to. The Node routes under `/api/rag/*`,
-`/api/admin/*` and `/api/analyze/*` check the session themselves and resolve the caller's role
-against the database, which the edge middleware cannot do.
+`/api/calls/*`, `/api/admin/*` and `/api/analyze/*` check the session
+themselves and resolve the caller's role against the database, which the edge
+middleware cannot do.
 
 CORS on the FastAPI app is `allow_origins=[]`, because everything arrives
 same-origin.
@@ -698,7 +755,12 @@ on every boot.
 keys saved from the settings page are stored unencrypted; the service logs that
 at every boot.
 
-**`/chat` and `/generate` are unfenced free text.** See the table at the top.
+**`/chat`, `/chat/record` and `/generate` are unfenced free text.** See the
+table at the top.
+
+**The agent rating is not stored.** `calls` has a column for `satisfaction` and
+none for `rating`, so a call opened again shows a dash where the report showed
+the score.
 
 **`system_instructions` is a dead capability flag.** All six providers set it
 `True`, nothing branches on it, and it is not serialised to the UI, unlike
@@ -744,6 +806,9 @@ end with the database and the embedding model faked, and
 tampering, plaintext rows and a changed secret. `test_provider_keys.py` drives
 the settings endpoints to prove a key is never sent to another provider or
 address, and covers the migration from the single-key layout.
+`test_long_calls.py` and `test_prompt_budget.py` cover reading a call in parts,
+merging its notes and the arithmetic of the context window, and
+`test_settings_store.py` what a save may accept and must not lose.
 `test_egress.py` covers where a base URL may point: the rule itself, refusal
 at connection time when a name's answer changes, identical errors for a closed
 port and a non-HTTP one, and a local backend on the loopback interface that

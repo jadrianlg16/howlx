@@ -395,6 +395,8 @@ at runtime, no managed Postgres, no Vercel. `GEMINI_API_KEY` is free from Google
 AI Studio; everything else in the stack is a local container.
 
 If you point the provider at **Ollama or LM Studio**, the requirement drops to
-zero — but so does transcription, since neither can process audio. That makes
-them viable for the assistant and Deep Analysis on an air-gapped host, not for
-ingesting new calls.
+zero. Neither can process audio, so new calls also need the local Whisper
+service set as the transcription backend
+([how](../README.md#optional-transcribe-locally)). With both, the stack ingests
+and analyses calls with nothing outside the machine, once the images and the
+model weights have been downloaded.

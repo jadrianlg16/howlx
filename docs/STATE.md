@@ -7,6 +7,22 @@
 >
 > ---
 >
+> **CALL WORKSPACE — 2026-12-22.** Driven against a live stack (Whisper and
+> `llama3.1:8b`, made-up audio), before and after. An analysis now survives a
+> reload and a change of screen, and a failed one stays with its reason, a
+> retry and the recording. The assistant answers about saved calls; it returned
+> 404 for them. A saved call shows a dash for the agent rating, which is not
+> stored, where it showed 0/5. Calls are dated by the caller's day rather than
+> the container's, and the report is written in the language of the call. Long
+> Spanish calls no longer fail under a context ceiling. Speakers inferred from
+> text are told apart better: on a made-up call of 22 lines, 20 went to the
+> right person where 12 did before (one run each). Saving the AI settings no
+> longer erases stored keys the service could not read at start-up.
+> The help button no longer covers the send button, the main screens fit a
+> phone, and the brand font loads: its stylesheet was never imported.
+>
+> ---
+>
 > **SECURITY REVIEW — 2026-10-02.** Client Insight returned other
 > consultants' summaries and transcripts to any signed-in account; it now
 > briefs only from calls the caller may read. The client directory, the

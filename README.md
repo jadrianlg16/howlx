@@ -60,25 +60,31 @@ or entirely offline with local Whisper and a local model.
   shared screen carries no audio.
 - **Staged analysis.** The upload runs as a background job and reports which
   stage it is in: receiving, extracting audio, transcribing, naming the
-  speakers, writing the report.
+  speakers, writing the report. It keeps going while you visit another screen
+  and, once the file is uploaded, through a reload. One that fails stays listed
+  with a retry and a download of the recording, which for a call recorded in
+  the browser is the only copy.
 - **Diarized transcript.** Speaker turns with timings, relabelled from
   `SPEAKER_00`/`SPEAKER_01` to the agent and the customer.
-- **Long calls.** Nothing is cut to fit. A call that does not fit the context
-  ceiling set for a local model is read in parts, each part reports what
-  happened and scores nothing, and one final pass scores the whole call against
-  the same rubric a short call gets. The upload response says it was split.
-- **A structured report.** Every field is validated against a Pydantic schema.
-  The scoring rubric is versioned configuration: an administrator edits it, and
-  a new version must pass a validation run on a real transcript before it can
-  be activated.
-- **Per-call assistant.** Answers questions from that call's report and full
-  transcript.
+- **Long calls.** The report covers the whole call. One that does not fit the
+  context ceiling set for a local model is read in parts, each part reports
+  what happened and scores nothing, and one final pass scores the call against
+  the same rubric a short call gets. The report says when that happened.
+- **A structured report**, written in the language of the call. Every field is
+  validated against a Pydantic schema. The scoring rubric is versioned
+  configuration: an administrator edits it, and a new version must pass a
+  validation run on a real transcript before it can be activated.
+- **Per-call assistant.** Answers questions from that call's report and
+  transcript, for a call just analysed or one saved months ago. Under a context
+  ceiling it reads the opening and the close of a call that does not fit, and
+  is told that the middle is missing.
 - **Notes**, about the call as a whole or pinned to a moment in it, and export
   of a call as **PDF or Markdown**.
 - **Logs, dashboards and clients.** Visibility is scoped by role: consultants
   see their own calls, supervisors their team's, administrators everything.
-  The dashboard charts volume, satisfaction, categories and sentiment by
-  company and period.
+  Any call in Logs opens in the workspace, with its transcript, notes and
+  assistant. The dashboard charts volume, satisfaction, categories and
+  sentiment by company and period.
 - **AI tools over the history.** Deep Analysis (questions across selected calls,
   answered with cited transcript excerpts), Client Insight (a pre-call briefing
   on a client) and the Feedback Manager (per-consultant metrics over a period,
@@ -310,7 +316,7 @@ Copy `.env.example` to `.env`. The main variables compose reads:
 | `MAX_UPLOAD_MB` | `500` | Upload size ceiling |
 | `HOWLX_SECRET_KEY` | empty | Encrypts the provider keys saved from the admin settings page before they are stored. Unset, they are stored as entered |
 | `HOWLX_ADMIN_TOKEN` | empty (set it) | Bearer token the API requires on the endpoints that change the AI configuration or the rubric. Compose gives it to both services, and the web app's admin proxy sends it |
-| `AI_REQUEST_TIMEOUT_SECONDS` | `60` | Deadline for each model call |
+| `AI_REQUEST_TIMEOUT_SECONDS` | `60` | Deadline for each model call. Ollama gets at least 120 and transcription at least 300. Raise it if a local model needs longer |
 | `OLLAMA_BASE_URL` | empty | Where Ollama is when the settings page leaves the base URL blank. Unset, a containerised API uses `host.docker.internal:11434` |
 | `PROVIDER_URL_DENY_HOSTS` | `db,web` | Host names a provider base URL may not use, refused by name and by address (see [Security](#security)) |
 | `PROVIDER_URL_DENY_NETWORKS` | empty | Extra CIDR ranges a provider base URL may not reach, e.g. `192.168.0.0/16` to keep providers off the LAN |
@@ -410,7 +416,12 @@ howlx/
   `HOWLX_SECRET_KEY` is set**, in which case they are encrypted in the
   `ai_settings` table. Without it, a database dump contains them.
 - **Background jobs live in process memory.** The API runs a single worker for
-  that reason, and a restart loses any analysis in flight.
+  that reason, and a restart loses any analysis in flight. The browser says so
+  and offers to run it again, for as long as that tab still has the recording:
+  a reload picks up a running analysis but does not keep the file.
+- **The agent rating is not stored.** The report shows it (0–5) when the call is
+  analysed, but the `calls` table has no column for it, so a call opened again
+  shows a dash. Customer satisfaction (0–10) is stored.
 - **Uneven prompt-injection coverage.** The report pipeline fences transcripts
   and validates every response; the per-call assistant and `/generate` are free
   text with no fence. See
@@ -419,8 +430,14 @@ howlx/
   Whisper path has none at all.
 - **A call read in parts gets a weaker report.** The score is written from notes
   on each part, so it cannot see what only shows up by comparing minute five
-  with minute fifty. Only a local model with a context ceiling set is split;
-  hosted providers, and a local model with no ceiling, are read in one pass.
+  with minute fifty. When there are too many parts for their notes to fit
+  together, neighbouring notes are merged first, which loses more detail. Only a
+  local model with a context ceiling set is split; hosted providers, and a local
+  model with no ceiling, are read in one pass.
+- **A context ceiling has to hold the answer too.** The window is shared by the
+  call and `max tokens`, so 8,192 with 8,000 leaves nothing to read with. The
+  settings page refuses such a pair; a long custom rubric can still use up the
+  room, and then the analysis stops at the first part and names the settings.
 - **Rebuilt database objects.** Three database objects existed only in the
   original production database and were rebuilt from how their callers use
   them, not from the originals. Treat them as best-effort until they meet real

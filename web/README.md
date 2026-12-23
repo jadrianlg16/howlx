@@ -30,8 +30,8 @@ specifically.
 
 | Route | What it is |
 |---|---|
-| `/main` | The call workspace: upload or record, the report, the transcript, notes, the assistant |
-| `/logs` | Saved calls, scoped by role |
+| `/main` | The call workspace: upload or record, the report, the transcript, notes, the assistant. `/main?call=12` opens a saved call |
+| `/logs` | Saved calls, scoped by role; each one opens in the workspace |
 | `/dashboard` | Call analytics by company and period |
 | `/SCD` | AI tools: Deep Analysis, Client Insight, Feedback Manager |
 | `/clients`, `/roles` | Client and company management; user roles and supervision |
@@ -61,6 +61,10 @@ forwarding anything:
 
 - `/api/rag/*` checks every call id with `authorizeConsultantAccess`, the same
   rule the workspace and the logs use, before retrieval runs.
+- `/api/calls/[id]/chat` is the assistant for a saved call. It applies that
+  rule, reads the call from Postgres and posts its report and transcript to
+  the API's `POST /chat/record`. A call that was just analysed has an
+  unguessable id and uses `/backend/chat`.
 - `/api/admin/*` requires an administrator and forwards only an explicit list
   of settings and rubric endpoints, with `HOWLX_ADMIN_TOKEN` as a bearer
   token when it is set.
@@ -72,6 +76,14 @@ forwarding anything:
 middleware matches; an 11.6MB recording died with a socket hang up at exactly
 30 seconds. The handler checks the session itself, then streams the body onward
 with `duplex: "half"`.
+
+The analyses in progress live outside React, in
+[`analysisStore.ts`](src/app/_components/main/analysisStore.ts), so leaving
+`/main` and coming back neither stops an upload nor loses a failed one. The ids
+the server is already working on are also kept in `sessionStorage` and picked up
+after a reload. A failed analysis stays listed with a retry and a download of
+the recording. The recording itself is only in memory, so a reload loses it,
+and interrupts an upload that has not finished.
 
 **Server-side model calls.** Client Insight, the conversational client resolver
 and the Feedback Manager's coaching summary are tRPC procedures under
