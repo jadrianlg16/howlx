@@ -72,6 +72,14 @@ class TestPlanningTheWindow:
         with pytest.raises(budget.ContextTooSmall):
             budget.plan_context_window(60_000, 4000, ceiling=8192)
 
+    def test_the_margin_gives_way_before_a_request_that_fits_is_refused(self):
+        # 8,000 tokens fit in 8,192. With the margin they come to 9,200, and
+        # refusing them ended the analysis of a call that had been split to
+        # size with an estimate that then moved a little.
+        assert budget.plan_context_window(4000, 4000, ceiling=8192) == 8192
+        with pytest.raises(budget.ContextTooSmall):
+            budget.plan_context_window(4200, 4000, ceiling=8192)
+
     def test_no_ceiling_means_no_error(self):
         # Hosted providers, and a local one the operator has not capped.
         assert budget.plan_context_window(60_000, 4000, ceiling=None) > 60_000
@@ -96,6 +104,17 @@ class TestSplitting:
         # Without it, a complaint lands in one window and the reply in the next
         # and neither window contains an exchange.
         assert windows[0][-2:] == windows[1][:2]
+
+    def test_the_overlap_gives_way_to_the_budget(self):
+        # Two long turns carried over plus the next one is more than a window
+        # holds, and the provider refuses it.
+        lines = [f"Customer: {i} " + "word " * 590 for i in range(8)]
+        windows = budget.split_dialogue(lines, max_tokens=2500, overlap_lines=2)
+
+        for window in windows:
+            assert sum(budget.estimate_tokens(line) + 1 for line in window) <= 2500
+        assert [w[-1] for w in windows][-1] == lines[-1]
+        assert {line for w in windows for line in w} == set(lines)
 
     def test_a_line_larger_than_the_budget_is_kept_not_dropped(self):
         giant = "Agent: " + ("word " * 5000)
@@ -128,6 +147,42 @@ class TestSampling:
 
     def test_an_empty_transcript_samples_to_nothing(self):
         assert budget.sample_lines([], max_tokens=100) == []
+
+    def with_a_supervisor_in_the_middle(self) -> list[str]:
+        lines = [f"SPEAKER_0{i % 2}: this is turn number {i}" for i in range(400)]
+        for i in range(180, 220, 4):
+            lines[i] = f"SPEAKER_02: I am the supervisor, turn {i}"
+        return lines
+
+    def test_a_speaker_heard_only_in_the_middle_is_in_the_sample(self):
+        lines = self.with_a_supervisor_in_the_middle()
+        assert not any("SPEAKER_02" in line for line in budget.sample_lines(lines, max_tokens=500))
+
+        sample = budget.sample_speakers(lines, max_tokens=500)
+
+        assert sum("SPEAKER_02" in line for line in sample) == budget.LINES_PER_SPEAKER
+        assert (sample[0], sample[-1]) == (lines[0], lines[-1])
+        assert sum(budget.estimate_tokens(line) + 1 for line in sample) <= 520
+        # In the order they were said, with the gaps marked.
+        said = [line for line in sample if line != budget.GAP]
+        assert said == sorted(said, key=lines.index)
+        assert sample.count(budget.GAP) >= 2
+
+    def test_everybody_gets_one_line_before_anybody_gets_two(self):
+        lines = [f"SPEAKER_00: this is turn number {i}" for i in range(400)]
+        for speaker in range(1, 10):
+            for turn in range(3):
+                lines[150 + speaker * 5 + turn] = f"SPEAKER_0{speaker}: " + "word " * 100
+
+        sample = budget.sample_speakers(lines, max_tokens=1500)
+
+        assert {line.partition(":")[0] for line in sample} >= {f"SPEAKER_0{i}" for i in range(10)}
+
+    def test_the_sample_is_the_usual_one_when_both_ends_have_everybody(self):
+        lines = [f"SPEAKER_0{i % 2}: turn {i}" for i in range(400)]
+        assert budget.sample_speakers(lines, max_tokens=200) == budget.sample_lines(
+            lines, max_tokens=200
+        )
 
 
 class TestOllamaDerivesItsWindow:
@@ -168,3 +223,13 @@ class TestOllamaDerivesItsWindow:
         provider._learn({"prompt_eval_count": 1000}, "x" * 4600)
         assert OllamaProvider._chars_per_token[provider.model] > budget.DEFAULT_CHARS_PER_TOKEN
         OllamaProvider._chars_per_token.pop(provider.model, None)
+
+    @pytest.mark.parametrize(("learned", "assumed"), [(2.6, 2.6), (4.4, 3.2)])
+    def test_text_is_split_by_what_was_learned_only_when_it_is_denser(
+        self, monkeypatch, learned, assumed
+    ):
+        # 4.4 was learned from English. The next call may be in Spanish, and a
+        # part cut by that measure would not fit.
+        provider = ollama(context_window=8192)
+        monkeypatch.setitem(OllamaProvider._chars_per_token, provider.model, learned)
+        assert provider.chars_per_token == assumed

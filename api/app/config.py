@@ -202,9 +202,8 @@ class RuntimeSettings(BaseModel):
 
         return ProviderConfig(
             kind=ProviderKind(self.transcription_provider),
-            # A speech endpoint names its model too — whisper-1 against OpenAI,
-            # or whatever a self-hosted service has loaded.
-            model=self.transcription_model or self.llm_model,
+            model=self._transcription_fallback_model(),
+            transcription_model=(self.transcription_model or "").strip() or None,
             # A local service usually needs no key, but OpenAI-compatible
             # clients still send an Authorization header, so an empty string is
             # not the same as "no key configured".
@@ -214,6 +213,20 @@ class RuntimeSettings(BaseModel):
             max_tokens=self.max_tokens,
             timeout_seconds=timeout_seconds,
         )
+
+    def _transcription_fallback_model(self) -> str:
+        """The model the transcription backend is built with.
+
+        The one named for it, or else one that backend knows. The analysis
+        model is that only when the same provider does both: with the field
+        left blank, "OpenAI for the reports, Gemini for the audio" asked Gemini
+        for a GPT model. For audio, OpenAI's own endpoint picks its speech
+        model by itself; see ``OpenAIProvider.transcription_model``.
+        """
+        named = (self.transcription_model or "").strip()
+        if named or self.transcription_provider in (None, self.ai_provider):
+            return named or self.llm_model
+        return get_spec(self.transcription_provider).default_model or self.llm_model
 
     def masked(self) -> RuntimeSettings:
         """A copy safe to return over HTTP.
@@ -305,6 +318,9 @@ class SettingsStore:
         #: tell the operator their configuration is live-but-not-durable rather
         #: than letting them find out at the next restart.
         self.persistence_available = False
+        #: Whether the keys in the stored row are in :attr:`keys`. Until they
+        #: are, writing the row would delete them.
+        self._keys_loaded = False
 
     @property
     def current(self) -> RuntimeSettings:
@@ -341,26 +357,28 @@ class SettingsStore:
         warning rather than crashing the service: an unusable configuration
         should degrade to the defaults, which at least start.
 
+        Its keys are kept even then. They are worth more than the settings
+        around them, which can be chosen again from the page, and the next save
+        rewrites the whole row.
+
         A row in the single-key layout, or one holding plaintext keys while a
         secret is configured, is rewritten in place: the stored row, never the
         live settings, so a key from the environment is not copied into it.
         """
-        stored = await ai_settings.load()
-        self.persistence_available = stored.readable
-
-        if stored.payload is None:
+        decoded = await self._load_row()
+        if decoded is None:
             # No row is not a failure — it only means nobody has saved yet.
             return False
 
-        decoded = credentials.decode(stored.payload, self._box)
         try:
             settings = RuntimeSettings.model_validate(decoded.settings)
         except Exception as exc:  # noqa: BLE001 — a bad row must not stop start-up
-            logger.warning("Stored AI settings are not valid, ignoring them: %s", exc)
+            logger.warning(
+                "Stored AI settings are not valid, ignoring them and keeping their keys: %s", exc
+            )
+            self._settings = self._with_live_keys(self._settings)
             return False
 
-        self._keys.saved = dict(decoded.saved)
-        self._keys.unreadable = dict(decoded.unreadable)
         self._settings = self._with_live_keys(settings)
         logger.info(
             "Restored saved AI configuration: %s / %s",
@@ -377,8 +395,43 @@ class SettingsStore:
             )
         return True
 
+    async def _load_row(self) -> credentials.Decoded | None:
+        """Read the stored row and take in its keys. None when there is none.
+
+        A key entered since then wins over the stored one for the same backend.
+        """
+        stored = await ai_settings.load()
+        self.persistence_available = stored.readable
+        self._keys_loaded = stored.readable
+        if stored.payload is None:
+            return None
+
+        decoded = credentials.decode(stored.payload, self._box)
+        self._keys.saved = {**decoded.saved, **self._keys.saved}
+        self._keys.unreadable = {
+            slot: sealed
+            for slot, sealed in decoded.unreadable.items()
+            if slot not in self._keys.saved
+        }
+        return decoded
+
+    async def ensure_keys_loaded(self) -> None:
+        """Read the stored keys now if the database was down at start-up.
+
+        Called before a form is resolved against the saved keys, and before
+        anything is written: the service starts without the database, and the
+        first save after it came back replaced the row, and every key in it,
+        with the one key that was in memory.
+        """
+        if not self._keys_loaded and await self._load_row() is not None:
+            self._settings = self._with_live_keys(self._settings)
+
     async def persist(self) -> bool:
         """Write the live configuration. Returns whether it will survive a restart."""
+        await self.ensure_keys_loaded()
+        if not self._keys_loaded:
+            logger.error("Not saving the AI settings: the stored API keys cannot be read")
+            return False
         payload = credentials.encode(self._settings.model_dump(mode="json"), self._keys, self._box)
         saved = await ai_settings.save(payload)
         self.persistence_available = saved

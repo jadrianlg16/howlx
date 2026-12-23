@@ -20,6 +20,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import textwrap
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -28,6 +30,7 @@ from .. import prompt_budget
 from ..prompts import templates
 from ..providers import AIProvider, ProviderError
 from ..schemas import (
+    MAX_SEGMENT_CHARS,
     CallObservations,
     CallReport,
     SpeakerMapping,
@@ -48,13 +51,25 @@ SPEAKER_SAMPLE_TOKENS = 1500
 #: Segments per window when attributing speakers to unlabelled segments.
 #: Small: the response must repeat every segment's text verbatim, so the output
 #: is as large as the input and the completion ceiling binds long before the
-#: context window does.
+#: context window does. An upper bound; see :func:`_attribution_windows`.
 ATTRIBUTION_WINDOW_SEGMENTS = 40
+
+#: Characters per token of that answer: indented JSON full of timings, much
+#: denser than prose. llama3.1:8b spent 1,000 tokens on 2,567 characters of it.
+ATTRIBUTION_CHARS_PER_TOKEN = 2.5
 
 #: Segments of run-up carried into the next attribution window. Speaker
 #: alternation is only inferable from the flow of the conversation, so a window
 #: that opens cold has nothing to infer from.
 ATTRIBUTION_OVERLAP_SEGMENTS = 4
+
+#: The least transcript a ceiling has to leave room for, about two minutes of
+#: conversation. Checked when the settings are saved, not when a call arrives.
+MIN_TRANSCRIPT_TOKENS = 500
+
+#: Sets of notes merged into one when a long call has too many of them. Few, so
+#: that a call slightly over the limit loses as little detail as possible.
+NOTES_MERGED_AT_ONCE = 4
 
 #: Models are told not to use code fences and mostly comply. This catches the
 #: rest rather than failing an otherwise good response.
@@ -96,20 +111,139 @@ def _validate[T: BaseModel](model: type[T], payload: Any, *, stage: str) -> T:
         ) from exc
 
 
+def _attribution_windows(
+    segments: list[dict[str, Any]], *, max_tokens: int
+) -> list[list[dict[str, Any]]]:
+    """Split *segments* so that each answer can be written in full.
+
+    Bounded by the completion ceiling as well as by count. With a ceiling of
+    1,000 tokens, forty segments always came back cut off, and every one of
+    them kept its raw label.
+    """
+    room = max_tokens / prompt_budget.SAFETY_MARGIN
+    windows: list[list[dict[str, Any]]] = []
+    used = 0
+    for segment in segments:
+        cost = prompt_budget.estimate_tokens(
+            json.dumps([segment], ensure_ascii=False, indent=2),
+            chars_per_token=ATTRIBUTION_CHARS_PER_TOKEN,
+        )
+        if not windows or len(windows[-1]) >= ATTRIBUTION_WINDOW_SEGMENTS or used + cost > room:
+            windows.append([])
+            used = 0
+        windows[-1].append(segment)
+        used += cost
+    return windows
+
+
 def _attribution_is_consistent(original: list[dict[str, Any]], attributed: Any) -> bool:
     """Guard against the model rewriting the words instead of labelling them.
 
-    Only ``speaker`` may change. Anything else means the model paraphrased,
-    dropped or invented a segment, and the result is discarded — a verification
-    control on model output, which is a stronger defence than the prompt asking
-    nicely.
+    Only ``speaker`` is taken from the answer, so what matters is that each
+    label belongs to the segment in the same position. Different words mean
+    the model paraphrased, dropped or invented one, and the labels after it
+    cannot be trusted — a verification control on model output, which is a
+    stronger defence than the prompt asking nicely.
     """
     if not isinstance(attributed, list) or len(attributed) != len(original):
         return False
     return all(
-        isinstance(new, dict) and (new.get("text") or "").strip() == (old.get("text") or "").strip()
+        isinstance(new, dict)
+        and isinstance(new.get("speaker"), str)
+        and new["speaker"].strip()
+        and str(new.get("text") or "").strip() == (old.get("text") or "").strip()
         for old, new in zip(original, attributed, strict=True)
     )
+
+
+def _usable_segments(payload: Any) -> Any:
+    """A transcription with its silences dropped and its longest turns divided.
+
+    Speech backends report a pause as a segment with no text, a silent
+    recording as no segments or a single empty one, and some of them a whole
+    call as one block. None of that is a malformed answer, and each of them
+    failed the upload with a schema error. What is malformed is left as it is
+    for the schema to name.
+    """
+    segments = payload.get("segments") if isinstance(payload, dict) else None
+    if not isinstance(segments, list):
+        return payload
+
+    usable: list[Any] = []
+    for segment in segments:
+        text = (segment.get("text") or "") if isinstance(segment, dict) else None
+        if not isinstance(text, str):
+            usable.append(segment)
+            continue
+        # One line per turn: everything that splits or samples a transcript
+        # does it by line.
+        text = " ".join(text.split())
+        if text:
+            usable.extend(_divide(segment, text))
+
+    if not usable:
+        raise AnalysisError("transcription", "no speech was detected in this recording")
+    return {**payload, "segments": usable}
+
+
+def _divide(segment: dict[str, Any], text: str) -> list[dict[str, Any]]:
+    """*segment* carrying *text*, as as many segments as its length takes.
+
+    The time is shared out by length, which is the best guess available: a
+    block this long comes from a backend that did not say when anything was
+    said.
+    """
+    start, end = segment.get("start"), segment.get("end")
+    if (
+        len(text) <= MAX_SEGMENT_CHARS
+        or not isinstance(start, (int, float))
+        or not isinstance(end, (int, float))
+    ):
+        return [{**segment, "text": text}]
+
+    pieces = textwrap.wrap(text, MAX_SEGMENT_CHARS, break_on_hyphens=False)
+    total = sum(len(piece) for piece in pieces)
+    divided = []
+    done = 0
+    for piece in pieces:
+        opens = start + (end - start) * done / total
+        done += len(piece)
+        closes = start + (end - start) * done / total
+        divided.append({**segment, "text": piece, "start": opens, "end": closes})
+    return divided
+
+
+def context_shortfall(ceiling: int | None, max_tokens: int) -> str | None:
+    """Why no call could be analysed under this ceiling, or None if one could.
+
+    A window holds the answer as well as the prompt, so the two settings only
+    make sense together: 8,192 of context with 8,000 of answer leaves nothing
+    to read the call with. Asked when the settings are saved or tested, because
+    a short test prompt passes either way.
+    """
+    if not ceiling:
+        return None
+    room = prompt_budget.usable_input_tokens(
+        ceiling,
+        reserved_tokens=prompt_budget.estimate_tokens(templates.report_system_prompt()),
+        output_tokens=max_tokens,
+    )
+    if room >= MIN_TRANSCRIPT_TOKENS:
+        return None
+    return (
+        f"A context window of {ceiling} tokens has to hold the answer too, and with max "
+        f"tokens at {max_tokens} it leaves no room for the call. Raise the context window "
+        "or lower max tokens."
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Notes:
+    """What one part of a long call, or several consecutive ones, contained."""
+
+    first: int
+    last: int
+    text: str
 
 
 class CallAnalyzer:
@@ -144,6 +278,10 @@ class CallAnalyzer:
         #: report is a degraded report, and this codebase's rule is that
         #: degradation is never silent.
         self.report_windows: int = 1
+        #: Whether the score was given from notes rather than the transcript.
+        #: Not the same as more than one part: with a long rubric, a call can
+        #: fit in one part and still not beside the rubric.
+        self.scored_from_notes: bool = False
 
     # -- fitting ------------------------------------------------------------
 
@@ -165,15 +303,19 @@ class CallAnalyzer:
             return None
         return prompt_budget.usable_input_tokens(
             ceiling,
-            reserved_tokens=prompt_budget.estimate_tokens(fixed),
+            reserved_tokens=self._tokens(fixed),
             output_tokens=output_tokens,
         )
+
+    def _tokens(self, text: str) -> int:
+        """The cost of *text*, estimated the way the provider will estimate it."""
+        return prompt_budget.estimate_tokens(text, chars_per_token=self.provider.chars_per_token)
 
     def _fits(self, text: str, *, fixed: str, output_tokens: int) -> bool:
         budget = self._input_budget(fixed=fixed, output_tokens=output_tokens)
         if budget is None:
             return True
-        return prompt_budget.estimate_tokens(text) <= budget
+        return self._tokens(text) <= budget
 
     async def transcribe(self, audio_data: bytes, mime_type: str) -> Transcript:
         """Turn audio into a diarized transcript.
@@ -201,7 +343,7 @@ class CallAnalyzer:
         payload = (
             raw if isinstance(raw, (dict, list)) else _parse_json_object(raw, stage="transcription")
         )
-        transcript = _validate(Transcript, payload, stage="transcription")
+        transcript = _validate(Transcript, _usable_segments(payload), stage="transcription")
 
         # A backend that cannot hear who is speaking hands back one speaker for
         # the whole call. Infer the turns from the words instead — on the
@@ -228,42 +370,36 @@ class CallAnalyzer:
         Best-effort per window: a window that cannot be attributed keeps its
         original labels while the rest of the call is still attributed. The
         text and the timings — the parts everything downstream depends on — are
-        never touched either way.
+        never touched either way: only the label is taken from the answer.
         """
         segments = [seg.model_dump() for seg in transcript.segments]
         if len(segments) <= 1:
             return transcript
 
         attributed: list[dict[str, Any]] = []
+        lead_in: list[dict[str, Any]] = []
         failures = 0
-        start = 0
-        while start < len(segments):
-            window = segments[start : start + ATTRIBUTION_WINDOW_SEGMENTS]
-            # The tail of what has already been attributed, as run-up. Sent for
-            # context and discarded from the answer: without it a window opens
-            # mid-exchange with no way to tell who spoke last.
-            lead_in = attributed[-ATTRIBUTION_OVERLAP_SEGMENTS:] if attributed else []
-
+        windows = _attribution_windows(segments, max_tokens=self.provider.config.max_tokens)
+        for window in windows:
             result = await self._attribute_window(lead_in, window)
             if result is None:
                 failures += 1
-                attributed.extend(window)
-            else:
-                attributed.extend(result)
-            start += ATTRIBUTION_WINDOW_SEGMENTS
+            attributed.extend(result or window)
+
+            # The tail of what was just attributed, as run-up for the next
+            # window. Sent for context and discarded from the answer: without
+            # it a window opens mid-exchange with no way to tell who spoke
+            # last. Raw labels are no run-up — they say one person said it all.
+            lead_in = (result or [])[-ATTRIBUTION_OVERLAP_SEGMENTS:]
 
         if failures:
             logger.warning(
                 "Speaker attribution failed for %d of %d windows; those keep their raw labels",
                 failures,
-                -(-len(segments) // ATTRIBUTION_WINDOW_SEGMENTS),
+                len(windows),
             )
 
-        try:
-            return _validate(Transcript, {"segments": attributed}, stage="speakers")
-        except AnalysisError:
-            logger.warning("Attributed transcript failed validation; keeping raw segments")
-            return transcript
+        return _validate(Transcript, {"segments": attributed}, stage="speakers")
 
     async def _attribute_window(
         self, lead_in: list[dict[str, Any]], window: list[dict[str, Any]]
@@ -283,7 +419,10 @@ class CallAnalyzer:
         if not _attribution_is_consistent(window, result):
             logger.warning("Speaker attribution changed the transcript in a window; discarding it")
             return None
-        return result
+        return [
+            {**segment, "speaker": answer["speaker"]}
+            for segment, answer in zip(window, result, strict=True)
+        ]
 
     async def generate_report(self, transcript: str) -> CallReport:
         """Produce the structured analysis of a call.
@@ -304,6 +443,7 @@ class CallAnalyzer:
             output_tokens=self.provider.config.max_tokens,
         ):
             self.report_windows = 1
+            self.scored_from_notes = False
             return await self._report_single_pass(transcript, system)
 
         return await self._report_in_parts(transcript, system)
@@ -333,7 +473,14 @@ class CallAnalyzer:
         So the windows emit observations and no scores, and one final pass
         judges the call from all of them against the same rubric a short call
         is judged by. The reduction is over a far smaller body of text than the
-        transcript, so it fits where the transcript did not.
+        transcript, so it fits where the transcript did not — and when a call
+        has so many parts that it does not, neighbouring notes are merged until
+        it does. See :meth:`_condense`.
+
+        Whatever cannot work is refused as early as it can be known: before
+        the first request when the settings leave no room, and after the first
+        part when its notes alone are too much. The parts are where the time
+        goes.
         """
         # Budgeted against the provider's own completion ceiling, because that
         # is the number it will actually send as num_predict — reserving a
@@ -344,45 +491,44 @@ class CallAnalyzer:
             fixed=templates.OBSERVATIONS_SYSTEM_PROMPT + wrapper,
             output_tokens=output_tokens,
         )
-        if not budget or budget <= 0:
-            raise AnalysisError(
-                "report",
-                "the configured context window is too small to hold even the "
-                "analysis instructions — raise it in AI settings",
-            )
+        scoring = system + templates.report_from_observations_prompt([], parts=9)
+        if not budget or not self._input_budget(fixed=scoring, output_tokens=output_tokens):
+            raise self._no_room("the analysis instructions")
 
-        windows = prompt_budget.split_dialogue(transcript.splitlines(), max_tokens=budget)
+        windows = prompt_budget.split_dialogue(
+            transcript.splitlines(),
+            max_tokens=budget,
+            chars_per_token=self.provider.chars_per_token,
+        )
         logger.info(
             "Transcript exceeds the configured window; reading it in %s",
             prompt_budget.describe_split(windows),
         )
         self.report_windows = len(windows)
+        self.scored_from_notes = True
 
-        observations: list[str] = []
+        def fit(notes: list[_Notes]) -> bool:
+            combined = "\n\n".join(n.text for n in notes)
+            return self._fits(combined, fixed=scoring, output_tokens=output_tokens)
+
+        notes: list[_Notes] = []
         for index, window in enumerate(windows, start=1):
             seen = await self._observe("\n".join(window), index=index, total=len(windows))
-            observations.append(seen.render(index=index, total=len(windows)))
+            notes.append(_Notes(index, index, seen.render(index=index, total=len(windows))))
+            if index == 1 and not fit(notes):
+                raise self._no_room("the notes of even one part of this call")
 
-        if not observations:
+        if not notes:
             raise AnalysisError("report", "no part of the transcript could be read")
 
-        # The reduction reads notes rather than dialogue, so it is an order of
-        # magnitude smaller than the transcript and fits where that did not.
-        # Checked rather than assumed: a call long enough to produce dozens of
-        # windows could still overflow, and finding that out here beats finding
-        # it out as a truncated scoring pass.
-        combined = "\n\n".join(observations)
-        if not self._fits(combined, fixed=system, output_tokens=output_tokens):
-            raise AnalysisError(
-                "report",
-                f"this call needed {len(windows)} parts, and their observations "
-                "still do not fit the configured context window — raise it in AI "
-                "settings, or use a model with a larger one",
-            )
+        while not fit(notes):
+            notes = await self._condense(notes, total=len(windows))
 
         try:
             raw = await self.provider.generate_text(
-                templates.report_from_observations_prompt(observations, parts=len(windows)),
+                templates.report_from_observations_prompt(
+                    [n.text for n in notes], parts=len(windows)
+                ),
                 system_prompt=system,
                 json_mode=True,
             )
@@ -391,6 +537,70 @@ class CallAnalyzer:
 
         payload = _parse_json_object(raw, stage="report")
         return _validate(CallReport, payload, stage="report")
+
+    def _no_room(self, what: str) -> AnalysisError:
+        """The error for settings under which a long call cannot be scored."""
+        config = self.provider.config
+        return AnalysisError(
+            "report",
+            f"the context window ({config.context_window} tokens) minus max tokens "
+            f"({config.max_tokens}) and the scoring rubric leaves no room for {what}. "
+            "Raise the context window, lower max tokens or shorten the rubric",
+        )
+
+    async def _condense(self, notes: list[_Notes], *, total: int) -> list[_Notes]:
+        """Merge neighbouring notes, so that fewer and shorter ones remain.
+
+        Only for a call with so many parts that their notes overflow the
+        scoring prompt: around two hours under an 8,192-token ceiling. That
+        used to be found out after every part had been read, and ended the
+        analysis there.
+
+        Always returns fewer notes than it was given, or raises, so the caller
+        can repeat it until they fit.
+        """
+        output_tokens = self.provider.config.max_tokens
+        fixed = templates.CONDENSE_SYSTEM_PROMPT + templates.condense_prompt([])
+
+        groups: list[list[_Notes]] = []
+        for entry in notes:
+            joined = [*groups[-1], entry] if groups else [entry]
+            if (
+                groups
+                and len(joined) <= NOTES_MERGED_AT_ONCE
+                and self._fits(
+                    "\n\n".join(n.text for n in joined), fixed=fixed, output_tokens=output_tokens
+                )
+            ):
+                groups[-1] = joined
+            else:
+                groups.append([entry])
+
+        if len(groups) == len(notes):
+            raise self._no_room(f"the notes of this call's {total} parts")
+
+        logger.info("Merging the notes of %d parts into %d sets", total, len(groups))
+        merged: list[_Notes] = []
+        for group in groups:
+            if len(group) == 1:
+                merged.extend(group)
+                continue
+            first, last = group[0].first, group[-1].last
+            try:
+                raw = await self.provider.generate_text(
+                    templates.condense_prompt([n.text for n in group]),
+                    system_prompt=templates.CONDENSE_SYSTEM_PROMPT,
+                    json_mode=True,
+                )
+            except ProviderError as exc:
+                raise AnalysisError(
+                    "report", f"merging the notes of parts {first} to {last} failed: {exc}"
+                ) from exc
+            seen = _validate(
+                CallObservations, _parse_json_object(raw, stage="report"), stage="report"
+            )
+            merged.append(_Notes(first, last, seen.render(index=first, last=last, total=total)))
+        return merged
 
     async def _observe(self, part: str, *, index: int, total: int) -> CallObservations:
         """One window's observations.
@@ -427,9 +637,14 @@ class CallAnalyzer:
         # that lives in the greeting and the sign-off — sending ninety minutes
         # of dialogue to answer it was paying for the whole transcript to
         # settle a question the first and last minutes already settle, and on a
-        # local model it was the difference between fitting and not.
+        # local model it was the difference between fitting and not. Whoever is
+        # in neither end gets a few lines of their own.
         excerpt = "\n".join(
-            prompt_budget.sample_lines(transcript.splitlines(), max_tokens=SPEAKER_SAMPLE_TOKENS)
+            prompt_budget.sample_speakers(
+                transcript.splitlines(),
+                max_tokens=SPEAKER_SAMPLE_TOKENS,
+                chars_per_token=self.provider.chars_per_token,
+            )
         )
 
         try:

@@ -130,10 +130,12 @@ def format_duration(seconds: float | None) -> str:
     return f"{hours:02}:{minutes:02}:{secs:02}"
 
 
-def _probe(path: Path) -> tuple[str | None, float | None]:
+def _probe(path: Path, recorded_on: str | None = None) -> tuple[str | None, float | None]:
     recorded_at, duration = _from_mutagen(path)
     if duration is None:
         duration = _from_wave(path) or _from_ffprobe(path)
+    if recorded_at is None and recorded_on:
+        recorded_at = normalise_date(recorded_on)
     if recorded_at is None:
         # Fall back to the file's own mtime — for an upload that is when it
         # arrived, which is the closest thing to a recording date available.
@@ -142,13 +144,18 @@ def _probe(path: Path) -> tuple[str | None, float | None]:
     return recorded_at, duration
 
 
-async def probe(path: Path) -> tuple[str, str]:
+async def probe(path: Path, *, recorded_on: str | None = None) -> tuple[str, str]:
     """Return ``(recorded_at, duration)`` as display strings.
+
+    ``recorded_on`` is the uploader's own idea of the date, used when the file
+    carries none. It beats the arrival time because that is read on this
+    machine's clock: in a container on UTC, an evening call in Mexico was dated
+    tomorrow.
 
     Runs off the event loop: ffprobe is a subprocess and the tag readers do
     blocking file I/O.
     """
-    recorded_at, duration = await run_blocking(_probe, path)
+    recorded_at, duration = await run_blocking(_probe, path, recorded_on)
     return (
         recorded_at or datetime.now().strftime("%Y-%m-%d"),
         format_duration(duration),

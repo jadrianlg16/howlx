@@ -13,6 +13,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from ._http import without_timing
 from .anthropic import ClaudeProvider
 from .base import (
     AIProvider,
@@ -51,11 +52,10 @@ class ContextPreset:
 #: These are therefore **safe defaults for a typical dense model at that VRAM**,
 #: not a computed optimum, and they are a fixed catalogue the operator chooses
 #: from: nothing here detects the machine it runs on. Being conservative costs
-#: speed and never correctness: a ceiling lower than the hardware could serve
-#: means a long call is read in more parts, which is slower but produces the
-#: same report. A ceiling higher than the hardware can serve is the expensive
-#: mistake, because the model is pushed into system RAM and every request pays
-#: for it.
+#: long calls only: a ceiling lower than the hardware could serve means they are
+#: read in more parts, which is slower and scores them from notes. A ceiling
+#: higher than the hardware can serve is the expensive mistake, because the
+#: model is pushed into system RAM and every request pays for it.
 #:
 #: A custom value stays available for anyone who has measured their own, and
 #: the model's advertised context is shown next to the picker so an obvious
@@ -382,7 +382,7 @@ async def discover_models(config: ProviderConfig) -> dict[str, object]:
         return {
             "models": fallback,
             "source": "catalogue",
-            "error": str(exc),
+            "error": without_timing(exc),
             "base_url": config.base_url or spec.default_base_url,
         }
     except Exception as exc:  # noqa: BLE001

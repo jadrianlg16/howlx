@@ -26,7 +26,7 @@ from typing import Any
 
 import httpx
 
-from .base import ProviderError
+from .base import ProviderError, ProviderTimeout
 from .egress import POLICY, DestinationNotAllowed, EgressPolicy, GuardedTransport
 
 logger = logging.getLogger(__name__)
@@ -41,7 +41,20 @@ RETRYABLE_STATUS = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 #: ``ReadTimeout``), and with an arbitrary base URL that made the settings
 #: page a port scanner — a refused port, an open non-HTTP one (Postgres) and a
 #: filtered one all read differently. The specific cause is logged instead.
+#:
+#: One case is told apart, as :class:`~.base.ProviderTimeout`: the connection
+#: was made and the answer never came. For somebody waiting on a report that is
+#: a slow model, and "could not be reached" sent them to check an address that
+#: was right. The settings endpoints, which take an arbitrary address and
+#: answer at once, turn it back into this text; see :func:`without_timing`.
 UNREACHABLE = "the provider could not be reached at the configured base URL"
+
+
+def without_timing(error: ProviderError) -> str:
+    """The text of *error* for an endpoint that accepts any base URL."""
+    if not isinstance(error, ProviderTimeout):
+        return str(error)
+    return str(ProviderError(UNREACHABLE, provider=error.provider, model=error.model))
 
 
 class HttpTransport:
@@ -58,10 +71,15 @@ class HttpTransport:
         max_retries: int,
         secret: str | None = None,
         policy: EgressPolicy | None = None,
+        retry_timeouts: bool = True,
     ) -> None:
         self._provider = provider
         self._model = model
         self._max_retries = max(0, max_retries)
+        #: Off for local runtimes. A hosted service that stalls once usually
+        #: answers the next time; a model that is too slow for this machine
+        #: only makes the operator wait three times as long for the same error.
+        self._retry_timeouts = retry_timeouts
         #: Redacted out of any error text before it reaches the caller. See
         #: :meth:`_error_detail` for why error bodies are quoted at all.
         self._secret = secret or None
@@ -162,6 +180,21 @@ class HttpTransport:
                     exc.detail,
                 )
                 raise ProviderError(str(exc), provider=self._provider, model=self._model) from exc
+
+            except httpx.ReadTimeout as exc:
+                allowed = kwargs.get("timeout") or self._client.timeout.read
+                logger.warning(
+                    "%s: %s %s gave no answer within %ss", self._provider, method, path, allowed
+                )
+                last_error = ProviderTimeout(
+                    f"the model did not answer within {allowed:g} seconds. Use a smaller "
+                    f"or faster one, or set AI_REQUEST_TIMEOUT_SECONDS above {allowed:g}",
+                    provider=self._provider,
+                    model=self._model,
+                    retryable=self._retry_timeouts,
+                )
+                if not self._retry_timeouts:
+                    raise last_error from exc
 
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 logger.warning(

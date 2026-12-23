@@ -16,6 +16,7 @@ import json
 import logging
 from collections.abc import Sequence
 from typing import Any
+from urllib.parse import urlsplit
 
 from ._http import HttpTransport, extract_text
 from .base import (
@@ -40,6 +41,8 @@ class OpenAICompatibleProvider(AIProvider):
     #: where JSON was promised. Those set this to ``False`` so we fall back to
     #: instructing the model in the prompt instead.
     supports_response_format: bool = True
+    #: Whether a request that got no answer in time is worth sending again.
+    retry_timeouts: bool = True
 
     capabilities = Capabilities(
         audio_transcription=False,
@@ -58,6 +61,7 @@ class OpenAICompatibleProvider(AIProvider):
             timeout_seconds=config.timeout_seconds,
             max_retries=config.max_retries,
             secret=config.api_key,
+            retry_timeouts=self.retry_timeouts,
         )
 
     # -- wire format ---------------------------------------------------------
@@ -217,6 +221,35 @@ class OpenAIProvider(OpenAICompatibleProvider):
     #: Audio uploads are minutes long; the shared default is far too tight.
     transcription_timeout_seconds = 300.0
 
+    #: The model for audio at OpenAI's own address when none was named. The
+    #: newer transcription models there do not return timed segments, which the
+    #: transcript is built from.
+    hosted_transcription_model = "whisper-1"
+
+    @staticmethod
+    def is_openai(base_url: str | None) -> bool:
+        """Whether *base_url* is OpenAI itself, rather than a compatible server."""
+        if not (base_url or "").strip():
+            return True
+        host = urlsplit(base_url.strip()).hostname or ""
+        return host == "api.openai.com" or host.endswith(".api.openai.com")
+
+    @property
+    def transcription_model(self) -> str:
+        """The model to send with the audio.
+
+        The one named for transcription, if there is one. Otherwise ``model``
+        is the one that writes the reports, and OpenAI does not transcribe with
+        a chat model, so "OpenAI for everything" failed on every upload. A
+        compatible server elsewhere is sent ``model`` as it is: it names its
+        models its own way, and only the operator knows how.
+        """
+        if self.config.transcription_model:
+            return self.config.transcription_model
+        if self.is_openai(self.config.base_url):
+            return self.hosted_transcription_model
+        return self.model
+
     async def transcribe_audio(
         self,
         audio_data: bytes,
@@ -238,17 +271,14 @@ class OpenAIProvider(OpenAICompatibleProvider):
             "/audio/transcriptions",
             files={
                 "file": ("audio", audio_data, mime_type),
-                # The configured model, not a hardcoded "whisper-1".
-                #
-                # OpenAI's hosted endpoint only has whisper-1, so the literal
-                # was invisible there — but any self-hosted service on the same
-                # API names its models differently, and pointing this client at
-                # one is the entire reason the transcription backend is now
-                # configurable. Verified against a local speaches instance:
+                # Not a hardcoded "whisper-1": a self-hosted service on the
+                # same API names its models differently, and pointing this
+                # client at one is the entire reason the transcription backend
+                # is configurable. Verified against a local speaches instance:
                 # "whisper-1" is remapped to that service's default and fails
                 # with "Model 'Systran/faster-whisper-large-v3' is not
                 # installed locally", while the configured id transcribes.
-                "model": (None, self.model),
+                "model": (None, self.transcription_model),
                 "response_format": (None, "verbose_json"),
                 "timestamp_granularities[]": (None, "segment"),
             },
@@ -329,6 +359,8 @@ class LMStudioProvider(OpenAICompatibleProvider):
         return f"http://{host}:{cls.port}/v1"
 
     supports_response_format = False
+    #: The operator's own machine: as slow the second time as the first.
+    retry_timeouts = False
     capabilities = Capabilities(
         audio_transcription=False,
         native_json_mode=False,

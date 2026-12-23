@@ -48,10 +48,16 @@ ventana **más grande** que el de 8B. Nadie debería tener que deducir eso para
 llenar un campo.
 
 Las opciones son valores seguros para un modelo denso típico en esa VRAM, no un
-óptimo calculado: quedarse corto solo hace que una llamada larga se lea en más
-partes (más lento, mismo reporte), mientras que pasarse empuja el modelo a RAM
-del sistema y encarece **todas** las peticiones. Queda **Personalizado** para quien ya
-midió lo suyo, y la lista de modelos muestra la ventana que anuncia cada uno.
+óptimo calculado: quedarse corto solo afecta a las llamadas largas, que se leen
+en más partes (más lento y con un reporte más débil, ver abajo), mientras que
+pasarse empuja el modelo a RAM del sistema y encarece **todas** las peticiones.
+Queda **Personalizado** para quien ya midió lo suyo, y la lista de modelos
+muestra la ventana que anuncia cada uno.
+
+La ventana y los **tokens máximos** se eligen juntos, porque la respuesta ocupa
+la misma ventana que la llamada: con 8,192 de ventana y 4,000 de respuesta queda
+menos de la mitad para leer. Una pareja que no deja espacio se rechaza al
+guardar.
 
 Con `Sin techo` las peticiones se siguen dimensionando una por una, pero nada se
 limita y nada se parte.
@@ -69,16 +75,30 @@ es justo lo que borra esa señal.
 
 El reporte avisa cuando se leyó por partes. Es un reporte más débil —no ve lo
 que solo aparece comparando el minuto cinco con el cincuenta— y eso se dice en
-vez de esconderse. Medido con `llama3.1:8b`: una llamada de 90 minutos (~23,500
-tokens) se leyó en 5 partes en 41 s, contra 45 s de una sola pasada de 32k, con
-la misma calificación.
+vez de esconderse. Medido con `llama3.1:8b` y 1,000 tokens máximos: una llamada
+de 90 minutos (~23,500 tokens) se leyó en 5 partes en 41 s, contra 45 s de una
+sola pasada de 32k, con la misma calificación. Con los 4,000 tokens máximos de
+fábrica la misma llamada se lee en unas 10 partes, porque cada una tiene menos
+espacio.
+
+En llamadas de varias horas las notas de todas las partes tampoco caben juntas:
+las de partes vecinas se resumen antes de calificar, y se pierde algo más de
+detalle.
+
+## Si el modelo local tarda demasiado
+
+Cada petición tiene un límite de tiempo (120 segundos como mínimo para Ollama).
+Si el modelo no responde a tiempo, el análisis falla y el mensaje lo dice. Las
+opciones son usar un modelo más chico o más rápido, o subir
+`AI_REQUEST_TIMEOUT_SECONDS`.
 
 ## Guardado
 
 La configuración se guarda en la base de datos y sobrevive a un reinicio. Antes
 vivía solo en memoria: bastaba con reiniciar el contenedor para volver a Gemini
 sin que nada lo dijera. Si por alguna razón no se puede escribir, la página lo
-advierte en vez de decir que se guardó.
+advierte en vez de decir que se guardó, y las llaves que ya estaban guardadas no
+se tocan.
 
 ## Transcripción por separado
 
@@ -86,6 +106,10 @@ Transcribir y razonar son trabajos distintos y pueden usar modelos distintos.
 Dejando el proveedor de transcripción vacío, uno solo hace ambas cosas. Si lo
 llenas, puedes tener por ejemplo **Whisper local para el audio y Gemini para el
 reporte**.
+
+El modelo de transcripción puede quedar vacío con Gemini y con OpenAI, que
+entonces usa `whisper-1`. Con un servidor propio hay que escribirlo, porque cada
+uno nombra sus modelos a su manera.
 
 Un backend que no distingue hablantes (Whisper) hace que los turnos se infieran
 del texto con el modelo de análisis, lo cual es más débil en llamadas con

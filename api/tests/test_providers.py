@@ -539,7 +539,7 @@ class TestTranscriptionModelId:
     """The transcription request must name the CONFIGURED model.
 
     It was hardcoded to "whisper-1", which is invisible against OpenAI's hosted
-    endpoint because that is the only model it has. Point the same client at a
+    endpoint because that is the model it needs. Point the same client at a
     self-hosted service on the same API — which is the entire reason the
     transcription backend is configurable — and the literal is wrong. Verified
     against a local speaches instance: "whisper-1" is remapped to that
@@ -576,3 +576,87 @@ class TestTranscriptionModelId:
         body = bytes(seen["body"])
         assert b"Systran/faster-whisper-small" in body
         assert b"whisper-1" not in body
+
+    @pytest.mark.parametrize(
+        "base_url", [None, "https://api.openai.com/v1", "https://eu.api.openai.com/v1/"]
+    )
+    async def test_openai_itself_is_not_sent_the_chat_model(self, base_url):
+        # OpenAI for everything: the model configured is the one that writes
+        # the reports, and /audio/transcriptions does not take it.
+        from app.providers.openai_compatible import OpenAIProvider
+
+        provider = OpenAIProvider(
+            ProviderConfig(
+                kind=ProviderKind.OPENAI, model="gpt-4o-mini", api_key="k", base_url=base_url
+            )
+        )
+        sent: dict[str, object] = {}
+
+        async def post_files(path, files, **kwargs):
+            sent.update(files)
+            return {"segments": [{"text": "hola", "start": 0.0, "end": 1.0}]}
+
+        provider._transport.post_files = post_files
+        await provider.transcribe_audio(b"RIFF", "audio/wav")
+
+        assert sent["model"] == (None, "whisper-1")
+
+
+class TestSlowModels:
+    """A model that takes too long is not an address that is wrong."""
+
+    @staticmethod
+    async def attempts(monkeypatch, provider, failure) -> tuple[int, ProviderError]:
+        from app.providers import _http
+
+        async def no_wait(seconds):
+            return None
+
+        monkeypatch.setattr(_http.asyncio, "sleep", no_wait)
+        calls = 0
+
+        async def fail(method, path, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise failure
+
+        provider._transport._client.request = fail
+        with pytest.raises(ProviderError) as caught:
+            await provider.generate_text("hi")
+        return calls, caught.value
+
+    @pytest.mark.parametrize("kind", [ProviderKind.OLLAMA, ProviderKind.LM_STUDIO])
+    async def test_a_local_one_is_asked_once_and_the_message_says_why(self, monkeypatch, kind):
+        import httpx
+
+        from app.providers import ProviderTimeout
+        from app.providers._http import UNREACHABLE
+
+        provider = create_provider(cfg(kind=kind, timeout_seconds=150))
+        calls, error = await self.attempts(monkeypatch, provider, httpx.ReadTimeout("slow"))
+
+        assert calls == 1
+        assert isinstance(error, ProviderTimeout)
+        assert "150 seconds" in str(error)
+        assert "AI_REQUEST_TIMEOUT_SECONDS" in str(error)
+        assert UNREACHABLE not in str(error)
+
+    async def test_a_hosted_one_is_asked_again(self, monkeypatch):
+        import httpx
+
+        provider = create_provider(cfg(max_retries=2))
+        calls, error = await self.attempts(monkeypatch, provider, httpx.ReadTimeout("slow"))
+
+        assert calls == 3
+        assert "60 seconds" in str(error)
+
+    async def test_not_connecting_is_still_an_address_problem(self, monkeypatch):
+        import httpx
+
+        from app.providers._http import UNREACHABLE
+
+        provider = create_provider(cfg(kind=ProviderKind.OLLAMA, max_retries=1))
+        calls, error = await self.attempts(monkeypatch, provider, httpx.ConnectTimeout("no"))
+
+        assert calls == 2
+        assert UNREACHABLE in str(error)

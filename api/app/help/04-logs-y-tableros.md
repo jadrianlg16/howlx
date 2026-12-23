@@ -8,6 +8,10 @@
 cliente y sentimiento. Al abrir una llamada se ve su detalle completo:
 transcripción, emociones y métricas.
 
+Desde ese detalle, **Abrir llamada** la lleva a la pantalla **Llamadas**, donde
+se puede leer el reporte, agregar notas, descargarla y hacerle preguntas al
+asistente.
+
 Es el lugar para responder "¿qué pasó con este cliente el mes pasado?".
 
 ## Dashboard

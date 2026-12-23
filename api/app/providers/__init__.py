@@ -22,6 +22,7 @@ from .base import (
     ProviderConfig,
     ProviderError,
     ProviderKind,
+    ProviderTimeout,
     Role,
     UnsupportedCapabilityError,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "ProviderError",
     "ProviderKind",
     "ProviderSpec",
+    "ProviderTimeout",
     "Role",
     "UnsupportedCapabilityError",
     "available_provider_ids",

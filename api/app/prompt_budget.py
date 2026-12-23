@@ -45,6 +45,10 @@ _MIN_RATIO, _MAX_RATIO = 2.0, 6.0
 
 #: Head-room over the measured requirement, for the tokens we cannot see:
 #: chat template markup, tool preambles, and the estimator's own error.
+#:
+#: Wanted, not required. It is always asked for when splitting and when
+#: choosing a window, and given up only when a request that fits the ceiling
+#: would otherwise be refused; see :func:`plan_context_window`.
 SAFETY_MARGIN = 1.15
 
 #: Windows worth asking a runtime for. Rounding to powers of two matches how
@@ -54,6 +58,16 @@ CONTEXT_BUCKETS: tuple[int, ...] = (2048, 4096, 8192, 16384, 32768, 65536, 13107
 
 #: Floor. Below this even a short prompt plus its completion does not fit.
 MIN_CONTEXT = 2048
+
+#: What replaces the stretch of a transcript that a sample leaves out.
+GAP = "[…]"
+
+#: How many of a speaker's own lines :func:`sample_speakers` adds when the
+#: opening and the close never mention them, and how long each may be. A role
+#: shows in how somebody starts talking, not in how long they go on, and short
+#: lines leave room for ten speakers, the most a relabelling may name.
+LINES_PER_SPEAKER = 3
+_MAX_ADDED_LINE_CHARS = 150
 
 
 class ContextTooSmall(ValueError):
@@ -121,11 +135,19 @@ def plan_context_window(
     Raises :class:`ContextTooSmall` when the request does not fit under the
     cap, which is the caller's signal to split the input rather than send it
     and hope.
+
+    A request that fits the cap but not with the safety margin gets the whole
+    cap. Input is split with the margin included, and the estimate keeps being
+    corrected while the parts are read, so a part cut to size a minute ago can
+    measure slightly over by the time it is sent. Refusing it lost a long call
+    that did fit.
     """
     needed = max(required_context(prompt_tokens, output_tokens), MIN_CONTEXT)
 
     limit = min([v for v in (ceiling, model_max) if v], default=0)
     if limit and needed > limit:
+        if max(prompt_tokens, 0) + max(output_tokens, 0) <= limit:
+            return limit
         raise ContextTooSmall(f"needs about {needed} tokens of context, limit is {limit}")
 
     for bucket in CONTEXT_BUCKETS:
@@ -163,31 +185,34 @@ def split_dialogue(
     unintelligible in both halves without it: the customer's complaint lands in
     one chunk and the agent's reply in the next, and neither chunk contains a
     resolution. ``rag.py`` carries one segment of overlap for the same reason,
-    at a much smaller chunk size.
+    at a much smaller chunk size. It gives way when the budget is tight: a
+    window that repeats two long turns and then overflows is not read at all.
 
     A single line longer than the budget is emitted alone rather than dropped.
-    It will be truncated by the runtime, which is bad, but losing it entirely
-    is worse and silent.
+    A provider with a ceiling refuses it if it really does not fit, so the
+    analysis stops with a reason instead of losing the line in silence.
     """
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
+
+    def cost_of(line: str) -> int:
+        return estimate_tokens(line, chars_per_token=chars_per_token) + 1  # +1 for the newline
 
     windows: list[list[str]] = []
     current: list[str] = []
     current_tokens = 0
 
     for line in lines:
-        cost = estimate_tokens(line, chars_per_token=chars_per_token) + 1  # +1 for the newline
+        cost = cost_of(line)
 
         if current and current_tokens + cost > max_tokens:
             windows.append(current)
             # Carry the tail forward so the next window has the run-up to
-            # whatever it starts in the middle of.
-            carried = current[-overlap_lines:] if overlap_lines else []
-            current = list(carried)
-            current_tokens = sum(
-                estimate_tokens(c, chars_per_token=chars_per_token) + 1 for c in current
-            )
+            # whatever it starts in the middle of, as far as it fits.
+            current = current[-overlap_lines:] if overlap_lines else []
+            current_tokens = sum(cost_of(c) for c in current)
+            while current and current_tokens + cost > max_tokens:
+                current_tokens -= cost_of(current.pop(0))
 
         current.append(line)
         current_tokens += cost
@@ -219,37 +244,94 @@ def sample_lines(
     if not lines:
         return []
 
-    def cost(line: str) -> int:
-        return estimate_tokens(line, chars_per_token=chars_per_token) + 1
-
-    if sum(cost(line) for line in lines) <= max_tokens:
+    costs = [estimate_tokens(line, chars_per_token=chars_per_token) + 1 for line in lines]
+    if sum(costs) <= max_tokens:
         return list(lines)
 
-    # Two-thirds to the opening, which carries the greeting and the reason for
-    # the call; one third to the close, which carries the resolution.
-    head_budget = max_tokens * 2 // 3
-    tail_budget = max_tokens - head_budget
-
-    head: list[str] = []
-    used = 0
-    for line in lines:
-        if used + cost(line) > head_budget:
-            break
-        head.append(line)
-        used += cost(line)
-
-    tail: list[str] = []
-    used = 0
-    for line in reversed(lines[len(head) :]):
-        if used + cost(line) > tail_budget:
-            break
-        tail.append(line)
-        used += cost(line)
-    tail.reverse()
-
-    if not head and not tail:
+    head, tail = _ends(costs, max_tokens)
+    if head == 0 and tail == len(lines):
         # One enormous opening line. Send it and let the runtime decide; an
         # empty sample would silently turn speaker identification into a no-op.
         return [lines[0]]
 
-    return [*head, "[…]", *tail]
+    return [*lines[:head], GAP, *lines[tail:]]
+
+
+def _ends(costs: Sequence[int], max_tokens: int) -> tuple[int, int]:
+    """Where the sampled opening stops and the sampled close starts.
+
+    Two-thirds to the opening, which carries the greeting and the reason for
+    the call; one third to the close, which carries the resolution.
+    """
+    head_budget = max_tokens * 2 // 3
+    tail_budget = max_tokens - head_budget
+
+    head = used = 0
+    while head < len(costs) and used + costs[head] <= head_budget:
+        used += costs[head]
+        head += 1
+
+    tail, used = len(costs), 0
+    while tail > head and used + costs[tail - 1] <= tail_budget:
+        tail -= 1
+        used += costs[tail]
+    return head, tail
+
+
+def _label(line: str) -> str:
+    return line.partition(":")[0]
+
+
+def sample_speakers(
+    lines: Sequence[str], *, max_tokens: int, chars_per_token: float = DEFAULT_CHARS_PER_TOKEN
+) -> list[str]:
+    """:func:`sample_lines`, with every speaker in it.
+
+    Somebody who joins in the middle and leaves before the end — a supervisor
+    the call is passed to — is in neither the opening nor the close. A label
+    the model never sees is a label it cannot name, so that person kept
+    ``SPEAKER_02`` in an otherwise labelled transcript. When that happens, the
+    ends give up a third of the budget to those speakers' first lines.
+
+    *lines* are ``LABEL: text``, one per turn.
+    """
+    sample = sample_lines(lines, max_tokens=max_tokens, chars_per_token=chars_per_token)
+    if {_label(line) for line in lines} <= {_label(line) for line in sample}:
+        return sample
+
+    def cost(line: str) -> int:
+        return estimate_tokens(line, chars_per_token=chars_per_token) + 1
+
+    head, tail = _ends([cost(line) for line in lines], max_tokens * 2 // 3)
+    kept = {index: lines[index] for index in (*range(head), *range(tail, len(lines)))}
+    spare = max_tokens - sum(cost(line) for line in kept.values())
+
+    heard = {_label(line) for line in kept.values()}
+    unheard: dict[str, list[int]] = {}
+    for index, line in enumerate(lines):
+        if _label(line) not in heard:
+            turns = unheard.setdefault(_label(line), [])
+            if len(turns) < LINES_PER_SPEAKER:
+                turns.append(index)
+
+    # Everybody's first line before anybody's second, so a budget that runs out
+    # leaves a speaker thinly represented rather than missing.
+    for turn in range(LINES_PER_SPEAKER):
+        for turns in unheard.values():
+            if turn >= len(turns):
+                continue
+            line = lines[turns[turn]][:_MAX_ADDED_LINE_CHARS]
+            if cost(line) <= spare:
+                kept[turns[turn]] = line
+                spare -= cost(line)
+
+    excerpt: list[str] = []
+    previous = -1
+    for index in sorted(kept):
+        if index != previous + 1:
+            excerpt.append(GAP)
+        excerpt.append(kept[index])
+        previous = index
+    if previous != len(lines) - 1:
+        excerpt.append(GAP)
+    return excerpt

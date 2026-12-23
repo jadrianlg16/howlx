@@ -19,7 +19,10 @@ from ..providers import (
     discover_models,
     get_spec,
 )
+from ..providers._http import without_timing
 from ..providers.egress import POLICY, DestinationNotAllowed
+from ..providers.openai_compatible import OpenAIProvider
+from ..services import context_shortfall
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +82,11 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
     from another provider is refused, so switching provider can never send the
     previous provider's key somewhere else.
     """
+    shortfall = context_shortfall(payload.context_window, payload.max_tokens)
+    if shortfall:
+        raise HTTPException(status_code=400, detail=shortfall)
+
+    await settings_store.ensure_keys_loaded()
     try:
         incoming, new_keys = settings_store.resolve_submission(payload)
     except KeyNotAvailable as exc:
@@ -105,6 +113,19 @@ async def update_settings(payload: RuntimeSettings, _: AdminDep) -> dict[str, An
     # finding out it is unusable at save time beats finding out on the next
     # upload, which is minutes of the user's attention.
     if incoming.uses_separate_transcription_provider:
+        if (
+            incoming.transcription_provider == ProviderKind.OPENAI.value
+            and not (incoming.transcription_model or "").strip()
+            and not OpenAIProvider.is_openai(incoming.transcription_base_url)
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Transcription backend: enter the model that server should use. "
+                    "Only OpenAI's own address has a default."
+                ),
+            )
+
         try:
             transcriber = create_provider(incoming.to_transcription_config())
         except ProviderError as exc:
@@ -242,6 +263,20 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
     if refused:
         return {"success": False, "provider": provider_id, "model": model, "error": refused}
 
+    # The two limits a request is really made with. The answer is reserved
+    # inside the window, so testing one without the other passed configurations
+    # under which every report failed. A form that does not send its max tokens
+    # is tested with the saved value.
+    raw_context = payload.get("context_window")
+    context_window = raw_context if isinstance(raw_context, int) else None
+    raw_max = payload.get("max_tokens")
+    max_tokens = (
+        raw_max if isinstance(raw_max, int) and raw_max > 0 else settings_store.current.max_tokens
+    )
+    shortfall = context_shortfall(context_window, max_tokens)
+    if shortfall:
+        return {"success": False, "provider": provider_id, "model": model, "error": shortfall}
+
     try:
         api_key = settings_store.resolve_key(provider_id, base_url, payload.get("api_key"))
     except KeyNotAvailable as exc:
@@ -249,7 +284,6 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
 
     provider = None
     try:
-        raw_context = payload.get("context_window")
         provider = create_provider(
             ProviderConfig(
                 kind=kind,
@@ -261,7 +295,8 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
                 # and a window the loaded model cannot serve — the one failure
                 # a pre-flight check most needs to catch — passed here and
                 # failed on the next upload instead.
-                context_window=int(raw_context) if isinstance(raw_context, int) else None,
+                context_window=context_window,
+                max_tokens=max_tokens,
                 timeout_seconds=environment.request_timeout_seconds,
             )
         )
@@ -277,7 +312,12 @@ async def test_provider(payload: dict[str, Any], _: AdminDep) -> dict[str, Any]:
         # A failed test is a 200 with success=false: it is a successful test
         # that produced a negative answer, and the UI renders the reason.
         logger.info("Provider test failed for %s/%s: %s", provider_id, model, exc)
-        return {"success": False, "provider": provider_id, "model": model, "error": str(exc)}
+        return {
+            "success": False,
+            "provider": provider_id,
+            "model": model,
+            "error": without_timing(exc),
+        }
     finally:
         if provider is not None:
             await provider.aclose()

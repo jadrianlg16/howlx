@@ -74,6 +74,10 @@ services:
       # a disk-and-patience ceiling rather than a memory one.
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-500}
       PYTHONPATH: /app
+    # The default address for an Ollama on this machine. Docker Desktop defines
+    # the name by itself; Docker Engine on Linux does only when asked.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # Analysis JSON lives here; without the volume every recreate 404s the
       # per-call chat history while the Postgres rows survive.

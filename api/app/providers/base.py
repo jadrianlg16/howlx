@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, TypeVar
 
+from .. import prompt_budget
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
@@ -214,6 +216,10 @@ class ProviderConfig:
 
     kind: ProviderKind
     model: str
+    #: The model for audio, when the operator named one. ``model`` is then what
+    #: it always was, and a provider that transcribes with a different kind of
+    #: model than it reasons with falls back to its own (see ``OpenAIProvider``).
+    transcription_model: str | None = None
     api_key: str | None = None
     base_url: str | None = None
     temperature: float = DEFAULT_TEMPERATURE
@@ -280,6 +286,14 @@ class UnsupportedCapabilityError(ProviderError):
     """The provider was asked for something it does not support."""
 
 
+class ProviderTimeout(ProviderError):
+    """The provider took the request and did not answer it in time.
+
+    Its own type because the fix is a different one: nothing is wrong with the
+    address, the model is slow for this hardware or this prompt.
+    """
+
+
 async def run_blocking[T](func: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
     """Run a synchronous SDK call on a worker thread.
 
@@ -322,6 +336,16 @@ class AIProvider(ABC):
     @property
     def model(self) -> str:
         return self.config.model
+
+    @property
+    def chars_per_token(self) -> float:
+        """Characters per token to assume when splitting text for this model.
+
+        Callers that cut a transcript to size have to measure it the way the
+        provider will measure the result, or every part comes out a little too
+        long for it.
+        """
+        return prompt_budget.DEFAULT_CHARS_PER_TOKEN
 
     @abstractmethod
     async def generate_text(

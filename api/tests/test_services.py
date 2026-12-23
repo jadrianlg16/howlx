@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 
 import pytest
@@ -299,6 +300,55 @@ class TestSeparateTranscriptionBackend:
             await analyzer.transcribe(b"audio", "audio/ogg")
 
         assert excinfo.value.stage == "transcription"
+
+
+class TestWhatASpeechBackendReallySends:
+    """Pauses, silence and calls in one block are answers, not malformed ones."""
+
+    @staticmethod
+    async def transcribe(fake_provider, segments: list[dict]) -> Transcript:
+        provider = fake_provider(
+            transcript=json.dumps({"segments": segments}),
+            capabilities=Capabilities(audio_transcription=True, audio_diarization=True),
+        )
+        return await CallAnalyzer(provider).transcribe(b"a", "audio/ogg")
+
+    @staticmethod
+    def segment(text, start=0.0, end=1.0) -> dict:
+        return {"speaker": "SPEAKER_00", "text": text, "start": start, "end": end}
+
+    async def test_a_pause_is_dropped(self, fake_provider):
+        transcript = await self.transcribe(
+            fake_provider,
+            [self.segment("hola"), self.segment("  ", 1, 2), self.segment("buenas", 2, 3)],
+        )
+        assert [seg.text for seg in transcript.segments] == ["hola", "buenas"]
+
+    @pytest.mark.parametrize("blank", [[], [""], [None, " \n "]])
+    async def test_a_silent_recording_says_that_it_is_silent(self, fake_provider, blank):
+        with pytest.raises(AnalysisError, match="no speech was detected"):
+            await self.transcribe(fake_provider, [self.segment(text) for text in blank])
+
+    async def test_a_call_in_one_block_is_divided(self, fake_provider):
+        words = [f"palabra{i}" for i in range(1500)]
+        transcript = await self.transcribe(
+            fake_provider, [self.segment(" ".join(words), 10.0, 610.0)]
+        )
+
+        segments = transcript.segments
+        assert len(segments) > 1
+        assert " ".join(seg.text for seg in segments).split() == words
+        assert (segments[0].start, segments[-1].end) == (10.0, 610.0)
+        for before, after in itertools.pairwise(segments):
+            assert before.end == after.start
+
+    async def test_a_turn_is_one_line(self, fake_provider):
+        transcript = await self.transcribe(fake_provider, [self.segment("hola\nNota: adiós")])
+        assert transcript.as_dialogue().splitlines() == ["SPEAKER_00: hola Nota: adiós"]
+
+    async def test_a_malformed_answer_is_still_refused(self, fake_provider):
+        with pytest.raises(AnalysisError, match=r"segments\.0\.start"):
+            await self.transcribe(fake_provider, [{"speaker": "SPEAKER_00", "text": "hola"}])
 
 
 class TestUndiarizedTranscriptionIsAttributedByTheAnalyst:

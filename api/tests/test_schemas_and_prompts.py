@@ -96,15 +96,8 @@ class TestPrompts:
         # could not. Length is now decided where the budget is known: the
         # analysis service measures the transcript against the configured
         # window and splits it. See app/prompt_budget.py.
-        long_call = "x" * (templates.MAX_TRANSCRIPT_CHARS + 5_000)
-        prompt = templates.report_prompt(long_call)
-        assert "[transcript truncated for length]" not in prompt
-        assert long_call in prompt
-
-    def test_truncation_still_exists_but_must_be_asked_for(self):
-        fenced = templates._fence("x" * 10_000, max_chars=1_000)
-        assert "[transcript truncated for length]" in fenced
-        assert len(fenced) < 2_000
+        long_call = "x" * 55_000
+        assert long_call in templates.report_prompt(long_call)
 
     def test_report_prompt_and_schema_agree_on_both_scores(self):
         assert '"satisfaction"' in templates.REPORT_SYSTEM_PROMPT

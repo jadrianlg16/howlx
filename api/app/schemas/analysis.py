@@ -14,7 +14,14 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 # Closed vocabularies. Keeping them here — rather than inline in a prompt —
 # means the prompt text and the validator can never drift apart.
@@ -40,13 +47,19 @@ def _clean_label(value: str, *, fallback: str) -> str:
     return cleaned[:50] or fallback
 
 
+#: Longest text one segment may carry. A longer one is divided before it gets
+#: here (see ``CallAnalyzer.transcribe``), so this bounds a segment rather than
+#: how long somebody may talk.
+MAX_SEGMENT_CHARS = 5000
+
+
 class TranscriptSegment(BaseModel):
     """One contiguous utterance by one speaker."""
 
     model_config = ConfigDict(extra="ignore")
 
     speaker: str = Field(description="Speaker label, e.g. SPEAKER_00 or Agent")
-    text: str = Field(min_length=1, max_length=5000)
+    text: str = Field(min_length=1, max_length=MAX_SEGMENT_CHARS)
     start: float = Field(ge=0, description="Seconds from the start of the audio")
     end: float = Field(ge=0, description="Seconds from the start of the audio")
 
@@ -110,6 +123,16 @@ class SpeakerMappings(BaseModel):
     mappings: Annotated[list[SpeakerMapping], Field(max_length=10)] = []
 
 
+def _at_most(limit: int) -> BeforeValidator:
+    """Keep the first *limit* entries of a list, instead of rejecting it.
+
+    The notes of a long call are bounded so that all of them fit in one prompt.
+    One entry too many in one part is not worth failing the call over when
+    every other part has already been read.
+    """
+    return BeforeValidator(lambda value: value[:limit] if isinstance(value, list) else value)
+
+
 class CallObservations(BaseModel):
     """What one window of a long call contains, before anything is judged.
 
@@ -128,13 +151,13 @@ class CallObservations(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     #: What happened here, factually.
-    notes: Annotated[list[str], Field(max_length=12)] = []
+    notes: Annotated[list[str], _at_most(12)] = []
     #: Short verbatim lines worth carrying to the scoring pass, so it judges
     #: from evidence rather than from a summary of a summary.
-    quotes: Annotated[list[str], Field(max_length=8)] = []
-    keyTopics: Annotated[list[str], Field(max_length=10)] = []
-    emotions: Annotated[list[str], Field(max_length=8)] = []
-    riskWords: Annotated[list[str], Field(max_length=20)] = []
+    quotes: Annotated[list[str], _at_most(8)] = []
+    keyTopics: Annotated[list[str], _at_most(10)] = []
+    emotions: Annotated[list[str], _at_most(8)] = []
+    riskWords: Annotated[list[str], _at_most(20)] = []
     #: The mood of this window only. Named to make it obvious at every call
     #: site that it is not the sentiment of the call.
     windowSentiment: Sentiment = "Neutral"
@@ -148,14 +171,19 @@ class CallObservations(BaseModel):
             return match or "Neutral"
         return value
 
-    def render(self, *, index: int, total: int) -> str:
-        """Lay this window out for the scoring pass."""
+    def render(self, *, index: int, total: int, last: int | None = None) -> str:
+        """Lay this window out for the scoring pass.
+
+        ``last`` is set when these notes were condensed from several parts, and
+        is the number of the last one.
+        """
+        part = f"Part {index}" if last in (None, index) else f"Parts {index} to {last}"
 
         def listed(label: str, values: list[str]) -> str:
             return f"{label}: {', '.join(values)}" if values else ""
 
         parts = [
-            f"--- Part {index} of {total} (mood here: {self.windowSentiment}) ---",
+            f"--- {part} of {total} (mood here: {self.windowSentiment}) ---",
             *(f"- {note}" for note in self.notes),
             listed("Topics", self.keyTopics),
             listed("Emotions", self.emotions),

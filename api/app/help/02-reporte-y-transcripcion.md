@@ -6,7 +6,7 @@ Cuando termina el análisis, el panel central muestra tres pestañas.
 
 ## Report
 
-El reporte que produjo el modelo:
+El reporte que produjo el modelo, escrito en el idioma de la llamada:
 
 - **Retroalimentación** — coaching concreto para el agente.
 - **Temas clave**, **Emociones**, **Sentimiento**, **Resultado**.
@@ -24,6 +24,10 @@ Son independientes a propósito: un agente excelente puede dejar a un cliente
 molesto. La satisfacción es la que se guarda y la que alimenta los tableros; a
 partir de 7 la llamada cuenta como positiva.
 
+La calificación del agente **no se guarda**: se ve al analizar la llamada, y al
+volver a abrirla aparece un guion en su lugar. Si la necesitas después,
+descarga el reporte o anótala en **Notas**.
+
 ## Transcripción completa
 
 La transcripción con el hablante y el momento de cada intervención. Cada
@@ -33,6 +37,15 @@ segundo.
 ## Notas
 
 Ver "Tomar notas sobre una llamada".
+
+## Asistente
+
+El panel de la derecha responde preguntas sobre la llamada que está abierta, a
+partir de su reporte y su transcripción. Funciona igual con una llamada recién
+analizada que con una guardada hace meses.
+
+Si el administrador fijó un techo de contexto y la llamada es muy larga, el
+asistente lee el inicio y el final, y sabe que le falta la parte de en medio.
 
 ## Guardar la llamada
 

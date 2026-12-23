@@ -103,6 +103,8 @@ class OllamaProvider(AIProvider):
             # anything beyond a trivial prompt.
             timeout_seconds=max(config.timeout_seconds, 120.0),
             max_retries=config.max_retries,
+            # The same prompt on the same hardware takes the same time again.
+            retry_timeouts=False,
         )
 
     #: Learned characters-per-token, per model, shared across instances.
@@ -115,6 +117,21 @@ class OllamaProvider(AIProvider):
 
     def _ratio(self) -> float:
         return self._chars_per_token.get(self.model, prompt_budget.DEFAULT_CHARS_PER_TOKEN)
+
+    @property
+    def chars_per_token(self) -> float:
+        """The learned ratio, when it is denser than the starting guess.
+
+        Attributing speakers comes first and is mostly JSON, which this model
+        may turn into far more tokens than prose. Splitting the same call with
+        the guess then produced parts that :meth:`_plan_window`, which had
+        learned better, refused.
+
+        Only ever downwards. A ratio learned from English prose is too
+        optimistic for the next call in Spanish, and a part cut with it would
+        run past the window.
+        """
+        return min(self._ratio(), prompt_budget.DEFAULT_CHARS_PER_TOKEN)
 
     def _plan_window(self, *parts: str) -> int | None:
         """The ``num_ctx`` to ask for, derived from what is being sent.

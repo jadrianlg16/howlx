@@ -23,7 +23,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
 
 from ..config import TranscriptionEngine, settings_store
 from ..dependencies import AnalyzerDep
@@ -88,6 +88,7 @@ async def run_analysis(
     *,
     filename: str | None,
     mime_type: str,
+    recorded_on: str | None = None,
     on_stage: Callable[[str], None] | None = None,
 ) -> dict[str, object]:
     """The pipeline itself, independent of how it was invoked.
@@ -104,7 +105,7 @@ async def run_analysis(
             on_stage(name)
 
     stage(STAGE_EXTRACTING)
-    recorded_at, duration = await audio_service.probe(temp_path)
+    recorded_at, duration = await audio_service.probe(temp_path, recorded_on=recorded_on)
 
     # Video in, speech audio out — and a known MIME type either way.
     audio_bytes, provider_mime = await media_service.to_speech_audio(
@@ -165,13 +166,18 @@ async def run_analysis(
     # with minute fifty is not visible to it. That is a reasonable trade for
     # being able to analyse a two-hour call at all, and an unreasonable one to
     # make silently, because the report reads identically either way.
-    if analysis_parts > 1:
+    #
+    # One part counts too: with a long rubric, a call can fit in a prompt of
+    # its own and not in the one that scores it.
+    if analyzer.scored_from_notes:
         envelope["analysis_parts"] = analysis_parts
+        envelope["scored_from_notes"] = True
+        parts = "1 part" if analysis_parts == 1 else f"{analysis_parts} parts"
         envelope["notice"] = (
             f"This call was too long for the configured context window, so it "
-            f"was read in {analysis_parts} parts and scored from the notes of "
-            "each. Raise the context window in AI settings, or use a model with "
-            "a larger one, to have it read in one pass."
+            f"was read in {parts} and scored from notes instead of the "
+            "transcript. Raise the context window in AI settings, or use a "
+            "model with a larger one, to have it read in one pass."
         )
 
     return envelope
@@ -232,6 +238,7 @@ async def upload_audio(analyzer: AnalyzerDep, file: UploadFile = File(...)) -> d
 async def start_upload(
     background: BackgroundTasks,
     file: UploadFile = File(...),
+    recorded_on: str | None = Form(None),
 ) -> dict[str, str]:
     """Accept a recording and return immediately with an id to poll.
 
@@ -249,7 +256,10 @@ async def start_upload(
 
     try:
         await _store_upload(file, temp_path)
-    except HTTPException:
+    except BaseException:
+        # Anything, not only a refusal: a full disk or a cancelled request
+        # leaves a partial recording that nothing else would ever delete, and
+        # on a full disk that is the space the next upload needs.
         temp_path.unlink(missing_ok=True)
         raise
 
@@ -282,6 +292,7 @@ async def start_upload(
         temp_path=temp_path,
         filename=file.filename,
         mime_type=mime_type,
+        recorded_on=recorded_on,
     )
 
     return {"request_id": request_id, "status": "processing", "stage": STAGE_RECEIVING}
@@ -295,6 +306,7 @@ async def _analyse_in_background(
     temp_path: Path,
     filename: str | None,
     mime_type: str,
+    recorded_on: str | None = None,
 ) -> None:
     provider = None
     transcriber = None
@@ -318,6 +330,7 @@ async def _analyse_in_background(
             temp_path,
             filename=filename,
             mime_type=mime_type,
+            recorded_on=recorded_on,
             on_stage=lambda name: request_tracker.mark_stage(request_id, name),
         )
         request_tracker.mark_completed(request_id, envelope)
