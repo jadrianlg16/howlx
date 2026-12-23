@@ -1,4 +1,6 @@
+import { finishLatestRun } from "./analysisClock";
 import { navigate } from "./stubs/next-navigation";
+import { pause, pointAndPress, reducedMotion, type Signal } from "./tourCursor";
 
 /**
  * The guided run.
@@ -21,8 +23,22 @@ const findButton = (label: string): HTMLElement | null => {
   );
 };
 
-const click = (label: string) => {
-  findButton(label)?.click();
+/** Point at the control with this label, then click it. */
+const press = async (label: string, signal: Signal) => {
+  // Skipping quickly gets here before the last click has rendered its result.
+  const button = await waitFor(() => findButton(label), 2_000, signal);
+  await pointAndPress(button, () => button?.click(), signal);
+};
+
+/** Poll for something the product is about to render. */
+const waitFor = async <T,>(find: () => T | null, ms: number, signal: Signal) => {
+  const deadline = performance.now() + ms;
+  while (!signal.cancelled) {
+    const found = find();
+    if (found || performance.now() > deadline) return found;
+    await pause(100, signal);
+  }
+  return null;
 };
 
 /* -------------------------------------------------------------------- */
@@ -34,12 +50,6 @@ const click = (label: string) => {
 /*  own scrolling column the way a reader would, and stop the moment the */
 /*  visitor takes over.                                                  */
 /* -------------------------------------------------------------------- */
-
-type Signal = { cancelled: boolean };
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The nearest ancestor that actually scrolls — the report column. */
 const scrollerOf = (element: Element | null): HTMLElement | null => {
@@ -96,36 +106,46 @@ const glideTo = async (target: Element | null, offset: number, ms: number, signa
 /** Read the report top to bottom: each stop is a section heading and a pause on it. */
 const readReport = async (signal: Signal) => {
   const stops: [string, number][] = [
-    ["Temas Clave", 2_400],
-    ["Palabras de Riesgo", 2_400],
+    ["Temas Clave", 1_900],
+    ["Palabras de Riesgo", 1_900],
   ];
-  await sleep(2_600);
+  // Skipping the wait lands here with the analysis still running.
+  finishLatestRun();
+  await waitFor(() => heading("Temas Clave"), 5_000, signal);
+  await pause(2_200, signal);
   for (const [title, hold] of stops) {
     if (signal.cancelled) return;
     await glideTo(heading(title), 56, 1_000, signal);
-    await sleep(hold);
+    await pause(hold, signal);
   }
 };
 
 /** Open the transcript, lift the tab bar to the top, then drift down through the call. */
 const readTranscript = async (signal: Signal) => {
-  click("Transcripción completa");
-  await sleep(250);
+  await press("Transcripción completa", signal);
+  await pause(250, signal);
   const tab = findButton("Transcripción completa");
   await glideTo(tab, 16, 900, signal);
-  await sleep(1_600);
+  await pause(1_400, signal);
   const scroller = scrollerOf(tab);
   if (scroller && !signal.cancelled) {
     await glide(scroller, scroller.scrollTop + 420, 3_600, signal);
   }
 };
 
-/** Back to the report, from the top. */
-const backToReport = async (signal: Signal) => {
-  click("Reporte de la llamada");
-  await sleep(50);
-  const scroller = scrollerOf(findButton("Reporte de la llamada"));
-  if (scroller) await glide(scroller, 0, 700, signal);
+/** Open the dashboard, travel down its charts, then narrow it to one company. */
+const readDashboard = async (signal: Signal) => {
+  await press("Dashboard", signal);
+  const gauge = await waitFor(() => heading("Análisis de Sentimientos"), 6_000, signal);
+  await pause(3_000, signal);
+  await glideTo(gauge, 340, 1_800, signal);
+};
+
+const filterDashboard = async (signal: Signal) => {
+  const select = document.querySelector<HTMLSelectElement>(".demo-dashboard select");
+  const scroller = scrollerOf(select);
+  if (scroller) await glide(scroller, 0, 900, signal);
+  await pointAndPress(select, () => select && setSelectValue(select, "Gammaworks"), signal);
 };
 
 /**
@@ -165,8 +185,18 @@ const setControlledValue = (element: HTMLTextAreaElement, value: string) => {
 };
 
 
+const setSelectValue = (element: HTMLSelectElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
 /** Type into the assistant a character at a time, then press Enter. */
 const askAssistant = async (question: string, signal: Signal) => {
+  // On a phone the three panels are tabs, and the assistant is behind its own.
+  const tab = findButton("Asistente");
+  if (tab?.offsetParent) await press("Asistente", signal);
+
   const field = document.querySelector<HTMLTextAreaElement>('textarea[placeholder="Pregúntame algo..."]');
   if (!field) return;
 
@@ -177,10 +207,10 @@ const askAssistant = async (question: string, signal: Signal) => {
   for (let i = 1; i <= question.length; i += 1) {
     if (signal.cancelled) return;
     setControlledValue(field, question.slice(0, i));
-    await sleep(22);
+    await pause(22, signal);
   }
 
-  await sleep(350);
+  await pause(350, signal);
   if (signal.cancelled) return;
   field.dispatchEvent(
     new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
@@ -197,9 +227,8 @@ export type Step = {
 
 export const buildTour = (restart: () => void): Step[] => [
   {
-    caption:
-      "The landing page. HowlX turns recorded support calls into transcripts, reports and coaching.",
-    ms: 6_500,
+    caption: "HowlX listens to support calls and tells a team what happened in them.",
+    ms: 5_500,
     // Every loop starts from a clean workspace on the landing page.
     run: () => {
       restart();
@@ -207,56 +236,56 @@ export const buildTour = (restart: () => void): Step[] => [
     },
   },
   {
-    caption:
-      "Llamadas opens the call workspace. Three analysed calls sit on the left; nothing is open yet.",
-    ms: 3_800,
-    run: () => click("Llamadas"),
+    caption: "This is where the calls live. Three are already analysed.",
+    ms: 3_400,
+    run: (signal) => press("Llamadas", signal),
   },
   {
-    caption: "A new recording goes in here — an audio file, or a Zoom, Teams or Meet export.",
-    ms: 1_900,
-    run: () => click("Cargar archivo"),
+    caption: "Add a recording: an audio file, or a Zoom, Teams or Meet export.",
+    ms: 2_400,
+    run: (signal) => press("Cargar archivo", signal),
   },
   {
-    caption:
-      "The server demuxes the audio track and re-encodes it to 16 kHz mono Opus before any model sees it.",
-    ms: 1_600,
-    run: selectFile,
-  },
-  {
-    caption:
-      "Five stages, each reported by the API: receive, extract audio, transcribe with diarization, name the speakers, write the report.",
-    ms: 11_300,
+    caption: "Four minutes of conversation go in. Watch what the server does with them.",
+    ms: 15_800,
+    run: async (signal) => {
+      const button = await waitFor(() => findButton("Seleccionar Archivo"), 2_000, signal);
+      await pointAndPress(button, selectFile, signal);
+    },
   },
   {
     caption:
-      "The report: summary, coaching feedback, topics, emotions, risk words, a 0–5 agent rating and a 0–10 satisfaction score — every field validated, not free text.",
+      "Out comes the report: summary, coaching, topics, emotions and the words that signal risk.",
     ms: 9_800,
     run: readReport,
   },
   {
-    caption:
-      "The diarized transcript. A second model pass renamed SPEAKER_00 and SPEAKER_01 to Agente and Cliente.",
+    caption: "Behind it, the whole conversation, with who said what and when.",
     ms: 7_600,
     run: readTranscript,
   },
   {
-    caption: "Back to the report — the assistant answers beside it.",
-    ms: 1_600,
-    run: backToReport,
-  },
-  {
-    caption: "Ask the call a question…",
-    ms: 3_600,
+    caption: "Anything the report leaves out, you can ask.",
+    ms: 4_200,
     run: (signal) => askAssistant("¿Qué debe hacer el equipo después de esta llamada?", signal),
   },
   {
     caption:
-      "…answered from this call's report and its full transcript, through whichever provider is configured — Gemini, OpenAI, Claude, Ollama or LM Studio.",
-    ms: 9_000,
+      "Answered from this call alone, by any of six AI providers. Local models count.",
+    ms: 7_500,
   },
   {
-    caption: "That is the loop. Take over whenever you like — this interface is live.",
-    ms: 3_500,
+    caption: "Every call adds up. The dashboard shows how each company is really doing.",
+    ms: 9_500,
+    run: readDashboard,
+  },
+  {
+    caption: "Pick Gammaworks and the problem shows: its customers are less satisfied than the rest.",
+    ms: 6_500,
+    run: filterDashboard,
+  },
+  {
+    caption: "Your turn. Click anything: this is the real interface, on sample data.",
+    ms: 5_000,
   },
 ];

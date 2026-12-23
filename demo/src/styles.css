@@ -78,3 +78,109 @@ body {
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
+
+/* ------------------------------------------------------------------------ */
+/*  The tour's pointer                                                       */
+/* ------------------------------------------------------------------------ */
+.tour-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 80;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 3px 6px rgb(27 15 41 / 0.45));
+  transition:
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms;
+}
+
+.tour-cursor.is-visible {
+  opacity: 1;
+}
+
+.tour-cursor svg {
+  /* The tip of the arrow, not its box, sits on the control. */
+  margin: -3px 0 0 -4px;
+  transform-origin: 4px 3px;
+  transition: transform 140ms ease-out;
+}
+
+.tour-cursor.is-pressing svg {
+  transform: scale(0.82);
+}
+
+.tour-cursor-ring {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid #a836ff;
+  opacity: 0;
+}
+
+.tour-cursor.is-pressing .tour-cursor-ring {
+  animation: tour-ring 480ms ease-out;
+}
+
+@keyframes tour-ring {
+  from {
+    transform: scale(0.2);
+    opacity: 0.95;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  The picture of the pipeline                                              */
+/* ------------------------------------------------------------------------ */
+.theatre-slot {
+  bottom: var(--caption-height, 0px);
+}
+
+.theatre {
+  pointer-events: auto;
+  background:
+    radial-gradient(90% 70% at 50% 34%, rgb(94 28 148 / 0.55), transparent 72%),
+    #0d0b12;
+  animation: theatre-in 420ms ease-out both;
+}
+
+.theatre-bar {
+  transition:
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 260ms linear;
+}
+
+.theatre-rise {
+  animation: theatre-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes theatre-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes theatre-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theatre,
+  .theatre-rise {
+    animation: none;
+  }
+
+  .theatre-bar {
+    transition: none;
+  }
+}

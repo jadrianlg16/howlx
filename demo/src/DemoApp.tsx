@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster } from "react-hot-toast";
 import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 
@@ -8,22 +8,31 @@ import MainPage from "@/app/(pages)/main/page";
 import { resetAnalyses } from "@/app/_components/main/analysisStore";
 import { usePathname } from "./stubs/next-navigation";
 
+import { AnalysisTheatre } from "./AnalysisTheatre";
+import { clearLatestRun } from "./analysisClock";
 import { buildTour } from "./tour";
+import { cancel, hideCursor, newSignal } from "./tourCursor";
 import poster from "./assets/owl-poster.webp";
+
+// The chart library is a third of the build, and the first screen needs none of it.
+const loadDashboard = () => import("@/app/_components/dashboard/dashboardClientView");
+const DashboardView = lazy(loadDashboard);
 
 /**
  * The demo shell.
  *
  * Everything inside the frame is the product: the navigation bar, the landing
- * page and the workspace page are imported from the application source, not
- * rebuilt. What this file adds is the part a visitor needs and a signed-in
+ * page, the workspace and the dashboard are imported from the application
+ * source, not rebuilt. What this file adds is the part a visitor needs and a signed-in
  * consultant does not — a caption explaining what is happening, transport
- * controls, and a standing label saying this is sample data with nothing
- * running behind it.
+ * controls, a pointer that shows what the tour is clicking, a picture of the
+ * server's work during the wait, and a standing label saying this is sample
+ * data with nothing running behind it.
  */
 export function DemoApp() {
   const path = usePathname();
   const onLanding = path === "/";
+  const onDashboard = path === "/dashboard";
 
   /** Bumped to remount the workspace and navbar, which is how the tour starts over. */
   const [runKey, setRunKey] = useState(0);
@@ -50,6 +59,7 @@ export function DemoApp() {
     sessionStorage.removeItem("howlx-files");
     sessionStorage.removeItem("howlx-selected-index");
     resetAnalyses();
+    clearLatestRun();
     setRunKey((key) => key + 1);
   }, []);
 
@@ -84,6 +94,7 @@ export function DemoApp() {
       const total =
         navWrap.getBoundingClientRect().height + bar.getBoundingClientRect().height;
       shell.style.setProperty("--navbar-height", `${total}px`);
+      shell.style.setProperty("--caption-height", `${bar.getBoundingClientRect().height}px`);
     };
 
     publish();
@@ -103,7 +114,7 @@ export function DemoApp() {
   useEffect(() => {
     if (!playing) return;
 
-    const signal = { cancelled: false };
+    const signal = newSignal();
     if (lastRun.current !== entry) {
       lastRun.current = entry;
       void step.run?.(signal);
@@ -117,11 +128,22 @@ export function DemoApp() {
     );
 
     return () => {
-      signal.cancelled = true;
+      cancel(signal);
       window.clearTimeout(timer);
       if (spent.current.entry === entry) spent.current.ms += performance.now() - startedAt;
     };
   }, [playing, step, stepIndex, entry, goTo]);
+
+  // Ready before the tour gets there, and out of the way of the first paint.
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadDashboard(), 4_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // The pointer belongs to the tour; it goes when the tour stops.
+  useEffect(() => {
+    if (!playing) hideCursor();
+  }, [playing]);
 
   /**
    * Hand control over the moment the visitor does anything themselves.
@@ -148,7 +170,7 @@ export function DemoApp() {
     : step.caption;
 
   return (
-    <div ref={shellRef} className="flex h-screen flex-col overflow-hidden bg-bg">
+    <div ref={shellRef} className="relative flex h-screen flex-col overflow-hidden bg-bg">
       <Toaster />
 
       <div ref={navWrapRef} className="shrink-0" onPointerDownCapture={yieldControl}>
@@ -169,6 +191,12 @@ export function DemoApp() {
           >
             <LandingSection />
           </div>
+        ) : onDashboard ? (
+          <div className="demo-workspace demo-dashboard h-full overflow-y-auto">
+            <Suspense fallback={null}>
+              <DashboardView key={runKey} />
+            </Suspense>
+          </div>
         ) : (
           <div className="demo-workspace h-full">
             {/* The workspace page itself, remounted to start over. */}
@@ -177,12 +205,22 @@ export function DemoApp() {
         )}
       </div>
 
+      {/* Over the product and its dialogs, never over the caption bar. A visitor
+          who takes over gets the product's own progress dialog instead. */}
+      <div
+        className="theatre-slot pointer-events-none absolute inset-x-0 top-0 z-[60]"
+        onPointerDownCapture={yieldControl}
+        onWheelCapture={yieldControl}
+      >
+        <AnalysisTheatre enabled={!tookOver && path === "/main"} />
+      </div>
+
       {/* ---------------------------------------------------------------- */}
       {/*  Caption bar                                                      */}
       {/* ---------------------------------------------------------------- */}
       <div
         ref={barRef}
-        className="relative z-50 shrink-0 bg-[#0d0b12] font-normal text-neutral-100"
+        className="relative z-[70] shrink-0 bg-[#0d0b12] font-normal text-neutral-100"
       >
         {/* One segment per step, sized by how long it holds. */}
         <div className="flex h-[3px] w-full gap-[3px] bg-[#0d0b12]" aria-hidden>

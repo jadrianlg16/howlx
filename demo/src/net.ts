@@ -1,11 +1,11 @@
 /**
  * The network, replaced.
  *
- * The workspace talks to three HTTP endpoints that tRPC does not cover:
+ * The product talks to a few HTTP endpoints that tRPC does not cover:
  * `POST /api/analyze/start` and `GET /api/analyze/status/:id` for an upload,
- * and `POST /backend/chat` (or `/api/calls/:id/chat`, for a saved call) for the
- * assistant. They are answered here, from
- * fixtures, with the same JSON the running services return — so the real
+ * `POST /backend/chat` (or `/api/calls/:id/chat`, for a saved call) for the
+ * assistant, and `GET /api/callLogs` for the dashboard. They are answered here,
+ * from fixtures, with the same JSON the running services return — so the real
  * polling loop, the real stage bar and the real chat submit path all execute
  * exactly as they do in production. Nothing is re-implemented in the UI.
  *
@@ -14,18 +14,8 @@
  * internet on the visitor's behalf.
  */
 import { analysedCall, assistantScript } from "./fixtures/call";
-
-/** Where each stage ends, in ms since the upload started. */
-const STAGE_TIMELINE: [number, string][] = [
-  [1_600, "receiving"],
-  [3_200, "extracting_audio"],
-  [6_300, "transcribing"],
-  [7_900, "identifying_speakers"],
-  [9_500, "generating_report"],
-];
-
-const runs = new Map<string, number>();
-let nextRunId = 1;
+import { buildCallLogs } from "./fixtures/callLogs";
+import { STAGES, elapsedOf, stageIndexAt, startRun } from "./analysisClock";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -68,18 +58,15 @@ export function installDemoNetwork() {
     const path = url.startsWith("http") ? new URL(url).pathname : url.split("?")[0]!;
 
     if (path === "/api/analyze/start") {
-      const id = `demo-${nextRunId++}`;
-      runs.set(id, Date.now());
-      return json({ request_id: id });
+      return json({ request_id: startRun() });
     }
 
     const status = /^\/api\/analyze\/status\/(.+)$/.exec(path);
     if (status) {
-      const startedAt = runs.get(status[1]!);
-      if (startedAt === undefined) return json({ detail: "unknown analysis" }, 404);
+      const elapsed = elapsedOf(status[1]!);
+      if (elapsed === null) return json({ detail: "unknown analysis" }, 404);
 
-      const elapsed = Date.now() - startedAt;
-      const stage = STAGE_TIMELINE.find(([until]) => elapsed < until)?.[1] ?? null;
+      const stage = STAGES[stageIndexAt(elapsed)]?.key ?? null;
 
       if (stage !== null) return json({ status: "running", stage, result: null, error: null });
 
@@ -103,6 +90,9 @@ export function installDemoNetwork() {
       await new Promise((resolve) => setTimeout(resolve, 1_100));
       return json({ assistant_message: answerFor(last) });
     }
+
+    // The dashboard's rows.
+    if (path === "/api/callLogs") return json(buildCallLogs());
 
     if (path === "/api/roles") {
       return json({ userId: "demo-consultant", consultantId: "1", role: "administrator" });

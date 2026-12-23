@@ -1,13 +1,13 @@
 /**
  * Stands in for `next/navigation`.
  *
- * The demo has two real screens — the landing page at `/` and the call
- * workspace at `/main` — and no router, so this module is the router: one
+ * The demo has three real screens — the landing page at `/`, the call
+ * workspace at `/main` and the dashboard at `/dashboard` — and no router, so this module is the router: one
  * path in a tiny store, read with useSyncExternalStore. The navbar reads it
  * through `usePathname()` exactly as it does under Next, which is what makes
  * it switch between its transparent landing style and its solid workspace one.
  *
- * Anything outside those two screens is not part of the demo. Following such a
+ * Anything outside those three screens is not part of the demo. Following such a
  * link says so in a toast and stays put, rather than landing on a blank page.
  */
 import { useSyncExternalStore } from "react";
@@ -17,6 +17,7 @@ import toast from "react-hot-toast";
 const SCREENS: Record<string, string> = {
   "/": "/",
   "/main": "/main",
+  "/dashboard": "/dashboard",
   // Already signed in: the landing's Login and Sign up go straight in.
   "/auth": "/main",
 };
@@ -35,7 +36,7 @@ export function navigate(href: string): boolean {
   const target = SCREENS[path];
 
   if (!target) {
-    toast("This demo covers the landing page and the call workspace.", {
+    toast("This demo covers the landing page, the call workspace and the dashboard.", {
       id: "demo-out-of-scope",
       icon: "🦉",
     });

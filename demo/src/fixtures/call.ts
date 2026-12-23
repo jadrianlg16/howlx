@@ -17,7 +17,7 @@ export const analysedCall: FileData = {
   name: "Cargo duplicado en la factura de agosto",
   date: "2026-08-22",
   type: "Facturación",
-  duration: "8 min",
+  duration: "4 min",
 
   report: {
     summary:

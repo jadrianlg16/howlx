@@ -1,7 +1,7 @@
 /**
  * Stands in for `@/trpc/react`.
  *
- * The workspace components call seven procedures between them. Each one is
+ * The components on show call nine read procedures and four writes between them. Each one is
  * answered here from the fixture module, synchronously, with the same shape
  * the real router returns — see ../fixtures/trpc.ts for where each shape came
  * from. `useQuery` reports `isLoading: false` because the data is already
@@ -50,6 +50,11 @@ const readOnlyMutation = <TInput,>() => ({
   isLoading: false,
 });
 
+// Module constants, not literals at the call site: the component keys an effect
+// on this value, and a fresh array every render would run it forever.
+const noConsultants: never[] = [];
+const noFeedback: never[] = [];
+
 /** Same object, but bound to the options passed at the call site. */
 const mutation = <TInput, TOutput>(opts?: MutationOpts<TInput, TOutput>) => ({
   ...readOnlyMutation<TInput>(),
@@ -80,6 +85,14 @@ export const api = {
     create: { useMutation: mutation },
     update: { useMutation: mutation },
     remove: { useMutation: mutation },
+  },
+  // The dashboard's survey tab. Nothing fills that table in a stock install
+  // either, so it shows the product's own empty state.
+  consultant: {
+    getAll: { useQuery: () => query(noConsultants) },
+  },
+  feedback: {
+    getAll: { useQuery: (_input?: unknown) => query(noFeedback) },
   },
   useUtils: () => ({
     calls: { getWorkspaceFile: { fetch: () => Promise.reject(new Error("demo")) } },

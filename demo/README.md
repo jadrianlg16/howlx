@@ -1,22 +1,22 @@
 # demo/ — the workspace, without a server
 
-A static build of the HowlX landing page and call workspace, for embedding in
-a page that has no database, no API key and no FastAPI service behind it. It is
+A static build of the HowlX landing page, call workspace and dashboard, for
+embedding in a page that has no database, no API key and no FastAPI service behind it. It is
 what the portfolio runs as the [HowlX guided demo](https://www.adriangaona.dev/demos/howlx/).
 
 **It is not a mock.** There is no second copy of the interface here. The
-navigation bar, the landing page and the workspace page are imported straight
-out of `../web/src`, and what this project replaces is the six things underneath
+navigation bar, the landing page, the workspace page and the dashboard are
+imported straight out of `../web/src`, and what this project replaces is the six things underneath
 them in the table below: five that assume a server, and a PDF library the demo
 does not need:
 
 | Real module | Replaced by | Why |
 |---|---|---|
-| `@/trpc/react` | `src/stubs/trpc.tsx` | Nine procedure hooks: five reads answered from fixtures, and four writes that refuse, loudly — `createCall` fires the component's own error toast rather than pretending a row was written |
+| `@/trpc/react` | `src/stubs/trpc.tsx` | Eleven procedure hooks: seven reads answered from fixtures, and four writes that refuse, loudly — `createCall` fires the component's own error toast rather than pretending a row was written |
 | `next-auth/react` | `src/stubs/next-auth-react.tsx` | Every gated screen resolves its role from the session; without one the demo would render `RestrictedAccess` |
 | `next/image` | a plain `<img>` | No image server |
-| `next/link`, `next/navigation` | a two-screen router | `/` is the landing page, `/main` the workspace. The navbar reads the path through `usePathname()` exactly as under Next, which is what switches it between its transparent landing style and its solid one. A link to a screen the demo does not have says so in a toast and stays put |
-| `POST /api/analyze/start`, `GET /api/analyze/status/:id`, `POST /backend/chat` | `src/net.ts` | A `fetch` interceptor answering the same JSON the services return, on a timeline |
+| `next/link`, `next/navigation` | a three-screen router | `/` is the landing page, `/main` the workspace, `/dashboard` the dashboard. The navbar reads the path through `usePathname()` exactly as under Next, which is what switches it between its transparent landing style and its solid one. A link to a screen the demo does not have says so in a toast and stays put |
+| `POST /api/analyze/start`, `GET /api/analyze/status/:id`, `POST /backend/chat`, `GET /api/callLogs` | `src/net.ts` | A `fetch` interceptor answering the same JSON the services return, on a timeline |
 | `html2pdf.js` | `src/stubs/html2pdf.ts` | 600KB of jsPDF for a button a demo does not need. The Markdown export is left real, because it is pure string building |
 
 The aliases live in `vite.config.ts`, beside one small transform: the landing
@@ -43,6 +43,18 @@ through a `DataTransfer` exactly as the browser would; and the assistant's
 question is typed a character at a time through the native value setter, then
 submitted with Enter.
 
+An arrow glides to each control before the click, so a visitor sees which
+button did what (`src/tourCursor.ts`). It is decoration: paused or skipped
+mid-glide, the click still lands, because the next step assumes it did. Under
+`prefers-reduced-motion` there is no arrow and nothing glides.
+
+During the wait, `src/AnalysisTheatre.tsx` draws the pipeline over the
+product's progress dialog: the waveform, the transcript, the speakers getting
+their names, the report's fields. It reads the same clock that answers the
+status polls (`src/analysisClock.ts`), so it never shows a stage the product
+has not been told about. It is the one picture here that is not the product,
+and it says so on screen. A visitor who takes over sees the real dialog.
+
 It starts on the landing page and enters the workspace by clicking **Llamadas**
 in the navbar. In the report and the transcript it scrolls the workspace's own
 column, section by section, because the report is three frames tall and a tour
@@ -63,7 +75,11 @@ dispatches.
 * The assistant answers two scripted questions. **Anything a visitor types
   themselves gets told there is no model behind this build** rather than a
   canned reply pretending to be one — see `answerFor` in `src/net.ts`.
-* The analysis timeline in `src/net.ts` runs in about eleven seconds. A real
+* The waveform's colours and gaps follow the sample transcript's timings; the
+  bar heights are decorative, since there is no recording.
+* The dashboard's calls (`src/fixtures/callLogs.ts`) are generated from a fixed
+  seed and dated back from today, so its "last 30 days" filter always has calls.
+* The analysis timeline in `src/analysisClock.ts` runs in about thirteen seconds. A real
   upload takes minutes, and `transcribing` is the stage that takes most of them.
 * **Legibility.** The product sets `font-thin` (weight 100) on `<html>`; this
   build uses `font-light` (300). At 100 the body text is hairlines — the
@@ -97,7 +113,8 @@ output:
 node scripts/build-demos.mjs howlx    # from the portfolio repo
 ```
 
-`dist/` is roughly 1.3MB — 425KB of JavaScript, 68KB of CSS, the 612KB landing
+`dist/` is roughly 1.8MB: 446KB of JavaScript, another 441KB for the dashboard
+and its charts that loads after the first screen, 72KB of CSS, the 612KB landing
 video, a 121KB variable font, a 40KB poster, the logos (32KB) and the favicon
 (14KB). The font is `Alexandria`, converted to woff2 from the TTF the Next app
 serves out of `../web/public/fonts`.
