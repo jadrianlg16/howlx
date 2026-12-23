@@ -28,6 +28,10 @@ export const clientInsightRouter = createTRPCRouter({
         include: {
           calls: {
             where: callsInScope(scope),
+            // Newest first: askAI keeps only the start of the context, so
+            // with many calls it is the oldest that are cut off. `date` has no
+            // time, so the id settles calls from the same day.
+            orderBy: [{ date: "desc" }, { id: "desc" }],
             include: {
               // `emotions: []` was hardcoded below because nothing wrote these
               // rows. Calls saved from now on carry them.

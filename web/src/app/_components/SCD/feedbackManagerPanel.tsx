@@ -49,13 +49,33 @@ export default function FeedbackManagerPanel() {
   const [leftPanelWidth, setLeftPanelWidth] = useState(60); // percentage
   const [isDragging, setIsDragging] = useState(false);
   // The caller's own consultant id. The server checks access to it regardless.
-  const { data: consultantId } = api.user.getConsultantId.useQuery();
+  const {
+    data: consultantId,
+    error: consultantError,
+    refetch: refetchConsultant,
+  } = api.user.getConsultantId.useQuery();
   const hasConsultant = typeof consultantId === "number" && consultantId > 0;
 
-  const { data: metrics } = api.feedbackManager.getFeedbackMetrics.useQuery(
+  const {
+    data: metrics,
+    error: metricsError,
+    refetch: refetchMetrics,
+  } = api.feedbackManager.getFeedbackMetrics.useQuery(
     { consultantId: consultantId!, interval: period },
     { enabled: hasConsultant },
   );
+
+  // Either request can be the one that failed, and each leaves the panel with
+  // no metrics. An account with no consultant row never asks for them at all.
+  // All three used to look like a slow load that never ended.
+  const consultantUnknown = consultantId === undefined;
+  const loadError = metrics
+    ? null
+    : consultantUnknown
+      ? consultantError
+      : metricsError;
+  const notActivated = !consultantUnknown && !hasConsultant;
+  const metricsUnavailable = loadError !== null || notActivated;
 
   const summaryMutation = api.feedbackManager.generateAISummary.useMutation();
   // `mutate` is stable across renders; the mutation object itself is not, so
@@ -164,109 +184,154 @@ export default function FeedbackManagerPanel() {
           </div>
         </div>
 
-        {/* Stats Cards Row */}
-        {metrics && (
-          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-            <StatCard
-              label="Llamadas Totales"
-              value={metrics.current.total_calls}
-              delta={safeDelta(
-                metrics.current.total_calls,
-                metrics.previous.total_calls,
-              )}
-              icon={<PhoneCall className="h-4 w-4" />}
-              prev={metrics.current.total_calls - metrics.previous.total_calls}
-            />
-            <StatCard
-              label="Duración Promedio"
-              value={formatMinutes(metrics.current.avg_duration / 60)}
-              delta={safeDelta(
-                metrics.current.avg_duration,
-                metrics.previous.avg_duration,
-              )}
-              icon={<Clock className="h-4 w-4" />}
-              prev={formatMinutes(
-                metrics.current.avg_duration / 60 -
-                  metrics.previous.avg_duration / 60,
-              )}
-            />
-            <StatCard
-              label="Duración Total"
-              value={formatMinutes(metrics.current.total_duration / 60)}
-              delta={safeDelta(
-                metrics.current.total_duration,
-                metrics.previous.total_duration,
-              )}
-              icon={<TimerReset className="h-4 w-4" />}
-              prev={formatMinutes(
-                metrics.current.total_duration / 60 -
-                  metrics.previous.total_duration / 60,
-              )}
-            />
+        {loadError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 p-6"
+          >
+            <h4 className="mb-1 text-base font-semibold text-red-800">
+              No se pudieron cargar las métricas
+            </h4>
+            <p className="mb-4 text-sm text-red-700">{loadError.message}</p>
+            <button
+              onClick={() =>
+                void (consultantUnknown
+                  ? refetchConsultant()
+                  : refetchMetrics())
+              }
+              className="rounded-lg bg-[#B351FF] px-4 py-2 text-sm text-white transition-colors hover:bg-[#9d44e8]"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+        {notActivated && (
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-6 text-center">
+            <p className="mb-1 font-medium text-gray-800">
+              Tu cuenta todavía no está activada
+            </p>
+            <p className="text-sm text-gray-500">
+              Un administrador tiene que asignarte un rol de consultor antes de
+              que haya métricas que mostrar.
+            </p>
           </div>
         )}
 
-        {/* Satisfaction Score Bar - Full Width Row */}
-        <div className="mb-8">
-          {/* No delta when the previous period had no calls to compare with. */}
-          <SatisfactionScoreBar
-            avgSatisfaction={metrics?.current?.avg_satisfaction ?? 0}
-            delta={
-              (metrics?.previous?.total_calls ?? 0) > 0
-                ? (metrics?.deltas?.avg_satisfaction ?? 0)
-                : null
-            }
-          />
-        </div>
-
-        {/* Charts Grid - Histogram and Pie Chart side by side */}
-        <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-8">
-          {/* Satisfaction Histogram */}
-          <div className="rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
-            <SatisfactionHistogram ratings={metrics?.current?.ratings || []} />
-          </div>
-
-          {/* Call Type Distribution */}
-          <div className="rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
-            <CategoryPieChart
-              data={
-                metrics?.current?.calls_by_type
-                  ? Object.entries(metrics.current.calls_by_type).map(
-                      ([name, value]) => ({ name, value }),
-                    )
-                  : []
-              }
-              totalCalls={metrics?.current?.total_calls || 0}
-            />
-          </div>
-        </div>
-
-        {/* Sentiment Gauge - Full Width Row */}
-        <div className="mb-8 rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
-          <SentimentGauge
-            sentiments={{
-              positive: metrics?.sentiments?.positive ?? 0,
-              neutral: metrics?.sentiments?.neutral ?? 0,
-              negative: metrics?.sentiments?.negative ?? 0,
-            }}
-          />
-        </div>
-
-        {/* Top Clients Table - Full Width */}
-        <div className="rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
-          <TopClientsTable data={metrics?.topClients || []} />
-        </div>
-
-        {/* Loading State */}
-        {!metrics && (
-          <div className="flex h-64 items-center justify-center">
-            <div className="text-center">
-              <div className="mb-4">
-                <LoadingAnimation alt="Cargando métricas" width={64} />
+        {/* Nothing below without metrics to come: the charts draw missing
+            numbers as zeros, which next to an error read as real ones. */}
+        {!metricsUnavailable && (
+          <>
+            {/* Stats Cards Row */}
+            {metrics && (
+              <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+                <StatCard
+                  label="Llamadas Totales"
+                  value={metrics.current.total_calls}
+                  delta={safeDelta(
+                    metrics.current.total_calls,
+                    metrics.previous.total_calls,
+                  )}
+                  icon={<PhoneCall className="h-4 w-4" />}
+                  prev={
+                    metrics.current.total_calls - metrics.previous.total_calls
+                  }
+                />
+                <StatCard
+                  label="Duración Promedio"
+                  value={formatMinutes(metrics.current.avg_duration / 60)}
+                  delta={safeDelta(
+                    metrics.current.avg_duration,
+                    metrics.previous.avg_duration,
+                  )}
+                  icon={<Clock className="h-4 w-4" />}
+                  prev={formatMinutes(
+                    metrics.current.avg_duration / 60 -
+                      metrics.previous.avg_duration / 60,
+                  )}
+                />
+                <StatCard
+                  label="Duración Total"
+                  value={formatMinutes(metrics.current.total_duration / 60)}
+                  delta={safeDelta(
+                    metrics.current.total_duration,
+                    metrics.previous.total_duration,
+                  )}
+                  icon={<TimerReset className="h-4 w-4" />}
+                  prev={formatMinutes(
+                    metrics.current.total_duration / 60 -
+                      metrics.previous.total_duration / 60,
+                  )}
+                />
               </div>
-              <p className="font-medium text-gray-600">Cargando métricas...</p>
+            )}
+
+            {/* Satisfaction Score Bar - Full Width Row */}
+            <div className="mb-8">
+              {/* No delta when the previous period had no calls to compare with. */}
+              <SatisfactionScoreBar
+                avgSatisfaction={metrics?.current?.avg_satisfaction ?? 0}
+                delta={
+                  (metrics?.previous?.total_calls ?? 0) > 0
+                    ? (metrics?.deltas?.avg_satisfaction ?? 0)
+                    : null
+                }
+              />
             </div>
-          </div>
+
+            {/* Charts Grid - Histogram and Pie Chart side by side */}
+            <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-8">
+              {/* Satisfaction Histogram */}
+              <div className="rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
+                <SatisfactionHistogram
+                  ratings={metrics?.current?.ratings || []}
+                />
+              </div>
+
+              {/* Call Type Distribution */}
+              <div className="rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
+                <CategoryPieChart
+                  data={
+                    metrics?.current?.calls_by_type
+                      ? Object.entries(metrics.current.calls_by_type).map(
+                          ([name, value]) => ({ name, value }),
+                        )
+                      : []
+                  }
+                  totalCalls={metrics?.current?.total_calls || 0}
+                />
+              </div>
+            </div>
+
+            {/* Sentiment Gauge - Full Width Row */}
+            <div className="mb-8 rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
+              <SentimentGauge
+                sentiments={{
+                  positive: metrics?.sentiments?.positive ?? 0,
+                  neutral: metrics?.sentiments?.neutral ?? 0,
+                  negative: metrics?.sentiments?.negative ?? 0,
+                }}
+              />
+            </div>
+
+            {/* Top Clients Table - Full Width */}
+            <div className="rounded-xl border border-gray-200/50 bg-white/80 p-4 shadow-sm backdrop-blur-sm">
+              <TopClientsTable data={metrics?.topClients || []} />
+            </div>
+
+            {/* Loading State */}
+            {!metrics && (
+              <div className="flex h-64 items-center justify-center">
+                <div className="text-center">
+                  <div className="mb-4">
+                    <LoadingAnimation alt="Cargando métricas" width={64} />
+                  </div>
+                  <p className="font-medium text-gray-600">
+                    Cargando métricas...
+                  </p>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -292,7 +357,7 @@ export default function FeedbackManagerPanel() {
           <div className="flex items-center gap-3">
             <Calendar className="h-6 w-6" />
             <div>
-              <h2 className="text-xl font-semibold">Control Panel</h2>
+              <h2 className="text-xl font-semibold">Panel de control</h2>
               <p className="text-sm text-purple-100">
                 Configuración y análisis inteligente
               </p>
@@ -379,7 +444,12 @@ export default function FeedbackManagerPanel() {
 
             {/* AI Summary Content */}
             <div className="p-6">
-              {summaryError && !summaryMutation.isPending ? (
+              {metricsUnavailable ? (
+                <p className="py-12 text-center text-gray-500">
+                  El resumen se escribe a partir de las métricas, y no hay
+                  métricas para este período.
+                </p>
+              ) : summaryError && !summaryMutation.isPending ? (
                 <div className="rounded-xl border border-red-200 bg-red-50 p-6">
                   <h4 className="mb-1 text-base font-semibold text-red-800">
                     No se pudo generar el resumen

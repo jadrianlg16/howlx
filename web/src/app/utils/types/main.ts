@@ -14,8 +14,11 @@ export interface Report {
   output: string;
   riskWords: string[];
   summary: string;
-  /** Agent performance, 0-5. Displayed on the report card. */
-  rating: number;
+  /**
+   * Agent performance, 0-5. Null for a call opened from the database, which
+   * has no column for it: unknown, not zero.
+   */
+  rating: number | null;
   /**
    * Customer satisfaction, 0-10, and the number the rest of the product
    * actually measures: it becomes `calls.satisfaction`, which feeds the
@@ -43,6 +46,12 @@ export interface FileData {
 
   report: Report;
   transcript?: TranscriptEntry[];
+  /** How many parts a call too long for the model's window was read in. */
+  analysis_parts?: number;
+  /** The report was written from notes, even if the call was a single part. */
+  scored_from_notes?: boolean;
+  /** The `calls` row this analysis was saved as, once it has been. */
+  savedCallId?: number;
   messages?: {
     role: "user" | "assistant";
     text: string;

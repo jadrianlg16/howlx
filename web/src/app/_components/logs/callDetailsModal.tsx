@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import {
   X,
   MessageSquare,
@@ -65,6 +66,7 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            aria-label="Cerrar"
             className="rounded-full p-2 transition-colors hover:bg-gray-100"
           >
             <X className="h-6 w-6 text-gray-500" />
@@ -170,13 +172,19 @@ const CallDetailsModal: React.FC<CallDetailsModalProps> = ({
 
         {/* Modal footer */}
         <div className="border-t border-gray-200 bg-gray-50 p-4">
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
             <button
               onClick={onClose}
               className="px-4 py-2 text-gray-600 transition-colors hover:text-gray-800"
             >
               Cerrar
             </button>
+            <Link
+              href={`/main?call=${callLog.id}`}
+              className="rounded-md bg-primary px-4 py-2 text-white transition-colors hover:bg-purple-600"
+            >
+              Abrir llamada
+            </Link>
           </div>
         </div>
       </div>

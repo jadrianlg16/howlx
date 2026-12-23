@@ -21,12 +21,12 @@ const Pagination: React.FC<PaginationProps> = ({
   const indexOfLastItem = Math.min(currentPage * itemsPerPage, itemsCount);
 
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex flex-wrap items-center justify-between gap-2 md:flex-nowrap md:gap-0">
       <div className="text-sm text-gray-600">
         Mostrando {indexOfFirstItem} a {indexOfLastItem} de {itemsCount}{" "}
         registros
       </div>
-      <div className="flex space-x-1">
+      <div className="flex flex-wrap gap-1 md:flex-nowrap">
         <button
           onClick={() => onPageChange(1)}
           disabled={currentPage === 1}

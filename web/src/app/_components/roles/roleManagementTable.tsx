@@ -1,5 +1,6 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import toast from "react-hot-toast";
 import type {
   UserTableData,
   AccessLevel,
@@ -10,7 +11,20 @@ import {
   getSupervisedUsers,
 } from "@/app/utils/services/roleManagementService";
 import Spinner from "../spinner";
-import SupervisedUsersModal from "./supervisedUsersModal";
+import SupervisedUsersModal, { type TeamStatus } from "./supervisedUsersModal";
+
+/**
+ * Report a change that was refused or failed.
+ *
+ * A toast, not the page's error state: a refusal ("es el último
+ * administrador") is the rule working, and replacing the table with it left
+ * nothing to act on until a reload. Held longer than the default because
+ * these messages say what to do next.
+ */
+const reportFailure = (err: unknown, fallback: string) =>
+  toast.error(err instanceof Error ? err.message : fallback, {
+    duration: 8000,
+  });
 
 const UserManagementTable: React.FC = () => {
   const [users, setUsers] = useState<UserTableData[]>([]);
@@ -24,6 +38,9 @@ const UserManagementTable: React.FC = () => {
     UserTableData[]
   >([]);
   const [supervisedUsers, setSupervisedUsers] = useState<number[]>([]);
+  const [teamStatus, setTeamStatus] = useState<TeamStatus>("loading");
+  /** Which request the modal is waiting for; older answers are dropped. */
+  const latestTeamRequest = useRef(0);
   const [searchTerm, setSearchTerm] = useState<string>("");
 
   // Load every user on mount
@@ -56,49 +73,70 @@ const UserManagementTable: React.FC = () => {
         .includes(searchTerm.toLowerCase()),
   );
 
+  /**
+   * Load who *supervisor* supervises today, as the modal's starting ticks.
+   *
+   * Saving replaces the whole team with what is ticked, so the modal only
+   * becomes saveable once this has answered: an empty list that means "not
+   * loaded" would otherwise be saved as "supervises nobody".
+   */
+  const loadTeam = async (supervisor: UserTableData) => {
+    const request = ++latestTeamRequest.current;
+    // Emptied first, so the previous supervisor's ticks are never shown
+    // under this one's name.
+    setSupervisedUsers([]);
+
+    // No consultant row yet: a new user being promoted has no team to load.
+    if (!supervisor.consultantId) {
+      setTeamStatus("ready");
+      return;
+    }
+
+    setTeamStatus("loading");
+    try {
+      const supervised = await getSupervisedUsers(supervisor.consultantId);
+      if (request !== latestTeamRequest.current) return;
+      setSupervisedUsers(supervised);
+      setTeamStatus("ready");
+    } catch (err) {
+      console.error("Error al cargar supervisados:", err);
+      if (request !== latestTeamRequest.current) return;
+      setTeamStatus("error");
+    }
+  };
+
+  const openSupervisionModal = (supervisor: UserTableData) => {
+    setSelectedSupervisor(supervisor);
+    // Consultants who can be supervised: not administrators, not the user themself
+    setAvailableConsultants(
+      users.filter(
+        (u) =>
+          u.consultantId &&
+          u.id !== supervisor.id &&
+          u.accessLevel !== "administrator",
+      ),
+    );
+    setModalOpen(true);
+    void loadTeam(supervisor);
+  };
+
   // Change a user's access level
   const handleAccessLevelChange = async (
     userId: string,
     consultantId: number | undefined,
     newLevel: AccessLevel,
   ) => {
+    // A supervisor needs the modal, to choose who they supervise
+    if (newLevel === "supervisor") {
+      const user = users.find((u) => u.id === userId);
+      if (user) {
+        openSupervisionModal({ ...user, accessLevel: newLevel });
+        return;
+      }
+    }
+
     try {
       setSaving(true);
-
-      // A supervisor needs the modal, to choose who they supervise
-      if (newLevel === "supervisor") {
-        const user = users.find((u) => u.id === userId);
-        if (user) {
-          setSelectedSupervisor({ ...user, accessLevel: newLevel });
-
-          // Consultants who can be supervised: not administrators, not the user themself
-          const consultants = users.filter(
-            (u) =>
-              u.consultantId &&
-              u.id !== userId &&
-              u.accessLevel !== "administrator",
-          );
-
-          setAvailableConsultants(consultants);
-
-          // Preselect anyone they already supervise
-          if (consultantId) {
-            try {
-              const supervised = await getSupervisedUsers(consultantId);
-              setSupervisedUsers(supervised);
-            } catch (error) {
-              console.error("Error al cargar supervisados:", error);
-              setSupervisedUsers([]);
-            }
-          } else {
-            setSupervisedUsers([]);
-          }
-
-          setModalOpen(true);
-          setSaving(false);
-          return;
-        }
-      }
 
       // Any other role is saved directly
       const updated = await updateUserAccess({
@@ -114,11 +152,7 @@ const UserManagementTable: React.FC = () => {
         ),
       );
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Error al actualizar nivel de acceso",
-      );
+      reportFailure(err, "Error al actualizar nivel de acceso");
     } finally {
       setSaving(false);
     }
@@ -131,7 +165,10 @@ const UserManagementTable: React.FC = () => {
     // them — so "Guardar" issued no request, showed no error, and the modal
     // just sat there. PUT /roleManagement/access creates the row when one is
     // missing, so the id being absent is not a reason to stop.
-    if (!selectedSupervisor) return;
+    //
+    // A team that has not loaded is a reason to stop: the endpoint deletes the
+    // current one before writing `supervisedUsers`.
+    if (!selectedSupervisor || teamStatus !== "ready") return;
 
     try {
       setSaving(true);
@@ -161,11 +198,7 @@ const UserManagementTable: React.FC = () => {
 
       setModalOpen(false);
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Error al guardar asignaciones de supervisión",
-      );
+      reportFailure(err, "Error al guardar asignaciones de supervisión");
     } finally {
       setSaving(false);
     }
@@ -274,25 +307,7 @@ const UserManagementTable: React.FC = () => {
                 <td className="border-b px-4 py-2">
                   {user.accessLevel === "supervisor" && (
                     <button
-                      onClick={() => {
-                        setSelectedSupervisor(user);
-                        setAvailableConsultants(
-                          users.filter(
-                            (u) =>
-                              u.consultantId &&
-                              u.id !== user.id &&
-                              u.accessLevel !== "administrator",
-                          ),
-                        );
-                        if (user.consultantId) {
-                          getSupervisedUsers(user.consultantId)
-                            .then((supervised) =>
-                              setSupervisedUsers(supervised),
-                            )
-                            .catch(() => setSupervisedUsers([]));
-                        }
-                        setModalOpen(true);
-                      }}
+                      onClick={() => openSupervisionModal(user)}
                       className="rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600"
                       data-testid={`manage-supervised-btn-${user.id}`}
                     >
@@ -321,6 +336,8 @@ const UserManagementTable: React.FC = () => {
           supervisor={selectedSupervisor}
           availableConsultants={availableConsultants}
           selectedConsultants={supervisedUsers}
+          teamStatus={teamStatus}
+          onRetry={() => void loadTeam(selectedSupervisor)}
           onSelect={(consultantId, isSelected) => {
             if (isSelected) {
               setSupervisedUsers((prev) => [...prev, consultantId]);

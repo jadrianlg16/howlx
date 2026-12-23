@@ -28,7 +28,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-bg-dark">
-          Loading...
+          Cargando…
         </div>
       }
     >

@@ -5,6 +5,7 @@ import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import NavBar from "@/app/_components/nav/navBar";
 import LandingSection from "@/app/_components/landing/landingSection";
 import MainPage from "@/app/(pages)/main/page";
+import { resetAnalyses } from "@/app/_components/main/analysisStore";
 import { usePathname } from "./stubs/next-navigation";
 
 import { buildTour } from "./tour";
@@ -48,6 +49,7 @@ export function DemoApp() {
   const restart = useCallback(() => {
     sessionStorage.removeItem("howlx-files");
     sessionStorage.removeItem("howlx-selected-index");
+    resetAnalyses();
     setRunKey((key) => key + 1);
   }, []);
 

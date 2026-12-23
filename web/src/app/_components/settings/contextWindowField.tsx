@@ -113,9 +113,9 @@ export function ContextWindowField({
         <em>declaras</em>. Elige la que corresponde a tu tarjeta: pasarte empuja
         el modelo a la RAM del sistema y encarece todas las peticiones; quedarte
         corto solo hace que una llamada larga se lea{" "}
-        <strong>en más partes</strong>, que es más lento pero da el mismo
-        reporte. Una llamada que no cabe se lee por partes en vez de recortarse
-        en silencio, y el reporte lo avisa.
+        <strong>en más partes</strong>, que es más lento y da un reporte algo
+        más débil. Una llamada que no cabe se lee por partes en vez de
+        recortarse en silencio, y el reporte lo avisa.
         {modelContextLength
           ? ` ${model} anuncia ${modelContextLength.toLocaleString("es-MX")} tokens.`
           : " Pulsa «Actualizar lista de modelos» para ver qué ventana soporta el modelo elegido."}

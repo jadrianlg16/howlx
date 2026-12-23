@@ -1,17 +1,45 @@
 import { clientSchema } from "@/app/utils/schemas/clientSchema";
+import { Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, consultantProcedure, adminProcedure } from "../trpc";
 import { z } from "zod";
+
+/**
+ * Run a client write, naming the one conflict it can hit.
+ *
+ * `client.email` is the table's only unique column besides its id, so P2002
+ * means that address is taken. Unhandled, it reached the form as Prisma's
+ * multi-line "Invalid `ctx.db.client.create()` invocation" text.
+ */
+async function explainDuplicateEmail<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Ya existe un cliente con ese correo",
+        cause: error,
+      });
+    }
+    throw error;
+  }
+}
 
 export const clientRouter = createTRPCRouter({
   createClient: adminProcedure
     .input(clientSchema)
     .mutation(async ({ ctx, input }) => {
-      return ctx.db.client.create({
-        data: {
-          ...input,
-        },
-      });
+      return explainDuplicateEmail(
+        ctx.db.client.create({
+          data: {
+            ...input,
+          },
+        }),
+      );
     }),
 
   /**
@@ -73,14 +101,16 @@ export const clientRouter = createTRPCRouter({
   editClient: adminProcedure
     .input(clientSchema.extend({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      return ctx.db.client.update({
-        where: {
-          id: input.id,
-        },
-        data: {
-          ...input,
-        },
-      });
+      return explainDuplicateEmail(
+        ctx.db.client.update({
+          where: {
+            id: input.id,
+          },
+          data: {
+            ...input,
+          },
+        }),
+      );
     }),
 
   deleteClient: adminProcedure

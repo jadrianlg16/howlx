@@ -75,7 +75,6 @@ export const callRouter = createTRPCRouter({
         date: call.date.toISOString().slice(0, 10),
         type: call.type ?? "",
         duration: `${pad(Math.floor(totalSeconds / 3600))}:${pad(Math.floor((totalSeconds % 3600) / 60))}:${pad(totalSeconds % 60)}`,
-        rating: 0,
         transcript: Array.isArray(call.diarized_transcript)
           ? call.diarized_transcript
           : [],
@@ -87,7 +86,8 @@ export const callRouter = createTRPCRouter({
           sentiment: call.sentiment_analysis ?? "",
           output: call.output ?? "",
           riskWords: call.risk_words ?? [],
-          rating: 0,
+          // Never stored, so unknown. Zero would read as the worst score.
+          rating: null,
           satisfaction: call.satisfaction ?? 0,
         },
       };

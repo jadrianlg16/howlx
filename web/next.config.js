@@ -47,6 +47,11 @@ const config = {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
 
+  // Next gives a proxied request 30 seconds. A model answering through
+  // /backend/chat may take longer, a local one above all; the API sets the
+  // real deadline for each provider, and this only has to outlast it.
+  experimental: { proxyTimeout: 330_000 },
+
   async rewrites() {
     const apiUrl = process.env.HOWLX_API_URL ?? "http://localhost:8000";
     return [{ source: "/backend/:path*", destination: `${apiUrl}/:path*` }];

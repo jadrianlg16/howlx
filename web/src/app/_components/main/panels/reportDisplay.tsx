@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Edit2,
   Check,
+  CheckCircle2,
   Download,
   StickyNote,
   FileDown,
@@ -22,6 +23,8 @@ import {
   parseCallDate,
   parseDurationToSeconds,
 } from "@/app/utils/dates";
+import { formatScore } from "@/app/utils/reportMarkdown";
+import { describeSentiment } from "@/app/utils/sentiment";
 import { ReportSection } from "../reportSection";
 import TranscriptSection from "../transcriptSection";
 import { NotesPanel } from "../notesPanel";
@@ -36,6 +39,8 @@ interface Props {
   title: string;
   onTitleChange: (newTitle: string) => void;
   type: string;
+  /** The call was filed in the database under this id. */
+  onSaved: (callId: number) => void;
 }
 
 /** What each tab is called, for export filenames and headers. */
@@ -56,6 +61,7 @@ export const ReportDisplay: React.FC<Props> = ({
   title,
   onTitleChange,
   type,
+  onSaved,
 }) => {
   const [activeTab, setActiveTab] = useState<"report" | "transcript" | "notes">(
     "report",
@@ -67,10 +73,9 @@ export const ReportDisplay: React.FC<Props> = ({
    * A workspace file is either a fresh analysis, whose id is the API's uuid
    * hex, or a call opened from the database, whose id is `saved-<n>`. Only the
    * second kind has a row to hang notes on — until this session saves one, in
-   * which case `justSavedCallId` carries the new id so the reviewer can
+   * which case `file.savedCallId` carries the new id so the reviewer can
    * annotate what they just filed without reopening it.
    */
-  const [justSavedCallId, setJustSavedCallId] = useState<number | null>(null);
   const [draftAnchor, setDraftAnchor] = useState<number | null>(null);
   const [highlightSeconds, setHighlightSeconds] = useState<number | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -78,12 +83,13 @@ export const ReportDisplay: React.FC<Props> = ({
   const [isDownloading, setIsDownloading] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
+  // By id: two clients can share a name, and the call must go to the right one.
   const [selectedClient, setSelectedClient] = useState<string>("");
   const [selectedCompany, setSelectedCompany] = useState<string>("");
 
   const savedCallId = file.id.startsWith("saved-")
     ? Number(file.id.slice("saved-".length))
-    : justSavedCallId;
+    : file.savedCallId;
   const callId =
     Number.isFinite(savedCallId) && savedCallId ? savedCallId : null;
 
@@ -107,7 +113,7 @@ export const ReportDisplay: React.FC<Props> = ({
       // Remember the row we just wrote so the Notas tab becomes usable
       // immediately, instead of only after the call is reopened from the
       // sidebar.
-      setJustSavedCallId(callResult.id);
+      onSaved(callResult.id);
       toast.success(
         `Llamada ${callResult.name || "sin nombre"} ${data.message}`,
       );
@@ -121,7 +127,7 @@ export const ReportDisplay: React.FC<Props> = ({
   useEffect(() => {
     if (clients) {
       const newFiltered = clients.filter((c) =>
-        selectedCompany ? c.company?.name === selectedCompany : true,
+        selectedCompany ? String(c.company?.id) === selectedCompany : true,
       );
       setFilteredClients(newFiltered);
     }
@@ -138,14 +144,7 @@ export const ReportDisplay: React.FC<Props> = ({
     setReportType(type);
   }, [type]);
 
-  /* Helpers ---------------------------------------------------------------- */
-  const getClientId = () => {
-    if (!clients) return -1;
-    const target = clients.find(
-      (c) => `${c.firstname} ${c.lastname}` === selectedClient,
-    );
-    return target ? target.id : -1;
-  };
+  const sentiment = describeSentiment(report?.sentiment);
 
   /* Handlers --------------------------------------------------------------- */
   const handleTitleSave = () => {
@@ -167,7 +166,6 @@ export const ReportDisplay: React.FC<Props> = ({
 
     setError(null);
 
-    const clientId = getClientId();
     // Not `new Date(file.date)`: that reads a DD/MM/YYYY date as MM/DD.
     // parseCallDate accepts the API's ISO dates and the older DD/MM/YYYY
     // form, as local dates.
@@ -184,7 +182,7 @@ export const ReportDisplay: React.FC<Props> = ({
       main_ideas: report.keyTopics,
       type: reportType,
       consultant_id,
-      client_id: clientId,
+      client_id: Number(selectedClient),
       feedback: report.feedback,
       sentiment_analysis: report.sentiment,
       risk_words: report.riskWords,
@@ -248,6 +246,7 @@ export const ReportDisplay: React.FC<Props> = ({
                 />
                 <button
                   onClick={handleTitleSave}
+                  aria-label="Guardar el nombre"
                   className="ml-2 rounded-full p-1 hover:bg-gray-100"
                 >
                   <Check className="h-5 w-5 text-primary" />
@@ -258,12 +257,16 @@ export const ReportDisplay: React.FC<Props> = ({
                 <h1 className="text-2xl font-semibold text-gray-800">
                   {reportTitle}
                 </h1>
-                <button
-                  onClick={() => setIsEditingTitle(true)}
-                  className="ml-2 rounded-full p-1 hover:bg-gray-100"
-                >
-                  <Edit2 className="h-4 w-4 text-gray-400" />
-                </button>
+                {/* A filed call keeps the name it was filed under. */}
+                {callId === null && (
+                  <button
+                    onClick={() => setIsEditingTitle(true)}
+                    aria-label="Cambiar el nombre"
+                    className="ml-2 rounded-full p-1 hover:bg-gray-100"
+                  >
+                    <Edit2 className="h-4 w-4 text-gray-400" />
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -272,8 +275,10 @@ export const ReportDisplay: React.FC<Props> = ({
             <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-800">
               {reportType}
             </span>
-            <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-800">
-              {report?.sentiment ?? "—"}
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-medium ${sentiment.badge}`}
+            >
+              {sentiment.label}
             </span>
           </div>
         </div>
@@ -281,68 +286,81 @@ export const ReportDisplay: React.FC<Props> = ({
         {/* ------------------------------------------------ Form + Actions -- */}
         <div className="flex flex-col gap-4 md:flex-row md:justify-between">
           <div>
-            {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
+            {callId !== null ? (
+              <p className="flex items-center gap-2 pb-6 pt-3 text-sm text-green-800">
+                <CheckCircle2 className="h-4 w-4" />
+                Guardada en el historial
+              </p>
+            ) : (
+              <>
+                {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
 
-            {/* ----------------------------- Company ------------------------ */}
-            <div className="flex items-center gap-3 pb-4 pt-3">
-              <span className="w-20">Empresa:</span>
-              {companies ? (
-                <select
-                  value={selectedCompany}
-                  onChange={(e) => setSelectedCompany(e.target.value)}
-                  className="rounded border px-2 py-1"
-                >
-                  <option value="">Seleccionar empresa</option>
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="rounded border px-2 py-1">
-                  Aún no hay empresas
-                </div>
-              )}
-            </div>
-
-            {/* ----------------------------- Client ------------------------- */}
-            <div className="flex items-center gap-3 pb-6">
-              <span className="w-20">Cliente:</span>
-              {filteredClients ? (
-                <select
-                  value={selectedClient}
-                  onChange={(e) => setSelectedClient(e.target.value)}
-                  className="rounded border px-2 py-1"
-                >
-                  <option value="">Seleccionar cliente</option>
-                  {filteredClients.map((cl) => (
-                    <option
-                      key={cl.id}
-                      value={`${cl.firstname} ${cl.lastname}`}
+                {/* ----------------------------- Company ------------------------ */}
+                <div className="flex items-center gap-3 pb-4 pt-3">
+                  <span className="w-20">Empresa:</span>
+                  {companies ? (
+                    <select
+                      value={selectedCompany}
+                      onChange={(e) => {
+                        setSelectedCompany(e.target.value);
+                        // The client belonged to the company just left.
+                        setSelectedClient("");
+                      }}
+                      className="rounded border px-2 py-1"
                     >
-                      {cl.firstname} {cl.lastname}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <div className="rounded border px-2 py-1">
-                  Aún no hay clientes
+                      <option value="">Seleccionar empresa</option>
+                      {companies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="rounded border px-2 py-1">
+                      Aún no hay empresas
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+
+                {/* ----------------------------- Client ------------------------- */}
+                <div className="flex items-center gap-3 pb-6">
+                  <span className="w-20">Cliente:</span>
+                  {filteredClients ? (
+                    <select
+                      value={selectedClient}
+                      onChange={(e) => setSelectedClient(e.target.value)}
+                      className="rounded border px-2 py-1"
+                    >
+                      <option value="">Seleccionar cliente</option>
+                      {filteredClients.map((cl) => (
+                        <option key={cl.id} value={cl.id}>
+                          {cl.firstname} {cl.lastname}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="rounded border px-2 py-1">
+                      Aún no hay clientes
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
 
             {/* ----------------------------- Buttons ----------------------- */}
             <div className="mb-6 flex flex-wrap items-center gap-3 md:mb-10">
               {/* Saving always inserts a new row, so the button is disabled
-                  while a save is in flight: a double click files one call. */}
-              <button
-                onClick={handleSave}
-                disabled={createCall.isPending}
-                className="rounded-md bg-primary px-4 py-2 text-sm text-white hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {createCall.isPending ? "Guardando…" : "Guardar Llamada"}
-              </button>
+                  while a save is in flight and gone once the call is filed:
+                  one analysis is one call in the metrics. */}
+              {callId === null && (
+                <button
+                  onClick={handleSave}
+                  disabled={createCall.isPending}
+                  className="rounded-md bg-primary px-4 py-2 text-sm text-white hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {createCall.isPending ? "Guardando…" : "Guardar Llamada"}
+                </button>
+              )}
 
               <button
                 onClick={handleDownloadPDF}
@@ -384,18 +402,32 @@ export const ReportDisplay: React.FC<Props> = ({
               <div className="mb-1">
                 Calificación del agente:{" "}
                 <span className="rounded-md bg-gray-200 px-2 py-0.5">
-                  {report?.rating ?? "—"}/5
+                  {formatScore(report?.rating, 5)}
                 </span>
               </div>
               <div>
                 Satisfacción del cliente:{" "}
                 <span className="rounded-md bg-gray-200 px-2 py-0.5">
-                  {report?.satisfaction ?? "—"}/10
+                  {formatScore(report?.satisfaction, 10)}
                 </span>
               </div>
             </div>
           </div>
         </div>
+
+        {(file.scored_from_notes || (file.analysis_parts ?? 1) > 1) && (
+          <p className="mb-4 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>
+              Esta llamada no cabía completa en el modelo, así que
+              {(file.analysis_parts ?? 1) > 1
+                ? ` se leyó en ${file.analysis_parts} partes y se calificó con las notas de cada una. `
+                : " se calificó con notas de la conversación, no con la transcripción completa. "}
+              Lo que solo se nota al comparar momentos lejanos de la llamada
+              puede faltar en el reporte.
+            </span>
+          </p>
+        )}
 
         {/* ------------------------------------------------ Tabs ------------ */}
         <div className="mb-6 border-b border-gray-200">
@@ -456,7 +488,7 @@ export const ReportDisplay: React.FC<Props> = ({
               <ReportSection
                 title="Sentimiento de la llamada"
                 icon={<HeartPulse className="h-5 w-5 text-primary" />}
-                content={report.sentiment}
+                content={sentiment.label}
               />
               <ReportSection
                 title="Resultado"

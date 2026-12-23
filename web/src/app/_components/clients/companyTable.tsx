@@ -6,6 +6,8 @@ import { useMemo, useState } from "react";
 import SearchBar from "./searchBar";
 import { GoPlus } from "react-icons/go";
 import Pagination from "./pagination";
+import { dayOf, formatCallDate } from "@/app/utils/dates";
+import { pageOf } from "./pageOf";
 
 interface CompanyProps {
   onClick: (id: number) => void;
@@ -23,10 +25,8 @@ const CompanyTable = ({
   const { data: companies, isLoading } = api.company.getAll.useQuery();
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(1);
   const logsPerPage = 8;
-  const lastIndex = currentPage * logsPerPage;
-  const firstIndex = lastIndex - logsPerPage;
 
   const filteredCompanies = useMemo(() => {
     if (!companies) return [];
@@ -41,15 +41,13 @@ const CompanyTable = ({
     );
   }, [companies, searchTerm]);
 
-  const currentCompanies = useMemo(() => {
-    if (!filteredCompanies) return [];
-    return filteredCompanies.slice(firstIndex, lastIndex);
-  }, [filteredCompanies, firstIndex, lastIndex]);
-
-  const totalPages = useMemo(() => {
-    if (!companies) return 0;
-    return Math.ceil(companies.length / logsPerPage);
-  }, [companies, logsPerPage]);
+  const {
+    rows: currentCompanies,
+    currentPage,
+    totalPages,
+    firstIndex,
+    lastIndex,
+  } = pageOf(filteredCompanies, requestedPage, logsPerPage);
 
   const paginate = (pageNumber: number) => setCurrentPage(pageNumber);
 
@@ -69,7 +67,7 @@ const CompanyTable = ({
   return (
     <div
       data-cy="company-table"
-      className="h-screen w-full bg-bg px-20 pb-24 pt-4"
+      className="h-screen w-full bg-bg px-4 pb-24 pt-4 md:px-20"
     >
       <div className="pb-5 text-xl font-semibold">{"Empresas"}</div>
 
@@ -112,7 +110,7 @@ const CompanyTable = ({
               >
                 <td className="p-3">{company.name}</td>
                 <td className="p-3">
-                  {company.client_since.toLocaleDateString()}
+                  {formatCallDate(dayOf(company.client_since))}
                 </td>
                 <td className="p-3">
                   <span className="rounded-full bg-purple-100 px-2 py-1 text-purple-800">
@@ -121,7 +119,11 @@ const CompanyTable = ({
                 </td>
                 <td className="flex flex-row gap-2 p-3">
                   <button
-                    onClick={() => onSeeClients(company.id)}
+                    onClick={(e) => {
+                      // The row's own click opens the company panel.
+                      e.stopPropagation();
+                      onSeeClients(company.id);
+                    }}
                     className="rounded bg-bg-dark px-3 py-1 text-text transition-colors hover:bg-bg-extradark"
                   >
                     Ver clientes

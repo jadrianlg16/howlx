@@ -135,6 +135,21 @@ describe("clientInsight.getClientInsight", () => {
     expect(briefedCallIds()).toEqual([1, 2, 3]);
   });
 
+  it("asks for the newest calls first, since a long history is cut at the end", async () => {
+    const { api, db } = callerAs("user-admin");
+    const findUnique = jest.spyOn(db.client, "findUnique");
+    await api.clientInsight.getClientInsight({ id: 100 });
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: {
+          calls: expect.objectContaining({
+            orderBy: [{ date: "desc" }, { id: "desc" }],
+          }),
+        },
+      }),
+    );
+  });
+
   it("answers a client with only other people's calls as having none", async () => {
     // Beto has calls, but none the agent may read. "No calls" rather than
     // "forbidden", so the answer does not reveal that a colleague called.

@@ -106,8 +106,12 @@ const ClientsPage = () => {
   return (
     <>
       <div className="flex h-screen w-full flex-row pt-24">
-        <div className="flex w-full flex-col items-center justify-start">
-          <div className="mb-4 flex w-1/3 flex-row items-center rounded-md bg-bg-dark p-1">
+        {/* One or the other on a phone: side by side, the table and the panel
+            get half the screen each, and an empty panel keeps its half. */}
+        <div
+          className={`w-full flex-col items-center justify-start md:flex ${panelWidth > 0 ? "hidden" : "flex"}`}
+        >
+          <div className="mb-4 flex w-full max-w-xs flex-row items-center rounded-md bg-bg-dark p-1 md:w-1/3 md:max-w-none">
             <ToggleButton
               id={1}
               selected={selected === 1}
@@ -134,7 +138,12 @@ const ClientsPage = () => {
             <ClientTable
               companyId={companyId}
               setCompanyId={setCompanyId}
-              onSeeCompany={handleSelectCompany}
+              onSeeCompany={(id) => {
+                // Opens to read, even if another company was left in edit
+                // mode.
+                setEditingCompany(false);
+                handleSelectCompany(id);
+              }}
               onClick={handleSelectClient}
               openModal={() => setShowNewClientModal(true)}
               editClient={setEditingClient}
@@ -148,6 +157,7 @@ const ClientsPage = () => {
           maxWidth={1000}
           side="right"
           onResize={setpanelWidth}
+          className={panelWidth > 0 ? "" : "hidden md:block"}
         >
           {panelWidth > 0 && (
             <div className="flex flex-row justify-end pr-6">

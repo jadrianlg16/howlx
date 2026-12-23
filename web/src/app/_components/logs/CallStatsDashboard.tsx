@@ -98,12 +98,12 @@ const CallStatsDashboard: React.FC = () => {
         }
 
         if (!response.ok) {
-          throw new Error("Failed to fetch call logs");
+          throw new Error("No se pudieron cargar las estadísticas");
         }
 
         processData((await response.json()) as CallLogEntry[]);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Unknown error occurred");
+        setError(err instanceof Error ? err.message : "Error desconocido");
       } finally {
         setIsLoading(false);
       }
@@ -182,7 +182,7 @@ const CallStatsDashboard: React.FC = () => {
     // not have, and w-5/6 leaves the column narrower than the content.
     <div className="mb-0 grid w-full grid-cols-1 gap-4 md:w-5/6 md:grid-cols-3 md:gap-20">
       <StatsCard
-        title="Client Calls"
+        title="Llamadas"
         subtitle={subtitle}
         value={current.calls}
         percentChange={percentChange(current.calls, previous.calls)}
@@ -193,7 +193,7 @@ const CallStatsDashboard: React.FC = () => {
       />
 
       <StatsCard
-        title="Average Time"
+        title="Duración media"
         subtitle={subtitle}
         value={formatDurationFromSeconds(current.avgSeconds)}
         percentChange={percentChange(current.avgSeconds, previous.avgSeconds)}
@@ -204,7 +204,7 @@ const CallStatsDashboard: React.FC = () => {
       />
 
       <StatsCard
-        title="Positive calls"
+        title="Positivas"
         subtitle={subtitle}
         value={current.positive}
         percentChange={percentChange(current.positive, previous.positive)}

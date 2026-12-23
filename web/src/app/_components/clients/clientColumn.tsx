@@ -1,19 +1,32 @@
 "use client";
 
-import { api } from "@/trpc/react";
-import { useEffect, useState } from "react";
+import { api, type RouterOutputs } from "@/trpc/react";
 import Spinner from "../spinner";
 import toast from "react-hot-toast";
 import { defaultClient } from "@/app/utils/types/clientInput";
 import type { ClientInput } from "@/app/utils/types/clientInput";
 import DoubleButtons from "./forms/DoubleButtons";
 import ClientForms from "./forms/clientForms";
+import { useDraft } from "./useDraft";
 
 interface ClientColumnProps {
   id: number;
   editing: boolean;
   setEditing: (editing: boolean) => void;
 }
+
+/** A saved client as the form's values; -1 is the picker's "no company". */
+const asInput = (
+  client: RouterOutputs["companyClient"]["getById"] | undefined,
+): ClientInput =>
+  client
+    ? {
+        firstname: client.firstname ?? "",
+        lastname: client.lastname ?? "",
+        email: client.email ?? "",
+        company_id: client.company_id ?? -1,
+      }
+    : defaultClient;
 
 const ClientColumn = ({ id, editing, setEditing }: ClientColumnProps) => {
   const utils = api.useUtils();
@@ -45,19 +58,7 @@ const ClientColumn = ({ id, editing, setEditing }: ClientColumnProps) => {
   const { data: companies, isLoading: loadingCompanies } =
     api.company.getAll.useQuery();
 
-  const [selectedCompany, setSelectedCompany] = useState<number>(-1);
-  const [input, setInput] = useState<ClientInput>(defaultClient);
-  useEffect(() => {
-    if (client) {
-      setInput({
-        firstname: client.firstname ?? "",
-        lastname: client.lastname ?? "",
-        email: client.email ?? "",
-        company_id: client.company_id ?? -1,
-      });
-      setSelectedCompany(client.company_id ?? -1); // Update selected company as well
-    }
-  }, [client]);
+  const [input, setInput] = useDraft(id, editing, asInput(client));
   const handleInputChange = (key: keyof ClientInput, value: string) => {
     setInput((prev) => ({
       ...prev,
@@ -81,14 +82,13 @@ const ClientColumn = ({ id, editing, setEditing }: ClientColumnProps) => {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (selectedCompany === -1) {
+    if (input.company_id === -1) {
       toast.error("Por favor selecciona una empresa");
       return;
     }
     try {
       const parsedInput = {
         ...input,
-        company_id: selectedCompany,
         id: id,
       };
       await updateClient.mutateAsync(parsedInput);
@@ -100,7 +100,7 @@ const ClientColumn = ({ id, editing, setEditing }: ClientColumnProps) => {
 
   if (!client) {
     return (
-      <div className="h-screen w-full bg-bg px-20 pt-24">
+      <div className="h-screen w-full bg-bg px-4 pt-24 md:px-20">
         <div className="flex h-full items-center justify-center">
           <p className="text-lg">Selecciona un cliente</p>
         </div>
@@ -118,9 +118,11 @@ const ClientColumn = ({ id, editing, setEditing }: ClientColumnProps) => {
           isEditing={editing}
           input={input}
           companies={companies}
-          selectedCompany={selectedCompany}
+          selectedCompany={input.company_id}
           handleInputChange={handleInputChange}
-          setSelectedCompany={setSelectedCompany}
+          setSelectedCompany={(company_id) =>
+            setInput((prev) => ({ ...prev, company_id }))
+          }
         />
         {editing && (
           <div className="pt-10">

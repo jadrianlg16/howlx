@@ -6,13 +6,16 @@ import { FaRegStopCircle } from "react-icons/fa";
 import ToggleButton from "../toggleButton";
 import { IoSparklesSharp } from "react-icons/io5";
 import toast from "react-hot-toast";
+import { useUnloadWarning } from "@/app/utils/useUnloadWarning";
 
 interface Props {
   onUpload: (file: File) => void; // The parent will handle the actual POST request
   setUploading: (uploading: boolean) => void; // Function to set uploading state
+  /** Told when closing this would start, or stop, losing audio. */
+  onUnsentChange: (unsent: boolean) => void;
 }
 
-const Recording = ({ onUpload, setUploading }: Props) => {
+const Recording = ({ onUpload, setUploading, onUnsentChange }: Props) => {
   const [recording, setRecording] = useState(false);
   const [downloadURL, setDownloadURL] = useState<string | null>(null);
   const [selected, setSelected] = useState<number>(1);
@@ -40,6 +43,23 @@ const Recording = ({ onUpload, setUploading }: Props) => {
     setCanShareScreen(supported);
     if (!supported) setSelected(2);
   }, []);
+
+  const unsent = recording || downloadURL !== null;
+  useUnloadWarning(unsent);
+  useEffect(() => {
+    onUnsentChange(unsent);
+    return () => onUnsentChange(false);
+  }, [unsent, onUnsentChange]);
+
+  // Closing the dialog mid-recording must also let go of the microphone.
+  useEffect(
+    () => () => {
+      if (mediaRecorderRef.current?.state === "recording") {
+        mediaRecorderRef.current.stop();
+      }
+    },
+    [],
+  );
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -98,7 +118,7 @@ const Recording = ({ onUpload, setUploading }: Props) => {
           // though the customer never spoke - and nothing said so.
           setMicOnlyWarning(true);
           toast(
-            "Solo se grabara tu microfono: la pantalla compartida no incluye audio. Detén la grabación y vuelve a compartir marcando la casilla de compartir audio para capturar ambos lados.",
+            "Solo se grabará tu micrófono: la pantalla compartida no incluye audio. Detén la grabación y vuelve a compartir marcando la casilla de compartir audio para capturar ambos lados.",
             { duration: 10000, icon: "\u26a0\ufe0f" },
           );
         }

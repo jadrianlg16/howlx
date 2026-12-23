@@ -9,7 +9,7 @@ type Consultant = {
   firstname: string;
   lastname: string;
   email: string;
-  rating: number;
+  rating: number | null;
   user_id: string | null;
 };
 
@@ -60,10 +60,8 @@ export default function FormsResults() {
 
       if (!acc[id]) {
         acc[id] = {
-          consultant: {
-            ...consultant,
-            rating: consultant.rating ?? 0, // ensure number
-          },
+          // `rating` stays null when nobody has rated them: 0 is a score.
+          consultant,
           seen: new Set<string>(),
           comments: [],
         };

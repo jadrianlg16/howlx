@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import SearchBar from "./searchBar";
 import { GoPlus } from "react-icons/go";
 import Pagination from "./pagination";
+import { pageOf } from "./pageOf";
 
 interface CompanyProps {
   onClick: (id: number) => void;
@@ -39,16 +40,9 @@ const ClientTable = ({
   );
   const [companySelection, setCompanySelection] = useState<string>(companyName);
   const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(1);
 
   const logsPerPage = 8;
-  const lastIndex = currentPage * logsPerPage;
-  const firstIndex = lastIndex - logsPerPage;
-
-  const totalPages = useMemo(() => {
-    if (!clients) return 0;
-    return Math.ceil(clients.length / logsPerPage);
-  }, [clients, logsPerPage]);
 
   const filteredClients = useMemo(() => {
     if (!clients) return [];
@@ -67,10 +61,13 @@ const ClientTable = ({
     return filteredClients;
   }, [clients, searchTerm, companySelection]);
 
-  const currentClients = useMemo(() => {
-    if (!filteredClients) return [];
-    return filteredClients.slice(firstIndex, lastIndex);
-  }, [filteredClients, firstIndex, lastIndex]);
+  const {
+    rows: currentClients,
+    currentPage,
+    totalPages,
+    firstIndex,
+    lastIndex,
+  } = pageOf(filteredClients, requestedPage, logsPerPage);
 
   const paginate = (pageNumber: number) => setCurrentPage(pageNumber);
 
@@ -100,13 +97,13 @@ const ClientTable = ({
     <div
       data-cy="client-table"
       data-testid="clients-card"
-      className="h-screen w-full bg-bg px-20 pb-24 pt-4"
+      className="h-screen w-full bg-bg px-4 pb-24 pt-4 md:px-20"
     >
       <div className="pb-5 text-xl font-semibold">
         {company?.name ? `Clientes de ${company?.name}` : "Clientes"}
       </div>
 
-      <div className="mb-6 flex w-full flex-row gap-3">
+      <div className="mb-6 flex w-full flex-row flex-wrap gap-3 md:flex-nowrap">
         <SearchBar
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
@@ -119,7 +116,7 @@ const ClientTable = ({
               setCompanySelection(e.target.value);
               setCurrentPage(1);
             }}
-            className="rounded border px-2 py-1"
+            className="max-w-full rounded border px-2 py-1 md:max-w-none"
           >
             <option value={ALL_COMPANIES}>Todas las empresas</option>
             {companies.map((company) => (
@@ -183,8 +180,14 @@ const ClientTable = ({
                 </td>
                 <td className="flex flex-row gap-2 p-3">
                   <button
-                    onClick={() => onSeeCompany(client.company_id ?? 0)}
-                    className="rounded bg-bg-dark px-3 py-1 text-text transition-colors hover:bg-bg-extradark"
+                    onClick={(e) => {
+                      // The row's own click opens the client panel, which
+                      // used to replace the company this just opened.
+                      e.stopPropagation();
+                      if (client.company_id) onSeeCompany(client.company_id);
+                    }}
+                    disabled={!client.company_id}
+                    className="rounded bg-bg-dark px-3 py-1 text-text transition-colors hover:bg-bg-extradark disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Ver Empresa
                   </button>

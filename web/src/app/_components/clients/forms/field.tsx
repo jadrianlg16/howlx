@@ -5,6 +5,7 @@ interface FieldProps {
   isEditing?: boolean;
   required?: boolean;
   strong?: boolean;
+  type?: "text" | "email";
 }
 
 const Field = ({
@@ -14,6 +15,7 @@ const Field = ({
   strong,
   required,
   onChange,
+  type = "text",
   ...props
 }: FieldProps) => {
   const handleInputChange = (e: string) => {
@@ -29,9 +31,11 @@ const Field = ({
       </div>
       {isEditing ? (
         <input
-          type="text"
+          type={type}
           required={required}
-          defaultValue={value ?? ""}
+          // Controlled: `defaultValue` is read once, on mount, so a field
+          // that stayed mounted kept showing the previous record.
+          value={value ?? ""}
           {...props}
           onChange={(e) => {
             handleInputChange(e.target.value);

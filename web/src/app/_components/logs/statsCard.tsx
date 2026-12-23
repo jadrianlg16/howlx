@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { TrendData } from "@/app/utils/types/logs";
 import { AreaChart, Area, ResponsiveContainer } from "recharts";
 
@@ -25,6 +26,10 @@ const StatsCard: React.FC<StatsCardProps> = ({
   gradientStart,
   gradientEnd,
 }) => {
+  // Not built from the title: an accented one inside `url(#…)` depends on how
+  // the browser encodes it. The colons useId adds are dropped to be safe there.
+  const gradientId = `gradient-${useId().replace(/:/g, "")}`;
+
   return (
     <div className="flex h-full flex-row rounded-lg bg-white p-4 shadow-md md:p-6">
       <div className="mr-5 flex flex-col justify-between">
@@ -63,13 +68,7 @@ const StatsCard: React.FC<StatsCardProps> = ({
             margin={{ top: 0, right: 0, left: 0, bottom: 0 }}
           >
             <defs>
-              <linearGradient
-                id={`gradient-${title.replace(/\s+/g, "")}`}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={gradientStart} stopOpacity={0.8} />
                 <stop offset="95%" stopColor={gradientEnd} stopOpacity={0.2} />
               </linearGradient>
@@ -80,7 +79,7 @@ const StatsCard: React.FC<StatsCardProps> = ({
               stroke={areaColor}
               strokeWidth={2}
               fillOpacity={1}
-              fill={`url(#gradient-${title.replace(/\s+/g, "")})`}
+              fill={`url(#${gradientId})`}
             />
           </AreaChart>
         </ResponsiveContainer>

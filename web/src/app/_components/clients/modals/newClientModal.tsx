@@ -41,6 +41,8 @@ const NewClientModal = ({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (createClient.isPending) return;
+    setError(null);
 
     if (selectedCompany === -1) {
       setError("Por favor selecciona una empresa");
@@ -57,7 +59,9 @@ const NewClientModal = ({
       onClose();
     } catch (error) {
       console.error("Error creating client:", error);
-      setError("Error creando cliente");
+      setError(
+        error instanceof Error ? error.message : "Error creando cliente",
+      );
     }
   };
 
@@ -87,6 +91,8 @@ const NewClientModal = ({
             />
             <div className="flex flex-row gap-4 pt-8">
               <button
+                // A button in a form submits it unless told otherwise.
+                type="button"
                 onClick={onClose}
                 className="w-full flex-1 rounded bg-bg-dark px-3 py-1 text-text transition-colors hover:bg-bg-extradark"
               >
@@ -94,9 +100,12 @@ const NewClientModal = ({
               </button>
               <button
                 id="save-client-btn"
-                className="flex-1 rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600"
+                type="submit"
+                // Disabled while in flight, so a double click creates one.
+                disabled={createClient.isPending}
+                className="flex-1 rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Guardar
+                {createClient.isPending ? "Guardando…" : "Guardar"}
               </button>
             </div>
           </form>

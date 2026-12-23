@@ -196,7 +196,7 @@ const CallLogsTable: React.FC = () => {
     // and a red "Error:" prefix told them nothing they could act on.
     if (/no se pudo determinar el rol/i.test(error)) {
       return (
-        <div className="w-full p-20 text-center">
+        <div className="w-full py-12 text-center md:p-20">
           <p className="mb-1 font-medium text-gray-800">
             Tu cuenta todavía no está activada
           </p>
@@ -208,12 +208,16 @@ const CallLogsTable: React.FC = () => {
       );
     }
     return (
-      <div className="w-full p-20 text-center text-red-500">Error: {error}</div>
+      <div className="w-full py-12 text-center text-red-500 md:p-20">
+        Error: {error}
+      </div>
     );
   }
 
   return (
-    <div className="w-full space-y-4 p-20">
+    // The page already pads its sides on a phone; 80px more leaves the rows
+    // half the screen.
+    <div className="w-full space-y-4 pb-10 md:p-20">
       {/* Role badge */}
       {userRole && (
         <div className="mb-4 rounded-md bg-blue-50 p-3">

@@ -1,5 +1,6 @@
 import type { Report, TranscriptEntry } from "@/app/utils/types/main";
 import { formatCallDate, formatDurationFromSeconds } from "@/app/utils/dates";
+import { describeSentiment } from "@/app/utils/sentiment";
 
 /**
  * Render a call into a Markdown document.
@@ -39,6 +40,12 @@ export interface CallForExport {
 const list = (items: string[] | undefined): string =>
   items?.length ? items.map((item) => `- ${item}`).join("\n") : "—";
 
+/** `4/5`, or a bare dash when the score is not known. */
+export const formatScore = (
+  score: number | null | undefined,
+  outOf: number,
+): string => (score == null ? "—" : `${score}/${outOf}`);
+
 const section = (heading: string, body: string): string =>
   `## ${heading}\n\n${body.trim() || "—"}\n`;
 
@@ -53,9 +60,9 @@ export function callToMarkdown(call: CallForExport): string {
     `| Fecha | ${formatCallDate(call.date)} |`,
     `| Duración | ${call.duration || "—"} |`,
     `| Tipo | ${call.type || "—"} |`,
-    `| Sentimiento | ${report.sentiment || "—"} |`,
-    `| Calificación del agente | ${report.rating ?? "—"}/5 |`,
-    `| Satisfacción del cliente | ${report.satisfaction ?? "—"}/10 |`,
+    `| Sentimiento | ${describeSentiment(report.sentiment).label} |`,
+    `| Calificación del agente | ${formatScore(report.rating, 5)} |`,
+    `| Satisfacción del cliente | ${formatScore(report.satisfaction, 10)} |`,
     "",
     section("Resumen", report.summary),
     section("Retroalimentación", report.feedback),

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { signOut } from "next-auth/react";
+import { signOutAndClear } from "@/app/utils/signOutAndClear";
 
 export function ProfileActions() {
   return (
@@ -45,7 +45,7 @@ export function ProfileActions() {
         </Link>
         <div className="border-t border-gray-200 pt-3">
           <button
-            onClick={() => signOut({ callbackUrl: "/" })}
+            onClick={() => void signOutAndClear("/")}
             className="flex w-full items-center rounded-lg border border-red-200 bg-white px-4 py-3 text-red-600 transition hover:bg-red-50"
           >
             <svg

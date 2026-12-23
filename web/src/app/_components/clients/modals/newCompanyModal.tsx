@@ -5,6 +5,7 @@ import Field from "../forms/field";
 import Modal from "./modal";
 import { useState } from "react";
 import { companySchema } from "@/app/utils/schemas/companySchemas";
+import { todayAsDay } from "@/app/utils/dates";
 import toast from "react-hot-toast";
 import { defaultCompany } from "@/app/utils/types/companyInput";
 import type { CompanyInput } from "@/app/utils/types/companyInput";
@@ -41,8 +42,9 @@ const NewCompanyModal = ({
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (createCompany.isPending) return;
     try {
-      input.client_since = new Date();
+      input.client_since = todayAsDay();
       const parsedInput = companySchema.parse(input);
       await createCompany.mutateAsync(parsedInput);
 
@@ -94,6 +96,8 @@ const NewCompanyModal = ({
         />
         <div className="flex flex-row gap-4 pt-8">
           <button
+            // A button in a form submits it unless told otherwise.
+            type="button"
             onClick={onClose}
             className="w-full flex-1 rounded bg-bg-dark px-3 py-1 text-text transition-colors hover:bg-bg-extradark"
           >
@@ -102,9 +106,11 @@ const NewCompanyModal = ({
           <button
             id="save-company-btn"
             type="submit"
-            className="flex-1 rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600"
+            // Disabled while in flight, so a double click creates one.
+            disabled={createCompany.isPending}
+            className="flex-1 rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Guardar
+            {createCompany.isPending ? "Guardando…" : "Guardar"}
           </button>
         </div>
       </form>

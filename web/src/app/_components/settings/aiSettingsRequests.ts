@@ -173,6 +173,8 @@ export function testProvider(settings: AppSettings, info: ProviderInfo | null) {
     // included: a window the loaded model cannot serve is exactly the kind of
     // thing this button exists to catch before an upload does.
     context_window: contextWindowFor(settings, info),
+    // The answer shares that window, so the pair is what has to fit.
+    max_tokens: settings.max_tokens,
   });
 }
 

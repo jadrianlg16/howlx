@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import type { Session } from "next-auth";
 import Image from "next/image";
-import { signOut } from "next-auth/react";
+import { signOutAndClear } from "@/app/utils/signOutAndClear";
 import { useRouter } from "next/navigation";
 import { getUserRole } from "@/app/utils/services/userService";
 import type { UserRoleData } from "@/app/utils/services/userService";
@@ -263,7 +263,7 @@ const NavDropdown = ({
           ></div>
 
           <button
-            onClick={() => signOut({ callbackUrl: "/auth?mode=login" })}
+            onClick={() => void signOutAndClear("/auth?mode=login")}
             className={getMenuButtonClasses(true)}
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-red-400 to-red-600">
@@ -281,7 +281,7 @@ const NavDropdown = ({
                 />
               </svg>
             </div>
-            <span className="font-medium">Sign Out</span>
+            <span className="font-medium">Cerrar sesión</span>
           </button>
         </div>
       </div>

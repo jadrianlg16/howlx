@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ResizablePanel } from "@/app/_components/main/panels/resizablePanel";
 import { CallSideBar } from "@/app/_components/main/panels/callSidebar";
 import { AiAssistant } from "@/app/_components/main/panels/aiAssistant";
@@ -8,15 +8,33 @@ import { EmptyState } from "@/app/_components/main/emptyState";
 import { ReportDisplay } from "@/app/_components/main/panels/reportDisplay";
 import { UploadModal } from "@/app/_components/main/uploadModal";
 import type { FileData } from "@/app/utils/types/main";
+import { addFile } from "@/app/utils/workspaceFiles";
 import RestrictedAccess from "@/app/_components/auth/restrictedAccess";
 import { useSession } from "next-auth/react";
 import { RecordModal } from "@/app/_components/main/recordModal";
 import NewCallModal from "@/app/_components/main/newCallModal";
 import toast from "react-hot-toast";
-import { ANALYSIS_STAGES } from "@/app/_components/main/analysisProgress";
+import { AnalysisJobList } from "@/app/_components/main/analysisJobList";
+import { useAnalysisJobs } from "@/app/_components/main/useAnalysisJobs";
 import { api } from "@/trpc/react";
 
 export default function MainPage() {
+  const { data: session, status } = useSession();
+
+  // A hard load starts here: denying access before the session has arrived
+  // would flash the wrong screen at everyone.
+  if (status === "loading") {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-gray-500">
+        Cargando…
+      </div>
+    );
+  }
+  if (!session?.user) return <RestrictedAccess />;
+  return <Workspace />;
+}
+
+function Workspace() {
   const MAX_STORED_FILES = 10; // Set maximum number of files to store
 
   // Initialize state from sessionStorage if available
@@ -43,7 +61,12 @@ export default function MainPage() {
     if (typeof window !== "undefined" && files.length > 0) {
       // Only keep the most recent files
       const recentFiles = files.slice(-MAX_STORED_FILES);
-      sessionStorage.setItem("howlx-files", JSON.stringify(recentFiles));
+      try {
+        sessionStorage.setItem("howlx-files", JSON.stringify(recentFiles));
+      } catch {
+        // Ten long transcripts can outgrow the browser's quota. They stay open
+        // in this page; they just will not survive a reload.
+      }
 
       // If selectedFileIndex is out of bounds after trimming, adjust it
       if (
@@ -68,9 +91,6 @@ export default function MainPage() {
   const [showRecordModal, setShowRecordModal] = useState(false);
   const [showNewCallModal, setShowNewCallModal] = useState(false);
 
-  // Declared with the other hooks, above the RestrictedAccess early return.
-  // Sitting below it made them conditional, which React forbids: the hook
-  // order would differ between a signed-out and a signed-in render.
   /**
    * Which pane the phone is showing.
    *
@@ -88,8 +108,64 @@ export default function MainPage() {
   const [loadingSavedCallId, setLoadingSavedCallId] = useState<number | null>(
     null,
   );
-  /** Which step the running analysis reported last, for the modals. */
-  const [analysisStage, setAnalysisStage] = useState<string | null>(null);
+
+  // Read by callbacks that can run more than once between two renders.
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const selectedIndexRef = useRef(selectedFileIndex);
+  selectedIndexRef.current = selectedFileIndex;
+
+  /** Open a call in the workspace; the selection only moves if *select*. */
+  const place = (file: FileData, select: boolean) => {
+    const current = selectedIndexRef.current;
+    const wanted = select
+      ? file.id
+      : current === null
+        ? undefined
+        : filesRef.current[current]?.id;
+    const next = addFile(filesRef.current, file, MAX_STORED_FILES);
+    const index = next.findIndex((entry) => entry.id === wanted);
+
+    filesRef.current = next;
+    selectedIndexRef.current = index === -1 ? null : index;
+    setFiles(next);
+    setSelectedFileIndex(selectedIndexRef.current);
+    if (select) setMobilePane("report");
+  };
+
+  /** The analysis the open dialog is showing. The rest are listed above the report. */
+  const [dialogJobKey, setDialogJobKey] = useState<string | null>(null);
+  const dialogJobKeyRef = useRef<string | null>(null);
+  const showInDialog = (key: string | null) => {
+    dialogJobKeyRef.current = key;
+    setDialogJobKey(key);
+  };
+
+  const { jobs, analyze, retry, dismiss } = useAnalysisJobs({
+    onCompleted: (result, key) => {
+      // Shown at once if the person is waiting for it. Otherwise it only joins
+      // the list: they may be halfway through a note on another call.
+      const waiting =
+        dialogJobKeyRef.current === key || selectedIndexRef.current === null;
+      place(result, waiting);
+      toast.success(
+        waiting
+          ? `«${result.name}» ya está analizada`
+          : `«${result.name}» ya está analizada. La encuentras en el historial.`,
+      );
+    },
+    onSettled: (key) => {
+      // Only the dialog that started it: another one may be open by now.
+      if (dialogJobKeyRef.current !== key) return;
+      // On a phone the result, or the failure, is on this pane.
+      setMobilePane("report");
+      showInDialog(null);
+      setShowUploadModal(false);
+      setShowRecordModal(false);
+    },
+  });
+  const dialogStage = jobs.find((job) => job.key === dialogJobKey)?.stage;
+  const startFromDialog = (file: File) => showInDialog(analyze(file));
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(253);
   const [rightPanelWidth, setRightPanelWidth] = useState(300);
@@ -97,121 +173,16 @@ export default function MainPage() {
   const handleUploadModalOpen = () => setShowUploadModal(true);
   const handleRecordModalOpen = () => setShowRecordModal(true);
   const handleNewCallModalOpen = () => setShowNewCallModal(true);
-  const closeUploadModal = () => setShowUploadModal(false);
-  const closeRecordingModal = () => setShowRecordModal(false);
-  const closeNewCallModal = () => setShowNewCallModal(false);
-
-  const { data: session } = useSession();
-  if (!session?.user) {
-    return <RestrictedAccess />;
-  }
-
-  /**
-   * Actually performs the POST to the backend.
-   */
-  /** How long to keep polling before deciding the job is not coming back. */
-  const ANALYSIS_TIMEOUT_MS = 15 * 60 * 1000;
-  const POLL_INTERVAL_MS = 1500;
-
-  const readDetail = async (response: Response) =>
-    response
-      .json()
-      .then(
-        (body: { detail?: string; error?: string }) =>
-          body?.detail ?? body?.error,
-      )
-      .catch(() => null);
-
-  const completeUpload = async (file: File) => {
-    try {
-      setAnalysisStage(ANALYSIS_STAGES[0]);
-
-      const formData = new FormData();
-      formData.append("file", file);
-
-      // Start-and-poll rather than one long request. The analysis takes
-      // minutes; holding a connection open for it meant the browser had
-      // nothing to show but an indeterminate bar, and no way to distinguish a
-      // slow model from a dead one.
-      const started = await fetch("/api/analyze/start", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!started.ok) {
-        const detail = await readDetail(started);
-        throw new Error(
-          detail ?? `Error ${started.status} ${started.statusText}`,
-        );
-      }
-
-      const { request_id: requestId } = (await started.json()) as {
-        request_id: string;
-      };
-
-      const deadline = Date.now() + ANALYSIS_TIMEOUT_MS;
-      let data: FileData | null = null;
-
-      while (data === null) {
-        if (Date.now() > deadline) {
-          throw new Error(
-            "El análisis está tardando demasiado. Vuelve a intentarlo o revisa el estado del servicio.",
-          );
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-
-        const poll = await fetch(`/api/analyze/status/${requestId}`, {
-          cache: "no-store",
-        });
-        if (!poll.ok) {
-          const detail = await readDetail(poll);
-          throw new Error(
-            detail ?? `Error ${poll.status} consultando el análisis`,
-          );
-        }
-
-        const status = (await poll.json()) as {
-          status: string;
-          stage: string | null;
-          result: FileData | null;
-          error: string | null;
-        };
-
-        setAnalysisStage(status.stage);
-
-        if (status.status === "failed") {
-          throw new Error(status.error ?? "El análisis falló");
-        }
-        if (status.status === "completed" && status.result) {
-          data = status.result;
-        }
-      }
-
-      // Insert the newly returned FileData, keeping only the most recent MAX_STORED_FILES
-      setFiles((prev) => {
-        const updated = [...prev, data];
-        const trimmed =
-          updated.length > MAX_STORED_FILES
-            ? updated.slice(-MAX_STORED_FILES)
-            : updated;
-
-        // Automatically select the newly added file
-        setSelectedFileIndex(trimmed.length - 1);
-        return trimmed;
-      });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      console.error("Error uploading file:", error);
-      toast.error(`No se pudo analizar la llamada: ${detail}`, {
-        duration: 8000,
-      });
-    } finally {
-      setAnalysisStage(null);
-      closeUploadModal(); // Hide the modal even if there's an error
-      closeRecordingModal();
-    }
+  // Closing the dialog does not stop the analysis; it moves to the list.
+  const closeUploadModal = () => {
+    showInDialog(null);
+    setShowUploadModal(false);
   };
+  const closeRecordingModal = () => {
+    showInDialog(null);
+    setShowRecordModal(false);
+  };
+  const closeNewCallModal = () => setShowNewCallModal(false);
 
   // Retrieve the currently displayed report or transcript
   const getDisplayedReport = () => {
@@ -223,6 +194,35 @@ export default function MainPage() {
     if (selectedFileIndex === null || !files.length) return [];
     return files[selectedFileIndex]?.transcript ?? [];
   };
+
+  /** Remember which row a call was filed as, so it is not filed twice. */
+  const markSaved = (fileId: string, callId: number) => {
+    setFiles((prev) =>
+      prev.map((file) =>
+        file.id === fileId ? { ...file, savedCallId: callId } : file,
+      ),
+    );
+    void utils.calls.getRecentForWorkspace.invalidate();
+  };
+
+  const selectFile = (index: number) => {
+    setSelectedFileIndex(index);
+    setMobilePane("report");
+  };
+
+  // `/main?call=12` opens a saved call: how the logs link to one.
+  const linkedCallOpened = useRef(false);
+  useEffect(() => {
+    if (linkedCallOpened.current) return;
+    linkedCallOpened.current = true;
+    const id = /^\d{1,9}$/.exec(
+      new URLSearchParams(window.location.search).get("call") ?? "",
+    )?.[0];
+    if (!id) return;
+    // Off the address bar, so a reload stays on whatever is open by then.
+    window.history.replaceState(null, "", window.location.pathname);
+    void handleOpenSavedCall(Number(id));
+  });
 
   const updateFileName = (index: number, newName: string) => {
     setFiles((prevFiles) => {
@@ -251,9 +251,11 @@ export default function MainPage() {
    * could only ever be seen once, before the tab was closed.
    */
   const handleOpenSavedCall = async (callId: number) => {
-    const existing = files.findIndex((f) => f.id === `saved-${callId}`);
+    const existing = files.findIndex(
+      (f) => f.id === `saved-${callId}` || f.savedCallId === callId,
+    );
     if (existing !== -1) {
-      setSelectedFileIndex(existing);
+      selectFile(existing);
       return;
     }
 
@@ -261,15 +263,7 @@ export default function MainPage() {
       setLoadingSavedCallId(callId);
       const file = await utils.calls.getWorkspaceFile.fetch(callId);
 
-      setFiles((prev) => {
-        const updated = [...prev, file as unknown as FileData];
-        const trimmed =
-          updated.length > MAX_STORED_FILES
-            ? updated.slice(-MAX_STORED_FILES)
-            : updated;
-        setSelectedFileIndex(trimmed.length - 1);
-        return trimmed;
-      });
+      place(file as unknown as FileData, true);
     } catch (error) {
       toast.error(
         `No se pudo abrir la llamada: ${error instanceof Error ? error.message : String(error)}`,
@@ -285,27 +279,15 @@ export default function MainPage() {
   };
 
   const updateMessagesForFile = (
-    fileIndex: number,
+    fileId: string,
     newMessages: { role: "user" | "assistant"; text: string }[],
   ) => {
-    setFiles((prev) => {
-      const updated = [...prev];
-
-      // Guard against a index pointing at nothing. This used to test
-      // `typeof id !== "number"`, which bailed on every call: the id is the
-      // uuid hex string POST /upload returns, and never was a number — so
-      // assistant messages were silently discarded on every panel drag,
-      // modal open and call switch.
-      if (typeof updated[fileIndex]?.id !== "string") return prev;
-
-      const file: FileData = {
-        ...updated[fileIndex],
-        messages: newMessages,
-      };
-
-      updated[fileIndex] = file;
-      return updated;
-    });
+    // By id, not position: the answer can arrive after the list has changed.
+    setFiles((prev) =>
+      prev.map((file) =>
+        file.id === fileId ? { ...file, messages: newMessages } : file,
+      ),
+    );
   };
 
   return (
@@ -348,13 +330,13 @@ export default function MainPage() {
         <CallSideBar
           files={files}
           selectedFileIndex={selectedFileIndex}
-          onSelectFile={setSelectedFileIndex}
+          onSelectFile={selectFile}
           onAddNewFile={handleNewCallModalOpen}
           onOpenSavedCall={(id) => void handleOpenSavedCall(id)}
           openSavedCallId={
             selectedFileIndex !== null &&
             files[selectedFileIndex]?.id.startsWith("saved-")
-              ? Number(files[selectedFileIndex]!.id.slice("saved-".length))
+              ? Number(files[selectedFileIndex].id.slice("saved-".length))
               : null
           }
           loadingSavedCallId={loadingSavedCallId}
@@ -365,8 +347,19 @@ export default function MainPage() {
       <main
         className={`${mobilePane === "report" ? "flex-1" : "hidden"} min-h-0 overflow-y-auto md:block md:flex-1`}
       >
+        <AnalysisJobList
+          jobs={jobs.filter((job) => job.key !== dialogJobKey)}
+          onRetry={retry}
+          onDismiss={dismiss}
+        />
         {selectedFileIndex !== null && files.length > 0 ? (
           <ReportDisplay
+            // One instance per call: the client, the tab and the notes of one
+            // call must never carry over to the next.
+            key={files[selectedFileIndex]?.id}
+            onSaved={(callId) =>
+              markSaved(files[selectedFileIndex]!.id, callId)
+            }
             report={getDisplayedReport()!}
             transcript={getDisplayedTranscript()}
             title={files[selectedFileIndex]?.name ?? ""}
@@ -393,6 +386,8 @@ export default function MainPage() {
         className={`${mobilePane === "assistant" ? "flex-1" : "hidden"} md:block md:flex-none`}
       >
         <AiAssistant
+          // One conversation per call, including an answer still on its way.
+          key={selectedFileIndex === null ? "" : files[selectedFileIndex]?.id}
           selectedFileId={
             selectedFileIndex !== null
               ? (files[selectedFileIndex]?.id ?? null)
@@ -400,9 +395,7 @@ export default function MainPage() {
           }
           files={files}
           initialMessages={getMessagesForSelectedFile()}
-          onUpdateMessages={(messages) =>
-            updateMessagesForFile(selectedFileIndex!, messages)
-          }
+          onUpdateMessages={updateMessagesForFile}
         />
       </ResizablePanel>
 
@@ -410,15 +403,15 @@ export default function MainPage() {
       {showUploadModal && (
         <UploadModal
           onClose={closeUploadModal}
-          onUpload={completeUpload}
-          stage={analysisStage}
+          onUpload={startFromDialog}
+          stage={dialogStage}
         />
       )}
       {showRecordModal && (
         <RecordModal
           onClose={closeRecordingModal}
-          onUpload={completeUpload}
-          stage={analysisStage}
+          onUpload={startFromDialog}
+          stage={dialogStage}
         />
       )}
       {showNewCallModal && (

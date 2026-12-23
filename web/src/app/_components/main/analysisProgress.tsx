@@ -70,7 +70,7 @@ export const AnalysisProgress: React.FC<Props> = ({ stage }) => {
       </div>
 
       <p className="mt-3 text-xs text-gray-400">
-        Puedes dejar esta pantalla abierta; el análisis continúa en el servidor.
+        Puedes cerrar esta ventana o cambiar de pantalla: el análisis continúa.
       </p>
     </div>
   );

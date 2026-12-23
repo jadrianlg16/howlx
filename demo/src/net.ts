@@ -3,7 +3,8 @@
  *
  * The workspace talks to three HTTP endpoints that tRPC does not cover:
  * `POST /api/analyze/start` and `GET /api/analyze/status/:id` for an upload,
- * and `POST /backend/chat` for the assistant. They are answered here, from
+ * and `POST /backend/chat` (or `/api/calls/:id/chat`, for a saved call) for the
+ * assistant. They are answered here, from
  * fixtures, with the same JSON the running services return — so the real
  * polling loop, the real stage bar and the real chat submit path all execute
  * exactly as they do in production. Nothing is re-implemented in the UI.
@@ -92,7 +93,7 @@ export function installDemoNetwork() {
       });
     }
 
-    if (path === "/backend/chat") {
+    if (path === "/backend/chat" || /^\/api\/calls\/\d+\/chat$/.test(path)) {
       const body = JSON.parse(String(init?.body ?? "{}")) as {
         messages?: { role: string; content: string }[];
       };

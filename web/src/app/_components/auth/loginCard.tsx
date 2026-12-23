@@ -72,7 +72,7 @@ const LoginCard = () => {
       data-testid="login-card"
       className="flex w-full max-w-md flex-col rounded-lg bg-white p-6 sm:p-10"
     >
-      <h1 className="pb-8 text-center text-2xl font-normal">Login</h1>
+      <h1 className="pb-8 text-center text-2xl font-normal">Iniciar sesión</h1>
 
       <form
         onSubmit={handleLogin}
@@ -94,7 +94,7 @@ const LoginCard = () => {
             testId="login-password"
             type="password"
             name="password"
-            label="Password"
+            label="Contraseña"
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -105,7 +105,7 @@ const LoginCard = () => {
           {/* Disabled while in flight: the handler was re-entrant, so a double
               click fired two sign-in requests. */}
           <Button
-            label={submitting ? "Entrando…" : "Login"}
+            label={submitting ? "Entrando…" : "Iniciar sesión"}
             xl
             type="submit"
             disabled={submitting}

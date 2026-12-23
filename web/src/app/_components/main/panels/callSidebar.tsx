@@ -4,6 +4,7 @@ import React from "react";
 import type { FileData } from "@/app/utils/types/main";
 import { api } from "@/trpc/react";
 import { formatCallDate } from "@/app/utils/dates";
+import { isSaved } from "@/app/utils/workspaceFiles";
 
 interface Props {
   files: FileData[];
@@ -63,20 +64,28 @@ export const CallSideBar: React.FC<Props> = ({
           <>
             <div className="px-4 py-2 text-xs text-gray-500">Esta sesión</div>
             {files.map((file, index) => (
-              <div
+              <button
+                type="button"
                 key={file.id}
                 onClick={() => onSelectFile(index)}
-                className={`cursor-pointer border-b border-gray-100 px-4 py-3 hover:bg-purple-50 ${
+                className={`block w-full border-b border-gray-100 px-4 py-3 text-left hover:bg-purple-50 ${
                   selectedFileIndex === index && openSavedCallId === null
                     ? "bg-purple-100"
                     : ""
                 }`}
               >
-                <div className="text-sm font-medium">{file.name}</div>
+                <div className="break-words text-sm font-medium">
+                  {file.name}
+                </div>
                 <div className="text-xs text-gray-500">
                   {file.type || "Sin categoría"}
+                  {!isSaved(file) && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">
+                      Sin guardar
+                    </span>
+                  )}
                 </div>
-              </div>
+              </button>
             ))}
           </>
         )}
@@ -85,10 +94,11 @@ export const CallSideBar: React.FC<Props> = ({
           <>
             <div className="px-4 py-2 text-xs text-gray-500">Guardadas</div>
             {savedCalls?.map((call) => (
-              <div
+              <button
+                type="button"
                 key={call.id}
                 onClick={() => onOpenSavedCall(call.id)}
-                className={`cursor-pointer border-b border-gray-100 px-4 py-3 hover:bg-purple-50 ${
+                className={`block w-full border-b border-gray-100 px-4 py-3 text-left hover:bg-purple-50 ${
                   openSavedCallId === call.id ? "bg-purple-100" : ""
                 }`}
               >
@@ -103,7 +113,7 @@ export const CallSideBar: React.FC<Props> = ({
                 <div className="text-xs text-gray-500">
                   {formatCallDate(call.date)} · {call.type || "Sin categoría"}
                 </div>
-              </div>
+              </button>
             ))}
           </>
         )}

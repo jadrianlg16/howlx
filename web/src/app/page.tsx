@@ -4,7 +4,7 @@ export default function Home() {
   return (
     <>
       <LandingSection />
-      <div className="min-h-screen bg-bg-dark p-20">
+      <div className="min-h-screen bg-bg-dark px-4 py-12 md:p-20">
         <h1 className="text-3xl font-bold">
           Mejorando el <span className="text-primary">servicio al cliente</span>
         </h1>

@@ -49,6 +49,13 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
   errorFormatter({ shape, error }) {
     return {
       ...shape,
+      // A ZodError's own message is its issue list as JSON, and the forms show
+      // `error.message` as it comes. The schemas word each issue for the
+      // person filling the form in ("Correo inválido"), so send those.
+      message:
+        error.cause instanceof ZodError
+          ? error.cause.issues.map((issue) => issue.message).join(". ")
+          : shape.message,
       data: {
         ...shape.data,
         zodError:

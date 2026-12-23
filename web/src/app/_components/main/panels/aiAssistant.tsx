@@ -13,8 +13,11 @@ interface Props {
   selectedFileId: string | null;
   files: FileData[];
   initialMessages: Message[];
-  onUpdateMessages: (messages: Message[]) => void;
+  onUpdateMessages: (fileId: string, messages: Message[]) => void;
 }
+
+/** A failure whose message is written for the person asking. */
+class AssistantError extends Error {}
 
 export const AiAssistant: React.FC<Props> = ({
   selectedFileId,
@@ -39,58 +42,83 @@ export const AiAssistant: React.FC<Props> = ({
   }, [input]);
 
   const handleSubmit = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || loading || !selectedFile) return;
+    const fileId = selectedFile.id;
 
     const newMessages: Message[] = [...messages, { role: "user", text: input }];
     setMessages(newMessages);
-    onUpdateMessages(newMessages);
+    onUpdateMessages(fileId, newMessages);
     setInput("");
     setLoading(true);
 
     try {
-      if (!selectedFile) throw new Error("No hay una llamada seleccionada");
+      const conversation = newMessages.map((m) => ({
+        role: m.role,
+        content: m.text,
+      }));
 
-      // POST /backend/chat, not the old OpenRouter route. The API grounds the
-      // answer server-side on the cached report and transcript for this call,
-      // and goes through the configured provider — so switching provider in AI
-      // settings now actually changes what answers here, which the previous
-      // Gemini-only path ignored.
-      const response = await fetch("/backend/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          transcript_id: selectedFile.id,
-          messages: newMessages.map((m) => ({ role: m.role, content: m.text })),
-        }),
-      });
+      // Either way the answer is grounded server-side on this call's report
+      // and transcript, through the configured provider. A fresh analysis is
+      // looked up in the API's cache by its unguessable id. A call opened from
+      // the database is read from there, by a route that first checks the
+      // caller may see it.
+      const savedId = /^saved-(\d+)$/.exec(selectedFile.id)?.[1];
+      const response = await fetch(
+        savedId ? `/api/calls/${savedId}/chat` : "/backend/chat",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            savedId
+              ? { messages: conversation }
+              : { transcript_id: selectedFile.id, messages: conversation },
+          ),
+        },
+      );
 
       if (!response.ok) {
-        throw new Error(`El asistente respondió ${response.status}`);
+        // 403 carries a reason the person can act on: the account is not
+        // activated, or the call belongs to somebody else's team.
+        const { detail } = (await response.json().catch(() => ({}))) as {
+          detail?: unknown;
+        };
+        throw new AssistantError(
+          response.status === 403 && typeof detail === "string"
+            ? detail
+            : "El modelo no respondió. Inténtalo de nuevo; si sigue fallando, un administrador puede revisar la configuración de IA.",
+        );
       }
 
       const { assistant_message: reply } = (await response.json()) as {
         assistant_message?: string;
       };
 
-      if (!reply || reply.trim() === "") throw new Error("Respuesta vacía");
+      if (!reply?.trim()) {
+        throw new AssistantError(
+          "El modelo respondió vacío. Inténtalo de nuevo.",
+        );
+      }
 
       const updatedMessages: Message[] = [
         ...newMessages,
         { role: "assistant", text: reply },
       ];
       setMessages(updatedMessages);
-      onUpdateMessages(updatedMessages);
+      onUpdateMessages(fileId, updatedMessages);
     } catch (err) {
-      console.error("🧨 Error al procesar respuesta:", err);
+      console.error("The assistant did not answer:", err);
       const fallback: Message[] = [
         ...newMessages,
         {
           role: "assistant",
-          text: "Ocurrió un error al consultar la IA 😓",
+          text:
+            err instanceof AssistantError
+              ? err.message
+              : "No se pudo consultar al asistente. Revisa tu conexión e inténtalo de nuevo.",
         },
       ];
       setMessages(fallback);
-      onUpdateMessages(fallback);
+      onUpdateMessages(fileId, fallback);
     } finally {
       setLoading(false);
     }
@@ -101,10 +129,6 @@ export const AiAssistant: React.FC<Props> = ({
     // page that embeds this one (the demo in a portfolio).
     scrollToEnd(bottomRef.current);
   }, [messages, loading]);
-
-  useEffect(() => {
-    setMessages(initialMessages);
-  }, [initialMessages]);
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-white">
@@ -151,13 +175,19 @@ export const AiAssistant: React.FC<Props> = ({
                 void handleSubmit();
               }
             }}
-            placeholder="Pregúntame algo..."
+            placeholder={
+              selectedFile ? "Pregúntame algo..." : "Abre una llamada primero"
+            }
+            aria-label="Pregunta sobre la llamada"
+            disabled={!selectedFile}
             className="max-h-[100px] min-h-[38px] w-full resize-none overflow-y-auto rounded-md border border-gray-300 p-2 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
             rows={1}
           />
           <button
-            onClick={handleSubmit}
-            className="absolute bottom-2 right-2 flex items-center justify-center text-purple-500"
+            onClick={() => void handleSubmit()}
+            aria-label="Enviar"
+            disabled={!selectedFile || loading || !input.trim()}
+            className="absolute bottom-2 right-2 flex items-center justify-center text-purple-500 disabled:text-gray-300"
           >
             <ChevronUp className="h-5 w-5" />
           </button>

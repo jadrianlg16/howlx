@@ -68,13 +68,41 @@ function localDate(year: number, month: number, day: number): Date | null {
   return date;
 }
 
-/** Localised date for display, or a dash when the value can't be trusted. */
+/**
+ * Localised date for display, or a dash when the value can't be trusted.
+ *
+ * *format* is for the screens that spell the month out; without it the date
+ * follows the reader's locale.
+ */
 export function formatCallDate(
   raw: string | Date | null | undefined,
   fallback = "—",
+  format: Intl.DateTimeFormatOptions & { locale?: string } = {},
 ): string {
+  const { locale, ...options } = format;
   const parsed = parseCallDate(raw);
-  return parsed ? parsed.toLocaleDateString() : fallback;
+  return parsed ? parsed.toLocaleDateString(locale, options) : fallback;
+}
+
+/**
+ * The calendar day of a DATE column, as `YYYY-MM-DD`.
+ *
+ * Prisma hands a DATE over as UTC midnight, so its day is the UTC one.
+ * Formatting that Date directly shows the day before anywhere west of
+ * Greenwich; `formatCallDate` on this string does not.
+ */
+export function dayOf(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Today, as a DATE column takes it: UTC midnight of the reader's own day.
+ *
+ * `new Date()` is stored as its UTC day, which in Mexico is already tomorrow
+ * from six in the evening.
+ */
+export function todayAsDay(now = new Date()): Date {
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 }
 
 /**

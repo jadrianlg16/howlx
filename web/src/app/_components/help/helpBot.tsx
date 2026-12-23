@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { HelpCircle, X, Send, ArrowRight, BookOpen } from "lucide-react";
 import { Markdown } from "@/app/_components/markdown";
@@ -52,6 +52,7 @@ const STARTERS = [
 export default function HelpBot() {
   const { data: session } = useSession();
   const router = useRouter();
+  const pathname = usePathname();
 
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
@@ -144,13 +145,17 @@ export default function HelpBot() {
     router.push(route);
   };
 
+  // The workspace ends in the assistant's input, whose send button sits in this
+  // very corner.
+  const raised = pathname === "/main";
+
   return (
     <>
       {/* Launcher. Bottom-right, above everything, out of the way of content. */}
       <button
         onClick={() => setOpen((value) => !value)}
         aria-label={open ? "Cerrar la ayuda" : "Abrir la ayuda"}
-        className="fixed bottom-4 right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-transform hover:bg-purple-600 active:scale-95"
+        className={`fixed right-4 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-transform hover:bg-purple-600 active:scale-95 ${raised ? "bottom-20" : "bottom-4"}`}
       >
         {open ? <X size={20} /> : <HelpCircle size={22} />}
       </button>
@@ -158,7 +163,9 @@ export default function HelpBot() {
       {open && (
         // Full width on a phone, a panel on a desktop. The primary device is
         // the phone, so the narrow case is the default and md widens it.
-        <div className="fixed inset-x-2 bottom-20 z-[59] flex max-h-[70vh] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl md:inset-x-auto md:right-4 md:w-[26rem]">
+        <div
+          className={`fixed inset-x-2 z-[59] flex max-h-[70vh] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl md:inset-x-auto md:right-4 md:w-[26rem] ${raised ? "bottom-36" : "bottom-20"}`}
+        >
           <header className="flex shrink-0 items-center gap-2 border-b border-gray-100 px-4 py-3">
             <BookOpen size={16} className="text-primary" />
             <span className="text-sm font-semibold text-gray-800">

@@ -12,7 +12,11 @@ import {
   Clock,
 } from "lucide-react";
 // `calls.duration` is in seconds.
-import { formatDurationFromSeconds } from "@/app/utils/dates";
+import {
+  dayOf,
+  formatCallDate,
+  formatDurationFromSeconds,
+} from "@/app/utils/dates";
 import type { ClientInsight } from "@/app/utils/types/ClientInsight";
 
 /**
@@ -67,15 +71,15 @@ export default function EnhancedClientInsight({
     }
   };
 
-  // Format the date
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("es-ES", {
+  // `calls.date` is a day with no time, so it is shown as that day in every
+  // timezone.
+  const formatDate = (date: Date) =>
+    formatCallDate(dayOf(date), undefined, {
+      locale: "es-ES",
       year: "numeric",
       month: "long",
       day: "numeric",
     });
-  };
 
   // Get rating color
   const getRatingColor = (rating: number) => {
@@ -95,8 +99,7 @@ export default function EnhancedClientInsight({
             </h2>
             <span className="flex items-center gap-2 text-sm text-purple-100">
               <Calendar className="h-4 w-4" />
-              Último contacto:{" "}
-              {formatDate(clientInsight.lastContact.toISOString())}
+              Último contacto: {formatDate(clientInsight.lastContact)}
             </span>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/20">
@@ -239,7 +242,7 @@ export default function EnhancedClientInsight({
                     <div className="flex items-center gap-3 text-sm text-gray-500">
                       <span className="flex items-center gap-1">
                         <Calendar className="h-3 w-3" />
-                        {formatDate(report.date.toISOString())}
+                        {formatDate(report.date)}
                       </span>
                       <span className="flex items-center gap-1">
                         <Clock className="h-3 w-3" />
@@ -300,7 +303,7 @@ export default function EnhancedClientInsight({
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-purple-100 sm:gap-4 sm:text-sm">
                     <span className="flex items-center gap-1">
                       <Calendar className="h-3 w-3" />
-                      {formatDate(selectedReport.date.toISOString())}
+                      {formatDate(selectedReport.date)}
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="h-3 w-3" />

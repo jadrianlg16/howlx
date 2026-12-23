@@ -108,7 +108,7 @@ export async function GET(request: Request) {
       callDate: log.callDate
         ? new Date(log.callDate).toISOString().split("T")[0]
         : null,
-      clientCompany: log.clientCompany || "No Company",
+      clientCompany: log.clientCompany || "Sin empresa",
       // `calls.duration` is an integer count of SECONDS. Stringifying it
       // here is what let three screens print it raw as if it were minutes.
       time: Number(log.time) || 0,

@@ -1,7 +1,6 @@
 "use client";
 
-import { api } from "@/trpc/react";
-import { useEffect, useState } from "react";
+import { api, type RouterOutputs } from "@/trpc/react";
 import Spinner from "../spinner";
 import Field from "./forms/field";
 import toast from "react-hot-toast";
@@ -9,6 +8,8 @@ import { defaultCompany } from "@/app/utils/types/companyInput";
 import type { CompanyInput } from "@/app/utils/types/companyInput";
 import CompanyForms from "./forms/companyForms";
 import DoubleButtons from "./forms/DoubleButtons";
+import { dayOf, formatCallDate } from "@/app/utils/dates";
+import { useDraft } from "./useDraft";
 
 interface CompanyColumnProps {
   id: number;
@@ -16,11 +17,28 @@ interface CompanyColumnProps {
   setEditing: (editing: boolean) => void;
 }
 
+/** A saved company as the form's values. */
+const asInput = (
+  company: RouterOutputs["company"]["getById"] | undefined,
+): CompanyInput =>
+  company
+    ? {
+        name: company.name ?? "",
+        client_since: company.client_since,
+        address: {
+          country: company.address?.country ?? "",
+          state: company.address?.state ?? "",
+          city: company.address?.city ?? "",
+          street: company.address?.street ?? "",
+        },
+      }
+    : defaultCompany;
+
 const CompanyColumn = ({ id, editing, setEditing }: CompanyColumnProps) => {
   const { data: company, isLoading: loadingCompany } =
     api.company.getById.useQuery(id);
   const utils = api.useUtils();
-  const [input, setInput] = useState<CompanyInput>(defaultCompany);
+  const [input, setInput] = useDraft(id, editing, asInput(company));
 
   const handleNameFieldChange = (value: string) => {
     setInput((prev) => ({
@@ -64,21 +82,6 @@ const CompanyColumn = ({ id, editing, setEditing }: CompanyColumnProps) => {
     }
   };
 
-  useEffect(() => {
-    if (company) {
-      setInput({
-        name: company.name ?? "",
-        client_since: company.client_since,
-        address: {
-          country: company.address?.country ?? "",
-          state: company.address?.state ?? "",
-          city: company.address?.city ?? "",
-          street: company.address?.street ?? "",
-        },
-      });
-    }
-  }, [company]);
-
   const deleteCompany = api.company.deleteCompany.useMutation({
     onSuccess: async () => {
       toast.success(`Empresa ${company?.name} eliminada`);
@@ -102,7 +105,7 @@ const CompanyColumn = ({ id, editing, setEditing }: CompanyColumnProps) => {
 
   if (!company) {
     return (
-      <div className="h-screen w-full bg-bg px-20 pt-24">
+      <div className="h-screen w-full bg-bg px-4 pt-24 md:px-20">
         <div className="flex h-full items-center justify-center">
           <p className="text-lg">Selecciona una empresa</p>
         </div>
@@ -114,7 +117,7 @@ const CompanyColumn = ({ id, editing, setEditing }: CompanyColumnProps) => {
     <div className="flex w-full flex-col justify-center gap-2 px-10 pt-10">
       <div className="text-xl font-semibold">{company.name}</div>
       <div className="pb-6 text-text-light">
-        Cliente desde {company.client_since.toLocaleDateString()}
+        Cliente desde {formatCallDate(dayOf(company.client_since))}
       </div>
 
       <form

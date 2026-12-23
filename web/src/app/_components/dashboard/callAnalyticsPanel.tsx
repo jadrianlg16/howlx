@@ -229,11 +229,11 @@ export default function CallAnalyticsPanel() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex max-w-full flex-wrap gap-2 md:flex-nowrap">
           <select
             value={company}
             onChange={(e) => setCompany(e.target.value)}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+            className="max-w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
           >
             <option value={ALL_COMPANIES}>Todas las empresas</option>
             {companies.map((name) => (

@@ -76,7 +76,9 @@ export default function AI() {
     <div className="container mx-auto px-4 py-8">
       {/* Main content */}
       <div className="mb-6">
-        <h1 className="mb-8 text-center text-3xl font-bold">System Settings</h1>
+        <h1 className="mb-8 text-center text-3xl font-bold">
+          Configuración del sistema
+        </h1>
         <AIProviderSettings />
         <ScoringRubric />
       </div>

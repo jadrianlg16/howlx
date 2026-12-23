@@ -38,6 +38,7 @@ const ClientForms = ({
       />
       <Field
         data-cy="client-email"
+        type="email"
         label="Email *"
         value={input.email}
         required

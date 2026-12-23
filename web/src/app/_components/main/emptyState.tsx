@@ -44,7 +44,7 @@ export const EmptyState: React.FC<Props> = ({ onUpload, onRecord, close }) => {
             <LoadAction
               onClick={handleUpload}
               title="Analiza y transcribe tu archivo"
-              label="Arrastra o haz click para cargar"
+              label="Elige un archivo de audio o video"
               buttonLabel="Cargar archivo"
               icon={Upload}
             />

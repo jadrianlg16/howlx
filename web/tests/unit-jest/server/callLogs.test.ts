@@ -97,7 +97,7 @@ describe("GET /api/callLogs", () => {
     expect(rows[0]).toMatchObject({
       callDate: "2026-01-01",
       time: 60,
-      clientCompany: "No Company",
+      clientCompany: "Sin empresa",
     });
   });
 });

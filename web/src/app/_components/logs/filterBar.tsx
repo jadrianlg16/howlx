@@ -40,12 +40,12 @@ const FilterBar: React.FC<FilterBarProps> = ({
   onResetFilters,
 }) => {
   return (
-    <div className="flex space-x-2">
+    <div className="flex flex-wrap gap-2 md:flex-nowrap">
       {/* Sort By Dropdown */}
       <select
         value={sortBy}
         onChange={(e) => onSortChange(e.target.value as SortDirection)}
-        className="rounded border px-2 py-1"
+        className="max-w-full rounded border px-2 py-1 md:max-w-none"
       >
         <option value="newest">Más reciente</option>
         <option value="oldest">Más antiguo</option>
@@ -55,7 +55,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={selectedCompany}
         onChange={(e) => onCompanyChange(e.target.value)}
-        className="rounded border px-2 py-1"
+        className="max-w-full rounded border px-2 py-1 md:max-w-none"
       >
         <option value="">Todas las empresas</option>
         {filterOptions.companies.map((company) => (
@@ -69,7 +69,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={selectedCategory}
         onChange={(e) => onCategoryChange(e.target.value)}
-        className="rounded border px-2 py-1"
+        className="max-w-full rounded border px-2 py-1 md:max-w-none"
       >
         <option value="">Todas las categorías</option>
         {filterOptions.categories.map((category) => (
@@ -83,7 +83,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={selectedRating}
         onChange={(e) => onRatingChange(e.target.value)}
-        className="rounded border px-2 py-1"
+        className="max-w-full rounded border px-2 py-1 md:max-w-none"
       >
         <option value="">Todas las calificaciones</option>
         {filterOptions.ratings.map((rating) => (
@@ -97,7 +97,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       <select
         value={timeSort}
         onChange={(e) => onTimeSortChange(e.target.value as TimeSort)}
-        className="rounded border px-2 py-1"
+        className="max-w-full rounded border px-2 py-1 md:max-w-none"
       >
         <option value="none">Tiempo: Predeterminado</option>
         <option value="longer">Más largos primero</option>
@@ -105,7 +105,7 @@ const FilterBar: React.FC<FilterBarProps> = ({
       </select>
 
       {/* Search Input */}
-      <div className="relative flex-grow">
+      <div className="relative w-full flex-grow md:w-auto">
         <input
           type="text"
           placeholder="Buscar..."

@@ -45,8 +45,21 @@ interface RubricState {
   max_chars: number;
 }
 
+/** Read `detail` whether the API sent a string or FastAPI sent a field array. */
+async function readDetail(response: Response): Promise<string> {
+  const detail = await response
+    .json()
+    .then((body: { detail?: unknown }) => body?.detail)
+    .catch(() => null);
+  if (typeof detail === "string") return detail;
+  return detail ? JSON.stringify(detail) : `HTTP ${response.status}`;
+}
+
 export default function ScoringRubric() {
   const [state, setState] = useState<RubricState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  /** Why each version last failed validation, by version id. */
+  const [rejections, setRejections] = useState<Record<number, string>>({});
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,31 +67,24 @@ export default function ScoringRubric() {
 
   const load = useCallback(async () => {
     try {
+      setLoadError(null);
       const response = await fetch("/api/admin/rubric");
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) throw new Error(await readDetail(response));
       const data = (await response.json()) as RubricState;
       setState(data);
       setDraft((current) => current || data.active_body);
     } catch (error) {
-      toast.error(
-        `No se pudo cargar la rúbrica: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      const message = error instanceof Error ? error.message : String(error);
+      // Kept as well as announced: with nothing loaded yet there is no page
+      // behind the toast, only "Cargando…" for as long as anyone waits.
+      setLoadError(message);
+      toast.error(`No se pudo cargar la rúbrica: ${message}`);
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
-
-  /** Read `detail` whether the API sent a string or FastAPI sent a field array. */
-  const readDetail = async (response: Response): Promise<string> => {
-    const detail = await response
-      .json()
-      .then((body: { detail?: unknown }) => body?.detail)
-      .catch(() => null);
-    if (typeof detail === "string") return detail;
-    return detail ? JSON.stringify(detail) : `HTTP ${response.status}`;
-  };
 
   const post = async (path: string, payload?: unknown) => {
     const response = await fetch(`/api/admin${path}`, {
@@ -111,6 +117,7 @@ export default function ScoringRubric() {
 
   const validate = async (id: number) => {
     setBusy(`validate-${id}`);
+    setRejections(({ [id]: _previous, ...others }) => others);
     try {
       const result = (await post(`/rubric/${id}/validate`, {})) as {
         ok: boolean;
@@ -120,7 +127,12 @@ export default function ScoringRubric() {
         toast.success("La rúbrica produjo un reporte válido.");
       } else {
         // Not a toast alone: the reason is the whole point, and a toast
-        // disappears before it can be read or acted on.
+        // disappears before it can be read or acted on. It stays under the
+        // version it is about.
+        setRejections((current) => ({
+          ...current,
+          [id]: result.reason ?? "La API no indicó el motivo.",
+        }));
         toast.error("La rúbrica no pasó la validación.");
       }
       await load();
@@ -174,6 +186,23 @@ export default function ScoringRubric() {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   };
+
+  if (!state && loadError) {
+    return (
+      <div
+        role="alert"
+        className="mx-auto mt-8 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 md:p-6"
+      >
+        <span>No se pudo cargar la rúbrica: {loadError}</span>
+        <button
+          onClick={() => void load()}
+          className="rounded-lg border border-red-300 px-3 py-2 font-medium hover:bg-red-100"
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
 
   if (!state) {
     return <div className="p-6 text-gray-500">Cargando rúbrica…</div>;
@@ -347,6 +376,16 @@ export default function ScoringRubric() {
                   Cargar en el editor
                 </button>
               </div>
+
+              {rejections[version.id] && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800"
+                >
+                  <span className="font-medium">No pasó la validación:</span>{" "}
+                  {rejections[version.id]}
+                </p>
+              )}
 
               {/* The report the validation run produced. A green tick nobody
                   can inspect is not evidence; this is. */}

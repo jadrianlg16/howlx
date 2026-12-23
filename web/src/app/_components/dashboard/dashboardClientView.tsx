@@ -27,10 +27,7 @@ export default function DashboardClientView() {
     <div className="container mx-auto p-4">
       {isAdmin && (
         <>
-          <div
-            className="mx-auto mb-6 flex items-center justify-end gap-2 rounded-md bg-gray-100 p-1"
-            style={{ width: 500 }}
-          >
+          <div className="mx-auto mb-6 flex w-full max-w-[500px] items-center justify-end gap-2 rounded-md bg-gray-100 p-1">
             <ToggleButton
               id={1}
               selected={selectedView === 1}

@@ -76,7 +76,7 @@ const SignUpCard = () => {
         <div className="flex w-full flex-col gap-3">
           <FormField
             testId="signup-name"
-            label="Name"
+            label="Nombre"
             xl
             type="text"
             name="name"
@@ -96,7 +96,7 @@ const SignUpCard = () => {
           />
           <FormField
             testId="signup-password"
-            label="Password"
+            label="Contraseña"
             xl
             type="password"
             name="password"

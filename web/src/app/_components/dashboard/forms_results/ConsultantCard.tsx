@@ -6,7 +6,8 @@ interface ConsultantCardProps {
     firstname: string;
     lastname: string;
     email: string;
-    rating: number;
+    /** null when nobody has rated them yet. */
+    rating: number | null;
   };
   comments: {
     client: { firstname: string; lastname: string } | null;
@@ -37,7 +38,10 @@ export default function ConsultantCard({
         </h3>
         <p className="text-sm text-gray-600">{consultant.email}</p>
         <p className="mt-1 text-sm text-gray-700">
-          ⭐ {consultant.rating ?? "N/A"} / 5.0
+          ⭐{" "}
+          {consultant.rating === null
+            ? "Sin calificación"
+            : `${consultant.rating} / 5.0`}
         </p>
       </div>
 

@@ -20,12 +20,12 @@ const Pagination = ({
   return (
     <div className="pt-3">
       {length > 0 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2 md:flex-nowrap md:gap-0">
           <div className="text-sm text-gray-600">
             Mostrando {firstIndex + 1} - {Math.min(lastIndex, length)} de{" "}
             {length} registros
           </div>
-          <div className="flex space-x-1">
+          <div className="flex flex-wrap gap-1 md:flex-nowrap">
             <button
               onClick={() => paginate(1)}
               disabled={currentPage === 1}

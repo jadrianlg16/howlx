@@ -154,7 +154,7 @@ const TranscriptSection = ({
           })
         ) : (
           <p className="p-8 text-center text-gray-500">
-            No transcript available.
+            No hay transcripción disponible.
           </p>
         )}
       </div>

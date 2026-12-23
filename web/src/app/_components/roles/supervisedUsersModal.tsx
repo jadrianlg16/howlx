@@ -2,10 +2,16 @@
 import type { UserTableData } from "@/app/utils/types/roleManagementType";
 import React, { useState } from "react";
 
+/** Whether the supervisor's current team is known yet. */
+export type TeamStatus = "loading" | "ready" | "error";
+
 interface SupervisedUsersModalProps {
   supervisor: UserTableData;
   availableConsultants: UserTableData[];
   selectedConsultants: number[];
+  /** Nothing can be ticked or saved until this is "ready". */
+  teamStatus: TeamStatus;
+  onRetry: () => void;
   onSelect: (consultantId: number, isSelected: boolean) => void;
   onClose: () => void;
   onSave: () => void;
@@ -16,12 +22,15 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
   supervisor,
   availableConsultants,
   selectedConsultants,
+  teamStatus,
+  onRetry,
   onSelect,
   onClose,
   onSave,
   isSaving,
 }) => {
   const [searchTerm, setSearchTerm] = useState<string>("");
+  const ready = teamStatus === "ready";
 
   // Filter the available consultants by the search term
   const filteredConsultants = availableConsultants.filter(
@@ -76,6 +85,36 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
               {supervisor.firstName} {supervisor.lastName}
             </span>
           </p>
+
+          {teamStatus === "loading" && (
+            <p
+              className="mb-4 rounded-md bg-gray-50 p-3 text-sm text-gray-600"
+              role="status"
+              data-testid="team-loading"
+            >
+              Cargando el equipo actual…
+            </p>
+          )}
+          {teamStatus === "error" && (
+            <div
+              className="mb-4 flex items-center justify-between gap-3 rounded-md bg-red-50 p-3 text-sm text-red-700"
+              role="alert"
+              data-testid="team-error"
+            >
+              <span>
+                No se pudo cargar el equipo actual, así que no se puede guardar:
+                se perdería la asignación existente.
+              </span>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="shrink-0 rounded border border-red-300 px-3 py-1 font-medium hover:bg-red-100"
+                data-testid="team-retry-btn"
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
 
           {/* Search bar */}
           <div className="relative mb-4">
@@ -147,6 +186,9 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
                               e.target.checked,
                             )
                           }
+                          // A tick made before the team arrives would be
+                          // overwritten by it.
+                          disabled={!ready}
                           className="h-5 w-5"
                           data-testid={`consultant-checkbox-${consultant.consultantId}`}
                         />
@@ -182,8 +224,8 @@ const SupervisedUsersModal: React.FC<SupervisedUsersModalProps> = ({
           </button>
           <button
             onClick={onSave}
-            className="rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600"
-            disabled={isSaving}
+            className="rounded bg-purple-500 px-3 py-1 text-white transition-colors hover:bg-purple-600 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isSaving || !ready}
             data-testid="modal-save-btn"
           >
             {isSaving ? "Guardando..." : "Guardar"}

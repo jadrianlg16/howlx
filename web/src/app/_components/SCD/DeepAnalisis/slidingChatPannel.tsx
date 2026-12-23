@@ -12,6 +12,7 @@ import {
   Building,
   User,
 } from "lucide-react";
+import { formatCallDate } from "@/app/utils/dates";
 
 // Define a type for the call options received from the parent
 interface CallOption {
@@ -232,7 +233,7 @@ const SlidingChatPanel = ({
                 ) : (
                   <>
                     <Calendar className="h-4 w-4" />
-                    Latest Calls:
+                    Últimas llamadas:
                   </>
                 )}
               </h4>
@@ -261,7 +262,7 @@ const SlidingChatPanel = ({
                           </div>
                           <div className="flex items-center gap-2 text-xs">
                             <span className="text-gray-400">
-                              {new Date(call.callDate).toLocaleDateString()}
+                              {formatCallDate(call.callDate)}
                             </span>
                             <span className="text-gray-400">•</span>
                             <span className="text-gray-600">
@@ -288,7 +289,7 @@ const SlidingChatPanel = ({
                           className="ml-3 rounded-lg bg-[#B351FF]/10 px-3 py-2 text-xs font-medium text-[#B351FF] transition-all duration-200 hover:bg-[#B351FF]/20 group-hover:bg-[#B351FF] group-hover:text-white"
                         >
                           <Plus className="mr-1 inline h-3 w-3" />
-                          Add
+                          Agregar
                         </button>
                       </div>
                     </div>

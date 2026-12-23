@@ -21,7 +21,7 @@ export const ReportSection: React.FC<Props> = ({
         <div className="rounded-md bg-purple-100 p-2">{icon}</div>
         <div className="ml-3 flex flex-col justify-center">
           <h3 className="text-lg font-medium leading-tight">{title}</h3>
-          <span className="mt-0.5 text-xs text-gray-400">AI generated</span>
+          <span className="mt-0.5 text-xs text-gray-400">Generado con IA</span>
         </div>
       </div>
 
